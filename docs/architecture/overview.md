@@ -33,7 +33,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `sources/` | `crosswalk_tables.py`: rebuilds the IPC/CrPC/IEA → BNS/BNSS/BSA seed from the government correspondence table, with provenance. |
 | `ingest/` | `pdf.py`: the legacy PDF loader, used by the catalog builder. Phase 1–2 add source adapters, chunking, embedding and indexing. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
-| `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, slowapi (30/min) and a 500 handler that logs only the route and error type. |
+| `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
 ## Legal reference layer (`legal/`)
 

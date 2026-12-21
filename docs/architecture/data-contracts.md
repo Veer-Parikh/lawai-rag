@@ -19,10 +19,11 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_GEMINI__API_KEY` | unset | Gemini key (secret). Unset → LLM features raise `LLMNotConfigured`; `/health` says `missing` |
 | `BL_GEMINI__MODEL` / `BL_GEMINI__JUDGE_MODEL` | `gemini-2.5-flash` | Answer model / eval judge model |
 | `BL_GEMINI__RPM` / `BL_GEMINI__RPD` | `10` / `200` | Free-tier request spacing and daily budget |
+| `BL_GEMINI__TIMEOUT_S` | `60` | Per-request timeout; a timeout is retried like a 429 |
 | `BL_GEMINI__CACHE_PATH` | `data/state/llm_cache.sqlite3` | Prompt cache, batch jobs only |
-| `BL_QDRANT__URL` / `BL_QDRANT__GRPC_PORT` / `BL_QDRANT__PREFER_GRPC` / `BL_QDRANT__TIMEOUT_S` | `http://localhost:6333` / `6334` / `true` / `2.0` | Vector store |
-| `BL_REDIS__URL` / `BL_REDIS__MAX_CONNECTIONS` | `redis://localhost:6379/0` / `20` | Cache store and pool size |
-| `BL_TRACING__ENABLED` / `BL_TRACING__OTLP_ENDPOINT` / `BL_TRACING__SERVICE_NAME` | `true` / `http://localhost:4317` / `bharat-law-api` | OTLP export to Jaeger |
+| `BL_QDRANT__URL` / `BL_QDRANT__GRPC_PORT` / `BL_QDRANT__PREFER_GRPC` / `BL_QDRANT__TIMEOUT_S` | `http://127.0.0.1:6333` / `6334` / `true` / `2.0` | Vector store |
+| `BL_REDIS__URL` / `BL_REDIS__MAX_CONNECTIONS` | `redis://127.0.0.1:6379/0` / `20` | Cache store and pool size |
+| `BL_TRACING__ENABLED` / `BL_TRACING__OTLP_ENDPOINT` / `BL_TRACING__SERVICE_NAME` | `true` / `http://127.0.0.1:4317` / `bharat-law-api` | OTLP export to Jaeger |
 | `BL_AUTH__SECRET` | unset → per-process random (restart signs everyone out) | Signs bearer tokens (secret, 64 hex chars) |
 | `BL_AUTH__ADMIN_PASSWORD` | unset → admin login returns 503 | `POST /auth/admin` (secret) |
 | `BL_AUTH__ADMIN_API_KEY` | unset → header auth off | Legacy `X-Admin-Key` for `/admin/*` (secret) |

@@ -1,16 +1,22 @@
 """Section correspondences between the old and new criminal laws.
 
 Rows are seeded from ``legal/data/crosswalk.json`` and stored in SQLite so an
-administrator can mark each one verified against the official tables.
+administrator can mark each one verified against the official tables. When the seed is
+regenerated (rule R11), ``CrosswalkStore.seed`` brings the stored rows in line with it.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+
+from bharat_law.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 SEED_PATH = Path(__file__).parent / "data" / "crosswalk.json"
 RELATIONS = ("equivalent", "modified", "omitted", "new")
@@ -83,30 +89,84 @@ class CrosswalkStore:
             connection.close()
 
     def seed(self, seed_path: Path) -> int:
-        """Insert seed rows that are not stored yet; never overwrites reviewed rows."""
+        """Bring the stored rows in line with the seed; returns the number of rows changed.
+
+        Runs only when the seed file's hash differs from the last one applied:
+
+        - new rows are inserted, and unverified rows take the seed's content;
+        - unverified rows no longer in the seed are deleted (a parser fix renamed or dropped them);
+        - a verified row whose mapping changed gets the new content and loses its verification, so an admin
+          re-checks it (the admin's note is kept);
+        - verified rows no longer in the seed are kept, with a warning, so no review work is lost.
+        """
         if not seed_path.exists():
             return 0
-        payload = json.loads(seed_path.read_text(encoding="utf-8"))
+        raw = seed_path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        payload = json.loads(raw.decode("utf-8"))
         connection = self._connect()
         try:
-            before = connection.total_changes
+            connection.execute("CREATE TABLE IF NOT EXISTS crosswalk_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            applied = connection.execute("SELECT value FROM crosswalk_meta WHERE key = 'seed_sha256'").fetchone()
+            if applied and applied[0] == digest:
+                return 0
+            stored = {
+                row[0]: row[1:]
+                for row in connection.execute(
+                    "SELECT id, from_code, from_section, from_heading, to_code, to_section, to_heading, relation,"
+                    " note, verified FROM crosswalk"
+                )
+            }
+            changed = 0
+            seen: set[str] = set()
             for row in payload["rows"]:
                 if row["relation"] not in RELATIONS:
                     raise ValueError(f"unknown relation {row['relation']!r}")
-                connection.execute(
-                    """
-                    INSERT OR IGNORE INTO crosswalk
-                        (id, from_code, from_section, from_heading, to_code, to_section, to_heading, relation, note)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        row_id(row), row.get("from_code"), row.get("from_section"), row.get("from_heading"),
-                        row.get("to_code"), row.get("to_section"), row.get("to_heading"),
-                        row["relation"], row.get("note") or "",
-                    ),
-                )
+                identifier = row_id(row)
+                seen.add(identifier)
+                mapping = (row.get("from_code"), row.get("from_section"), row.get("from_heading"),
+                           row.get("to_code"), row.get("to_section"), row.get("to_heading"), row["relation"])
+                note = row.get("note") or ""
+                current = stored.get(identifier)
+                if current is None:
+                    connection.execute(
+                        "INSERT INTO crosswalk (id, from_code, from_section, from_heading, to_code, to_section,"
+                        " to_heading, relation, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (identifier, *mapping, note),
+                    )
+                    changed += 1
+                elif not current[8]:  # unverified: the seed wins
+                    if tuple(current[:7]) != mapping or current[7] != note:
+                        connection.execute(
+                            "UPDATE crosswalk SET from_code = ?, from_section = ?, from_heading = ?, to_code = ?,"
+                            " to_section = ?, to_heading = ?, relation = ?, note = ? WHERE id = ?",
+                            (*mapping, note, identifier),
+                        )
+                        changed += 1
+                elif tuple(current[:7]) != mapping:  # verified, and the mapping itself changed
+                    connection.execute(
+                        "UPDATE crosswalk SET from_code = ?, from_section = ?, from_heading = ?, to_code = ?,"
+                        " to_section = ?, to_heading = ?, relation = ?, verified = 0, verified_by = NULL,"
+                        " verified_at = NULL WHERE id = ?",
+                        (*mapping, identifier),
+                    )
+                    logger.warning("crosswalk row %s changed in the seed; it needs re-verification", identifier)
+                    changed += 1
+            for identifier, current in stored.items():
+                if identifier in seen:
+                    continue
+                if current[8]:
+                    logger.warning("verified crosswalk row %s is no longer in the seed; kept", identifier)
+                else:
+                    connection.execute("DELETE FROM crosswalk WHERE id = ?", (identifier,))
+                    changed += 1
+            connection.execute(
+                "INSERT INTO crosswalk_meta (key, value) VALUES ('seed_sha256', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (digest,),
+            )
             connection.commit()
-            return connection.total_changes - before
+            return changed
         finally:
             self._close(connection)
 

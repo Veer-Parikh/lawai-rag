@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Any, get_args
 
-from pydantic import BaseModel, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from bharat_law.core.flags import Flags
@@ -41,25 +41,26 @@ class GeminiSettings(BaseModel):
     rpm: int = 10
     rpd: int = 200
     cache_path: Path = Path("data/state/llm_cache.sqlite3")
+    timeout_s: float = Field(default=60.0, gt=0)  # per request; a timeout is retried like a 429
 
     _blank_key = field_validator("api_key", mode="before")(_blank_to_none)
 
 
 class QdrantSettings(BaseModel):
-    url: str = "http://localhost:6333"
+    url: str = "http://127.0.0.1:6333"
     grpc_port: int = 6334
     prefer_grpc: bool = True
     timeout_s: float = 2.0
 
 
 class RedisSettings(BaseModel):
-    url: str = "redis://localhost:6379/0"
+    url: str = "redis://127.0.0.1:6379/0"
     max_connections: int = 20
 
 
 class TracingSettings(BaseModel):
     enabled: bool = True
-    otlp_endpoint: str = "http://localhost:4317"
+    otlp_endpoint: str = "http://127.0.0.1:4317"
     service_name: str = "bharat-law-api"
 
 

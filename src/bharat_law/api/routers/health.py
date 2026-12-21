@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from bharat_law import __version__
 from bharat_law.api.deps import get_app_settings, get_clients
+from bharat_law.api.middleware import limiter
 from bharat_law.core.clients import Clients, check_health
 from bharat_law.core.config import Settings, config_hash
 from bharat_law.core.tracing import stage
@@ -21,6 +22,7 @@ class HealthResponse(BaseModel):
 
 
 @router.get("/health", response_model=HealthResponse)
+@limiter.exempt
 async def health(
     settings: Settings = Depends(get_app_settings), clients: Clients = Depends(get_clients)
 ) -> HealthResponse:

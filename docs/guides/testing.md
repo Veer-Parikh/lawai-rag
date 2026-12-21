@@ -42,15 +42,16 @@ Markers: `infra` (needs the compose stack), `network` (needs the internet), `slo
 | --- | --- |
 | Package | `unit/test_package` |
 | Core | `unit/core/test_config`, `test_observability` (tracing, metrics, logging), `test_clients` |
-| Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries and streaming with a fake client) |
-| Legal model | `unit/legal/test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_amendment_graph` |
+| Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries, timeouts and streaming with a fake client that fails on first iteration like google-genai) |
+| Legal model | `unit/legal/test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_crosswalk_reseed`, `test_amendment_graph` |
 | Sources | `unit/sources/test_crosswalk_tables` |
 | Auth | `unit/test_auth`, `integration/test_auth_admin` |
-| API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api` |
+| API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api`, `test_rate_limit`, `test_privacy` (no query text in spans, access logs or error logs) |
+| Docs and infra config | `unit/test_readme` (README commands and links exist; no retired setup), `unit/test_compose` (ports bound to 127.0.0.1; default URLs use IPv4 loopback) |
 | Infra (`-m infra`) | `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis) |
 
-## Known state (2026-12-21, end of Phase 0)
+## Known state (2026-12-21, end of Phase 0, after the final-review fixes)
 
-- `pytest`: 81 passed, 6 deselected. `pytest -m infra`: 6 passed with the stack up.
+- `pytest`: 104 passed, 6 deselected. `pytest -m infra`: 6 passed with the stack up.
 - `ruff check src tests` and `mypy`: clean.
 - The legacy evaluation runner is in `legacy/evals/`; the golden set and its runner are Phase 10.

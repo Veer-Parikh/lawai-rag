@@ -32,7 +32,7 @@ with stage("retrieve.dense", candidates=30):
 
 1. opens a span named `retrieve.dense` (a child of the current request's span) with the attributes;
 2. on exit, records the elapsed time in the `bl_stage_seconds{stage="retrieve.dense"}` histogram;
-3. on an exception, marks the span as an error, records the exception, increments
+3. on an exception, marks the span as an error with the exception's **type** only, increments
    `bl_stage_errors_total{stage=...}`, and re-raises (rule R6: fail loudly).
 
 Every pipeline step in later phases (embed, dense search, BM25, fusion, rerank, LLM) is wrapped in `stage()`,
@@ -40,6 +40,21 @@ so the latency budget in the spec can be checked per stage.
 
 The one exception is `GeminiLLM.stream()`: an async generator cannot keep a span "current" across its
 `yield`s, so it times its `llm.stream` span by hand with the same name and histogram.
+
+### Privacy: what never goes into a span or a log line
+
+An exception message, a URL's query string and a request body can all carry a user's question, and rule R5
+says that text never leaves the process. Three places used to leak it, and each is now pinned by
+`tests/integration/test_privacy.py`:
+
+| Leak | Fix |
+| --- | --- |
+| FastAPI instrumentation writes the full URL, query included, into `http.url` | `redact_url_attributes` runs as the instrumentation's `server_request_hook` and strips the query |
+| uvicorn's access log prints `GET /crosswalk?q=...` | `configure_logging()` adds a `StripQueryStrings` filter to the `uvicorn.access` logger |
+| A failed stage or a 500 recorded `str(exc)` | `record_error()` stores the exception type only; the 500 middleware logs type, route and stack frames |
+
+When you add an attribute to a span, ask whether it could hold user text. If it could, store a hash or a
+length instead.
 
 ## Try it
 

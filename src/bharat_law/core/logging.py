@@ -30,8 +30,22 @@ class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
     """Marker class so configure_logging() can replace its own handler without touching others."""
 
 
+class StripQueryStrings(logging.Filter):
+    """Drop the query string from uvicorn access-log lines: it may hold a user's question (rule R5)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and "?" in args[2]:
+            record.args = (*args[:2], args[2].split("?", 1)[0], *args[3:])
+        return True
+
+
 def configure_logging(level: str = "INFO") -> None:
     """Send all logs to stderr as one JSON object per line. Safe to call more than once."""
+    access = logging.getLogger("uvicorn.access")
+    for existing in [f for f in access.filters if isinstance(f, StripQueryStrings)]:
+        access.removeFilter(existing)
+    access.addFilter(StripQueryStrings())
     root = logging.getLogger()
     for handler in [h for h in root.handlers if isinstance(h, _StderrHandler)]:
         root.removeHandler(handler)

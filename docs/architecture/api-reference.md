@@ -6,7 +6,9 @@ when you add or change a route (AGENTS.md §3).
 
 Auth column: **public** = no token; **signed in** = any bearer token (`require_principal`);
 **admin** = admin bearer token or `X-Admin-Key` (`require_admin`). Default rate limit: 30 requests a
-minute per client IP (slowapi); `POST /auth/admin` is limited to 5 a minute.
+minute per client IP on every route (slowapi, applied by the app-wide `enforce_default_limit` dependency; a
+429 past it). `POST /auth/admin` is limited to 5 a minute. `/health` and `/metrics` are exempt, so health
+checks and Prometheus scrapes never use up a client's budget.
 
 | Method | Path | Auth | Router | Purpose |
 | --- | --- | --- | --- | --- |

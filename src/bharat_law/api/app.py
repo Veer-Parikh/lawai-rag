@@ -8,16 +8,16 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from bharat_law import __version__
-from bharat_law.api.middleware import register_middleware
+from bharat_law.api.middleware import enforce_default_limit, register_middleware
 from bharat_law.api.routers import admin_legal, auth, documents, health, legal, matters, metrics
 from bharat_law.core.clients import close_clients, open_clients
 from bharat_law.core.config import Settings, config_hash, get_settings
 from bharat_law.core.logging import configure_logging, get_logger
-from bharat_law.core.tracing import setup_tracing
+from bharat_law.core.tracing import redact_url_attributes, setup_tracing
 
 logger = get_logger(__name__)
 
@@ -42,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Evidence-first Indian legal research (RAG learning revamp).",
         version=__version__,
         lifespan=lifespan,
+        dependencies=[Depends(enforce_default_limit)],
     )
     app.state.settings = settings
     register_middleware(app, settings)
@@ -54,7 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(matters.router, tags=["Matters"])
     app.include_router(admin_legal.router, tags=["Admin"])
 
-    FastAPIInstrumentor.instrument_app(app, excluded_urls="metrics")
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="metrics", server_request_hook=redact_url_attributes)
     return app
 
 
