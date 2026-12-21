@@ -1,71 +1,63 @@
 # Current state
 
-_Last updated: 2026-12-21 16:10 IST by Claude Opus 5.5_
+_Last updated: 2026-12-21 20:35 IST by Claude Opus 5.5_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0004).
-**Phase 0 (foundations) is done on branch `revamp/phase-0`**, including the fixes from its final whole-branch
-review. The branch is not merged or pushed yet:
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0005). All revamp work happens on
+one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
-- an installable `src/bharat_law` package with one `Settings` object (`BL_` env) and ablation flags;
-- OpenTelemetry tracing to Jaeger, Prometheus metrics with Grafana, and JSON logs with trace ids, joined by `stage()`;
-- pooled Qdrant and Redis clients with health probes, and local infra in `infra/docker-compose.yml`;
-- a Gemini LLM interface (`google-genai`) with a free-tier rate limiter, a batch prompt cache and a stub;
-- the legal reference layer and workspace, ported from the old code;
-- a crosswalk seed rebuilt from the government correspondence table (1,421 rows, tracked in git);
-- a FastAPI app serving `/health`, `/metrics`, auth, legal reference, documents, matters and admin crosswalk/catalog routes,
-  with a 30/minute default rate limit and no user text in traces or logs (rule R5).
+- **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
+  clients, Gemini interface, the ported legal layer and API.
+- **Phase 1 (data acquisition and normalisation)** is done, including the fixes from its final whole-branch review:
+  - source adapters for T0–T4 behind an allowlist and per-host access policy (`sources/manifests/access.yaml`):
+    India Code, MHA and PIB are **manual-only** (their terms or bot refusals, ADR-0005, rule R13); the owner saves
+    single copies into an inbox that `python -I -m bharat_law.ingest.inbox` identifies and imports;
+  - a resumable acquire runner (ledger, disk floor, safe HTTP resume), normalisation to page-mapped text with a
+    hash check, citation extraction for judgments, a dataset report, and the official-source change watch
+    (`GET /changes`, `/admin/sources`);
+  - **corpus on D:** T3 Supreme Court 1950–2026, 38,424 judgments (22.7 GB); T2 293 Law Commission reports plus
+    the crosswalk primer (840 MB). T4 High Courts are dry-run only (Bombay + Delhi, 2023–25: 35.4 GB).
+  - Audit: [`docs/audits/2026-12-21-phase-1.md`](../docs/audits/2026-12-21-phase-1.md); dataset cards in `docs/data/`.
 
-The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy
-endpoints (`/chat`, `/search`, `/changes`, `/feedback`, most `/admin/*`), which the new API does
-not serve yet.
+The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
 
 ## Local environment (this machine)
 
-- `.venv` with Python 3.12.10, the package installed editable with dev extras (`pip install -e ".[dev]"`).
-- Docker Desktop 29.9 is installed; the compose stack (Qdrant, Redis, Jaeger, Prometheus, Grafana) is running and
-  listens on `127.0.0.1` only. Service URLs default to `127.0.0.1` (Windows `localhost` tries `::1` first and waits ~2 s).
-- **Disk:** C: has about 7 GB free, D: about 190 GB. Phase 1 data goes to `D:/bharat-law/data`
-  (`BL_PATHS__DATA_DIR`), set at the start of Phase 1.
-- `.env` uses `BL_` names. It has `BL_AUTH__SECRET` and `BL_CORS_ORIGINS`.
-  **`BL_GEMINI__API_KEY` and `BL_AUTH__ADMIN_PASSWORD` are not set.**
-- `frontend-next/node_modules` is installed (Node 26.13.1).
-- `data/raw/t0/crosswalk/` holds the crosswalk source PDF (gitignored). No corpus is downloaded yet.
+- `.venv` with Python 3.12, the package installed editable with dev extras.
+- Docker Desktop; the compose stack (Qdrant, Redis, Jaeger, Prometheus, Grafana) listens on `127.0.0.1` only.
+- **Disk:** C: about 8 GB free, D: about 168 GB. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
+  stores stay in the repo's `data/state` (gitignored). Logs of the Phase 1 runs are in `D:/bharat-law/logs/`.
+- `.env` has `BL_AUTH__SECRET` and `BL_CORS_ORIGINS`. **`BL_GEMINI__API_KEY` and `BL_AUTH__ADMIN_PASSWORD` are not set.**
+- Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
 
-## Verified (2026-12-21, end of Phase 0, after the final-review fixes)
+## Verified (2026-12-21, end of Phase 1)
 
-- `pytest`: 104 passed, 6 deselected. `pytest -m infra`: 6 passed. `ruff check src tests` and `mypy` are clean.
-- Final whole-branch review: "with fixes", no Critical findings. Seven findings were fixed test-first (commit
-  `73b381f`); 9 minors are deferred. All are listed in the audit, with every build ruling.
-- End-to-end against the live stack:
-  - `/acts` and `/health` returned 200;
-  - Jaeger listed `bharat-law-api` with `GET /acts`, `GET /health` and `health.check` spans;
-  - Prometheus marked the target UP and returned a `health.check` series.
-- Audit: [`docs/audits/2026-12-21-phase-0.md`](../docs/audits/2026-12-21-phase-0.md).
+- `pytest`: 306 passed, 6 deselected. `pytest -m infra`: 6 passed. `ruff check src tests` and `mypy` are clean.
+- `report --check-provenance` exit 0 over 38,718 documents; no hash mismatch during normalisation.
+- Final whole-branch review: "with fixes", no Critical; seven Important findings plus one re-graded minor fixed
+  test-first (`0284041`); the rest are deferred minors listed in the audit.
 
 ## Blockers
 
-1. **Owner spot check of the crosswalk:** tick the 20 rows in
+1. **Owner manual downloads (36):** 12 T0 (BNS, BNSS, BSA, IPC, CrPC, IEA from India Code; six Gazette
+   instruments), 21 T1 Acts, 3 Standing Committee reports. Run `python -I -m bharat_law.ingest.inbox --checklist`,
+   save the PDFs into `D:/bharat-law/data/inbox/`, run `python -I -m bharat_law.ingest.inbox`, then
+   `acquire --source t0` / `t1` / `t2` and `normalize`. Until then the corpus has no statute text.
+2. **Owner spot check of the crosswalk:** tick the 20 rows in
    [`docs/audits/2026-12-21-crosswalk-spot-check.md`](../docs/audits/2026-12-21-crosswalk-spot-check.md).
-   Until then every crosswalk row stays unverified.
-2. **Gemini free-tier key:** needed from Phase 5 (query understanding) onward.
+3. **Gemini free-tier key:** needed from Phase 5 onward.
 
 ## Next
 
-1. Owner reviews and merges `revamp/phase-0` (nothing is pushed).
-2. **Phase 1, data acquisition:** the detailed plan is written:
-   [`2026-12-21-phase-1-data-acquisition.md`](../docs/superpowers/plans/2026-12-21-phase-1-data-acquisition.md),
-   11 tasks covering T0–T3 downloads, T4 dry run, normalisation, citation extraction and the change watch.
-   It waits for the owner's review, then runs inline (executing-plans) on branch `revamp/phase-1`.
-3. Phases 2–11 follow the roadmap: chunking and indexing, ANN benchmarks, hybrid retrieval, query
-   understanding, caching, guardrails and the `/chat` port, the frontend, latency, the golden eval,
-   then ablations.
+1. **Phase 2, chunking, embedding and indexing**: write its detailed plan from the roadmap. It can start on
+   T2/T3 text now and pick up the statutes once the inbox is filled.
+2. Phases 3–11 follow the roadmap.
 
 ## Open decisions
 
 See [`docs/decisions/open-decisions.md`](../docs/decisions/open-decisions.md).
-- Still open: O1 (India Code / Gazette acquisition, which Phase 1 covers), O2 (storage), O5 (auth policy) and O6 (judgment curation).
+- O1 and O2 closed by ADR-0005. Still open: O5 (auth policy) and O6 (judgment curation).
 - Closed today: O3, O4, O7, O8 and O9.
