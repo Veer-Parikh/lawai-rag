@@ -59,6 +59,10 @@ line-length = 110
 target-version = "py312"
 extend-exclude = ["legacy", "frontend-next"]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI declares dependencies and parameters as call defaults by design.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Body", "fastapi.Path"]
+
 [tool.mypy]
 python_version = "3.12"
 files = ["src"]
