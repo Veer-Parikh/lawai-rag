@@ -1,0 +1,20 @@
+# Official pages the change watch polls (POST /admin/sources/check). Checked 2026-12-21.
+# Only gazette / india_code / judgment authorities on automated hosts are polled; the rest are listed so the
+# admin page shows why they are not watched. {year} is replaced by the current year.
+- source_id: sc-judgments-index
+  title: Supreme Court judgments index, {year} (AWS Open Data)
+  url: https://indian-supreme-court-judgments.s3.amazonaws.com/data/tar/year={year}/english/english.index.json
+  authority: judgment
+  document_type: index
+- source_id: egazette-home
+  title: Gazette of India (eGazette) home page
+  url: https://egazette.gov.in/
+  authority: gazette
+  document_type: portal
+  # 2026-12-21: the server sends an incomplete TLS certificate chain, so checks fail verification. Verification
+  # is never turned off; the check stays listed and records the failure until the site fixes its chain.
+- {source_id: indiacode-bns, title: "The Bharatiya Nyaya Sanhita, 2023 (India Code)", authority: india_code, document_type: statute, url: "https://indiacode.gov.in/items/4bb3e636-ed67-4731-8fb1-7ebfd83e1584"}
+- {source_id: indiacode-bnss, title: "The Bharatiya Nagarik Suraksha Sanhita, 2023 (India Code)", authority: india_code, document_type: statute, url: "https://indiacode.gov.in/items/72592ac7-d084-4545-95d3-0c98dc49fac3"}
+- {source_id: indiacode-bsa, title: "The Bharatiya Sakshya Adhiniyam, 2023 (India Code)", authority: india_code, document_type: statute, url: "https://indiacode.gov.in/items/9e461245-2c13-4171-9d9d-267425c01e1d"}
+- {source_id: mha-new-criminal-laws, title: MHA new criminal laws page, authority: explanatory, document_type: portal, url: "https://www.mha.gov.in/en/commoncontent/new-criminal-laws"}
+- {source_id: lci-reports, title: Law Commission of India reports, authority: explanatory, document_type: index, url: "https://lawcommissionofindia.nic.in/law-commission-reports/"}
