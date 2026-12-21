@@ -24,6 +24,7 @@ from bharat_law.core.config import Settings, get_settings
 from bharat_law.core.logging import configure_logging, get_logger
 from bharat_law.core.metrics import INGEST_DOCUMENTS
 from bharat_law.core.tracing import stage
+from bharat_law.ingest.citations import extract_cited_sections
 from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry, ExtractionStatus, document_registry
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.sources.raw import RawStore, Tier
@@ -229,8 +230,10 @@ def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[Do
 
 
 def cited_sections_for(record: DocumentRecord, text: NormalizedText) -> tuple[str, ...]:
-    """Cited-section anchors for judgments (filled in by the citation extractor)."""
-    return record.cited_sections
+    """Statute sections a judgment cites (``act:IPC:s302``); empty for every other kind of document."""
+    if record.tier not in ("t3", "t4"):
+        return ()
+    return tuple(extract_cited_sections("\n".join(text.pages)))
 
 
 def _read_member(tar: tarfile.TarFile, name: str) -> bytes:

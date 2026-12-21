@@ -176,3 +176,15 @@ def test_doc_filename_is_safe_and_distinct():
     assert doc_filename("a:b") != doc_filename("a_b")
     assert re.fullmatch(r"[A-Za-z0-9._-]+", doc_filename("sc:2023/10:x"))
     assert doc_filename("indiacode:BNS").startswith("indiacode_BNS-")
+
+
+def test_judgments_get_cited_sections_and_statutes_do_not(settings_no_ocr):
+    raw = RawStore(settings_no_ocr.paths.raw_dir)
+    text = "The appellant was convicted under Section 302 IPC by the Sessions Court."
+    tar = raw.put_bytes("t3", "sc/2020.tar", _tar_with("j_EN.pdf", make_pdf([text])))
+    judgment = make_record("sc:j", tier="t3", authority="judgment", doc_type="judgment", raw_path=tar.relative,
+                           raw_member="j_EN.pdf",
+                           source_url="https://indian-supreme-court-judgments.s3.amazonaws.com/x.tar")
+    assert normalize_document(judgment, raw, settings_no_ocr).cited_sections == ("act:IPC:s302",)
+    act = raw.put_bytes("t0", "x/act.pdf", make_pdf([text]))
+    assert normalize_document(make_record("act", raw_path=act.relative), raw, settings_no_ocr).cited_sections == ()
