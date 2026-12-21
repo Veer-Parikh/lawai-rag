@@ -45,17 +45,21 @@ egazette.gov.in:
   attribution: The Gazette of India, Controller of Publications
   note: The disclaimer page returned an error on 2026-12-21. Only single listed notifications, never a crawl.
 mha.gov.in:
-  access: automated
+  access: manual
   terms_url: https://www.mha.gov.in/en/copyright-policy
   terms_read: 2026-12-21
   attribution: Ministry of Home Affairs, Government of India
-  note: The policy page redirected to the home page on 2026-12-21. Only single listed documents, never a crawl.
+  note: >-
+    The policy page redirected to the home page on 2026-12-21, and the site answers HTTP 403 to automated
+    clients. That refusal is respected, never worked around: documents are saved by hand.
 pib.gov.in:
-  access: automated
+  access: manual
   terms_url: https://pib.gov.in/
   terms_read: 2026-12-21
   attribution: Press Information Bureau, Government of India
-  note: Terms not readable by the fetcher on 2026-12-21. Only single listed releases, never a crawl.
+  note: >-
+    Answers HTTP 403 to automated clients (2026-12-21). That refusal is respected, never worked around: a release
+    is saved by hand (browser "Save as PDF") and imported from the inbox.
 sansad.in:
   access: automated
   terms_url: https://sansad.in/

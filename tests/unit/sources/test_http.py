@@ -50,7 +50,7 @@ def test_spaces_requests_to_the_same_host():
     client.get("https://egazette.gov.in/a")
     client.get("https://egazette.gov.in/b")
     assert t.sleeps == [1.0]
-    client.get("https://pib.gov.in/c")
+    client.get("https://sansad.in/c")
     assert t.sleeps == [1.0]
 
 

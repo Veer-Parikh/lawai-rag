@@ -59,9 +59,11 @@ def _register_default_adapters() -> None:
     from bharat_law.sources.sc_aws import make_t3
     from bharat_law.sources.t0 import make_t0
     from bharat_law.sources.t1 import make_t1
+    from bharat_law.sources.t2 import make_t2
 
     ADAPTERS.setdefault("t0", make_t0)
     ADAPTERS.setdefault("t1", make_t1)
+    ADAPTERS.setdefault("t2", make_t2)
     ADAPTERS.setdefault("t3", make_t3)
     ADAPTERS.setdefault("t4", make_t4)
 

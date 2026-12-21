@@ -37,7 +37,7 @@ SOURCE = {
 }
 # Words in a table's header cell that identify which Act pair the table maps: (new code, old code).
 PAIRS: dict[str, tuple[str, str]] = {"Nyaya": ("BNS", "IPC"), "Nagarik": ("BNSS", "CrPC"), "Sakshya": ("BSA", "IEA")}
-USER_AGENT = "bharat-law/2.0 (legal research; crosswalk builder)"
+USER_AGENT = "research-crawler/1.0 (non-commercial legal research)"  # no project or personal identifiers
 
 
 @dataclass(frozen=True)

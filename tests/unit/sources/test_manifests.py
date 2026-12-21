@@ -88,11 +88,11 @@ def test_manual_entry_with_file_is_adopted_without_a_request(tmp_path, ctx):
 
 
 def test_automated_entry_is_downloaded(tmp_path, ctx):
-    path = _write(tmp_path, "  - {slug: faq, title: FAQ, url: 'https://www.mha.gov.in/faq.pdf'}\n")
+    path = _write(tmp_path, "  - {slug: faq, title: FAQ, url: 'https://sansad.in/faq.pdf'}\n")
     adapter = ManifestAdapter("t2", "t2", load_manifest(path, SourceRegistry()))
     (item,) = adapter.discover(ctx)
     raw = adapter.fetch(ctx, item)
-    assert raw.relative == "t2/mha/faq.pdf" and len(ctx.calls) == 1
+    assert raw.relative == "t2/sansad/faq.pdf" and len(ctx.calls) == 1
 
 
 def test_shipped_t0_manifests_load():
