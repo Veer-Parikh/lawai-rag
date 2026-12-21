@@ -33,6 +33,42 @@ class PathSettings(BaseModel):
     data_dir: Path = Path("data")
     state_dir: Path = Path("data/state")
 
+    @property
+    def raw_dir(self) -> Path:
+        """Immutable downloads, one folder per tier (never overwritten)."""
+        return self.data_dir / "raw"
+
+    @property
+    def normalized_dir(self) -> Path:
+        """Page-mapped plain text written by the normaliser."""
+        return self.data_dir / "normalized"
+
+    @property
+    def cache_dir(self) -> Path:
+        """Short-lived caches (e.g. API listings); safe to delete."""
+        return self.data_dir / "cache"
+
+
+class SourcesSettings(BaseModel):
+    """How the acquisition layer talks to outside sources (Phase 1)."""
+
+    # Generic on purpose: no project name or anything that identifies the owner.
+    user_agent: str = "research-crawler/1.0 (non-commercial legal research)"
+    min_interval_s: float = Field(default=1.0, ge=0)  # between requests to one host
+    timeout_s: float = Field(default=60.0, gt=0)
+    max_retries: int = Field(default=3, ge=0)
+    min_free_gb: float = Field(default=10.0, ge=0)  # a run stops before the disk drops below this
+    http_cache_ttl_hours: float = Field(default=24.0, ge=0)
+    sc_year_from: int = 1950
+    sc_year_to: int | None = None
+    t4_courts: list[str] = []
+    t4_years: list[int] = []
+
+
+class IngestSettings(BaseModel):
+    normalize_workers: int = Field(default=6, ge=1)
+    min_chars_per_page: int = Field(default=25, ge=0)  # fewer non-space characters = an empty page
+
 
 class GeminiSettings(BaseModel):
     api_key: SecretStr | None = None
@@ -90,6 +126,8 @@ class Settings(BaseSettings):
     redis: RedisSettings = RedisSettings()
     tracing: TracingSettings = TracingSettings()
     auth: AuthSettings = AuthSettings()
+    sources: SourcesSettings = SourcesSettings()
+    ingest: IngestSettings = IngestSettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()
 
