@@ -1,0 +1,78 @@
+"""LLM request/result types, the ``LLM`` protocol, errors and the factory.
+
+Use ``make_llm(settings, purpose="api")`` for user-facing calls (never cached to disk) and
+``purpose="batch"`` for offline jobs such as eval drafting (cached on disk by prompt hash, resumable).
+"""
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from bharat_law.core.config import Settings
+
+
+@dataclass(frozen=True)
+class LLMRequest:
+    system: str
+    prompt: str
+    model: str
+    temperature: float = 0.1
+    max_output_tokens: int = 2048
+    response_json_schema: dict[str, Any] | None = None
+
+
+@dataclass
+class LLMResult:
+    text: str
+    model: str
+    prompt_tokens: int
+    output_tokens: int
+    cached: bool
+    latency_ms: int
+
+
+class LLM(Protocol):
+    async def generate(self, req: LLMRequest) -> LLMResult: ...
+
+    def stream(self, req: LLMRequest) -> AsyncIterator[str]: ...
+
+
+class LLMError(Exception):
+    """Base class for LLM failures."""
+
+
+class LLMNotConfigured(LLMError):
+    """The provider cannot be used: a required setting (such as the API key) is missing."""
+
+
+class LLMUnavailable(LLMError):
+    """The provider did not answer after retries (quota, overload or outage)."""
+
+
+class DailyBudgetExceeded(LLMUnavailable):
+    """The configured requests-per-day budget is used up for the current UTC day."""
+
+
+def prompt_key(req: LLMRequest) -> str:
+    """Stable cache key: sha256 of every request field."""
+    return hashlib.sha256(json.dumps(dataclasses.asdict(req), sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def make_llm(settings: Settings, *, purpose: Literal["api", "batch"]) -> LLM:
+    from bharat_law.generation.gemini import GeminiLLM
+    from bharat_law.generation.llm_cache import PromptCache
+    from bharat_law.generation.rate_limit import RateLimiter
+    from bharat_law.generation.stub import StubLLM
+
+    if settings.flags.llm.provider == "stub":
+        return StubLLM()
+    if settings.gemini.api_key is None:
+        raise LLMNotConfigured("set BL_GEMINI__API_KEY to use Gemini (or BL_FLAGS__LLM__PROVIDER=stub for a fake LLM)")
+    limiter = RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd)
+    cache = PromptCache(settings.gemini.cache_path) if purpose == "batch" else None
+    return GeminiLLM(settings.gemini, limiter=limiter, cache=cache)

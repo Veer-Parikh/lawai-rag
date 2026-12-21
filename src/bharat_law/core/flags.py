@@ -1,0 +1,69 @@
+"""Feature flags: one switch per technique, so every technique can be ablated in Phase 11.
+
+Override any flag from the environment, e.g. ``BL_FLAGS__RETRIEVAL__MODE=dense``.
+"""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class RetrievalFlags(BaseModel):
+    mode: Literal["hybrid", "dense", "bm25"] = "hybrid"
+    fusion: Literal["rrf", "weighted"] = "rrf"
+    fusion_location: Literal["client", "server"] = "client"
+    prefilter: bool = True
+    rerank: Literal["policy", "always", "never"] = "policy"
+    small_to_big: bool = True
+    expansion: bool = True
+    trim: bool = True
+
+
+class ChunkingFlags(BaseModel):
+    statute: Literal["hierarchical", "baseline"] = "hierarchical"
+    judgment: Literal["rolling", "sentence_window", "baseline"] = "rolling"
+    headnotes: bool = True
+    context_header: bool = True
+
+
+class QueryFlags(BaseModel):
+    fast_path: bool = True
+    rewrite_followups: bool = True
+    multi_query: bool = False
+    hyde: bool = False
+
+
+class CacheFlags(BaseModel):
+    exact: bool = True
+    embedding: bool = True
+    retrieval: bool = True
+    semantic: bool = True
+    semantic_threshold: float = Field(default=0.95, gt=0, le=1)
+
+
+class IndexFlags(BaseModel):
+    quantization: Literal["none", "int8", "binary"] = "none"
+
+
+class EmbedderFlags(BaseModel):
+    model: str = "bge-small-en-v1.5"
+
+
+class LLMFlags(BaseModel):
+    provider: Literal["gemini", "stub"] = "gemini"
+
+
+class GuardrailFlags(BaseModel):
+    injection_llm_check: bool = False
+
+
+class Flags(BaseModel):
+    retrieval: RetrievalFlags = RetrievalFlags()
+    chunking: ChunkingFlags = ChunkingFlags()
+    query: QueryFlags = QueryFlags()
+    cache: CacheFlags = CacheFlags()
+    index: IndexFlags = IndexFlags()
+    embedder: EmbedderFlags = EmbedderFlags()
+    llm: LLMFlags = LLMFlags()
+    guardrails: GuardrailFlags = GuardrailFlags()

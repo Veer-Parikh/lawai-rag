@@ -1,0 +1,16 @@
+# Open decisions
+
+These questions are not yet decided. Don't pick an answer silently. Propose one, and once the owner
+agrees, record it as an ADR and move it out of this list.
+
+| # | Question | Source | Notes |
+| --- | --- | --- | --- |
+| O1 | How do we acquire India Code and e-Gazette documents, and on what refresh schedule? | Spec "Open implementation questions" | `change_watch.py` fingerprints 4 sources; there is no automated parse-and-publish step yet. Terms and rate limits must be checked first. |
+| O2 | Where should original files, normalised documents, metadata and eval artifacts be stored? | Spec | Today everything is local SQLite and files under `data/` (gitignored). |
+| O3 | Which HNSW engine and deployment topology? | Spec, `retrieval/hnsw.py` | **Closed 2026-12-21 by [ADR-0003](0003-qdrant-replaces-pinecone.md):** Qdrant in Docker; FAISS for benchmarks only. |
+| O4 | Which trace and metrics backend, locally and in production? | Spec | **Closed 2026-12-21 by [ADR-0003](0003-qdrant-replaces-pinecone.md):** OpenTelemetry → Jaeger, Prometheus → Grafana, all local. |
+| O5 | What authentication, tenancy, retention and upload policy? | Spec, skills/decisions.md 2026-10-21 | Auth is demo-grade. `/chat` needs no token. |
+| O6 | Which Supreme Court judgments go in the first curated set, and what is the legal-review process? | Spec | See `datasources.md` §5. |
+| O7 | Should `legal/data/` (crosswalk seed) be tracked in git? | Found 2026-12-21 | **Closed 2026-12-21 by [ADR-0004](0004-library-based-revamp-src-layout-eval-at-end.md):** `.gitignore` anchors `/data`; the seed is rebuilt and tracked at `src/bharat_law/legal/data/crosswalk.json`. |
+| O8 | Should `.github/` be tracked? | Found 2026-12-21 | **Closed 2026-12-21 by [ADR-0004](0004-library-based-revamp-src-layout-eval-at-end.md):** `.github/` is tracked. |
+| O9 | When should the Streamlit `frontend/` and its `.devcontainer` (which launches Streamlit) be retired? | skills/frontend.md migration rule | **Closed 2026-12-21 by [ADR-0004](0004-library-based-revamp-src-layout-eval-at-end.md):** Streamlit moved to `legacy/frontend/`, `.devcontainer` deleted. |

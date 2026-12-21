@@ -1,0 +1,36 @@
+# Architecture decisions
+
+Two decision records exist:
+
+1. **[`skills/decisions.md`](../../skills/decisions.md)**: the original append-only log from
+   2026-10-19 to 2026-10-21. It stays authoritative for those decisions and is not migrated.
+2. **Numbered ADRs in this folder**: use these for every decision from 2026-12-21 onward. Copy
+   [`0000-template.md`](0000-template.md) and add a row below.
+
+## Decisions in `skills/decisions.md` (accepted)
+
+| Date | Decision |
+| --- | --- |
+| 2026-10-19 | Product boundary: India Criminal-Law Change Monitor (BNS/BNSS/BSA + IPC/CrPC/IEA crosswalk) |
+| 2026-10-19 | Source authority: Gazette > India Code > MHA/PIB explanatory |
+| 2026-10-19 | Provision-level effective intervals instead of a `current` flag |
+| 2026-10-19 | Replace Streamlit with Next.js; keep the FastAPI boundary |
+| 2026-10-19 | Hybrid BM25 + HNSW retrieval with RRF, then rerank and legal expansion |
+| 2026-10-19 | Versioned offline evals and correlated traces are release requirements |
+| 2026-10-21 | Document comparison as a first-class typed workflow |
+| 2026-10-21 | Python 3.12 build compatibility (setuptools/wheel, NumPy `>=1.26.4,<2.0`) |
+| 2026-10-21 | Evidence-backed citation audit in `/chat` |
+| 2026-10-21 | Demo-grade auth with `researcher` and `admin` roles (HMAC tokens) |
+| 2026-10-21 | Ingestion ledger and deterministic UUIDv5 chunk IDs |
+| 2026-10-21 | Research feedback log keyed by query hash |
+
+## Numbered ADRs
+
+| ADR | Status | Title |
+| --- | --- | --- |
+| [0001](0001-agent-agnostic-docs-memory.md) | Accepted | Agent-agnostic instructions, docs and memory |
+| [0002](0002-corpus-and-scope-expansion.md) | Accepted | Expand the corpus beyond the criminal-law core, in tiers (≤ 3M chunks) |
+| [0003](0003-qdrant-replaces-pinecone.md) | Accepted | Qdrant (local, Docker) replaces Pinecone; laptop-only infrastructure |
+| [0004](0004-library-based-revamp-src-layout-eval-at-end.md) | Accepted | Library-based revamp in `src/bharat_law`, old code in `legacy/`, golden eval at the end |
+
+Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

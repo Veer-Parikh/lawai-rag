@@ -1,5 +1,4 @@
 # Bharat Law — RAG Legal Chatbot
-.github
 # Python
 __pycache__/
 *.py[cod]
@@ -43,7 +42,7 @@ Thumbs.db
 .coverage
 htmlcov/
 
-data
+/data
 
 # Local isolated worktrees
 .worktrees/

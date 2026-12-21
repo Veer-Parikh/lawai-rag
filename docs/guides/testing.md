@@ -1,0 +1,57 @@
+# Testing guide
+
+## Commands
+
+```powershell
+.\scripts\dev.ps1 test                       # pytest: unit + integration, no infra, no network
+.\scripts\dev.ps1 test-infra                 # pytest -m infra: needs .\scripts\dev.ps1 up
+pytest tests\unit -v                         # fast, no keys, no network
+pytest tests\integration -v                  # FastAPI TestClient against create_app(settings)
+pytest tests\unit\generation -v -k stream    # one area
+.\scripts\dev.ps1 lint; .\scripts\dev.ps1 typecheck
+cd frontend-next; npm run typecheck
+```
+
+Markers: `infra` (needs the compose stack), `network` (needs the internet), `slow`. The default
+`addopts` deselect `infra` and `network`. `legacy/` is never collected.
+
+## How the suite is isolated
+
+[`tests/conftest.py`](../../tests/conftest.py):
+
+- removes every `BL_*` environment variable before each test, so the owner's shell never leaks in;
+- builds `Settings(_env_file=None, ...)`, so `.env` is never read;
+- the `settings` fixture puts every SQLite store under `tmp_path`, points Qdrant and Redis at a dead
+  port (`127.0.0.1:1`), sets an admin password and token secret, and has no Gemini key;
+- the `client` fixture runs `create_app(settings)` in a `TestClient` (lifespan included) with the
+  slowapi limiter turned off;
+- a session `span_exporter` (in-memory) collects spans so tests can assert on traces.
+
+## Rules
+
+- Never call Gemini or any real provider in a test. Use `StubLLM` or a fake client object.
+- Each behaviour change gets a focused test next to similar ones, written first.
+- Legal-safety regressions to keep covered: stale or superseded provision, conflicting sources, missing
+  anchor, OCR uncertainty, invalid date, unverifiable citation, prompt injection, abstention on LOW tier.
+- Never write into the real `data/`: take paths from the `settings` fixture.
+- Record the actual outcome (counts, failures) in the changelog entry, never "should pass".
+
+## Map of the suite
+
+| Area | Tests |
+| --- | --- |
+| Package | `unit/test_package` |
+| Core | `unit/core/test_config`, `test_observability` (tracing, metrics, logging), `test_clients` |
+| Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries, timeouts and streaming with a fake client that fails on first iteration like google-genai) |
+| Legal model | `unit/legal/test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_crosswalk_reseed`, `test_amendment_graph` |
+| Sources | `unit/sources/test_crosswalk_tables` |
+| Auth | `unit/test_auth`, `integration/test_auth_admin` |
+| API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api`, `test_rate_limit`, `test_privacy` (no query text in spans, access logs or error logs) |
+| Docs and infra config | `unit/test_readme` (README commands and links exist; no retired setup), `unit/test_compose` (ports bound to 127.0.0.1; default URLs use IPv4 loopback) |
+| Infra (`-m infra`) | `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis) |
+
+## Known state (2026-12-21, end of Phase 0, after the final-review fixes)
+
+- `pytest`: 104 passed, 6 deselected. `pytest -m infra`: 6 passed with the stack up.
+- `ruff check src tests` and `mypy`: clean.
+- The legacy evaluation runner is in `legacy/evals/`; the golden set and its runner are Phase 10.

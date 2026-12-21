@@ -1,0 +1,128 @@
+"""Application settings.
+
+Every tunable lives here. Values come from ``BL_``-prefixed environment variables (nested with ``__``,
+e.g. ``BL_GEMINI__API_KEY``) or a ``.env`` file in the working directory. Library code receives a
+``Settings`` object; it never reads ``os.environ`` itself.
+"""
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, get_args
+
+from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from bharat_law.core.flags import Flags
+
+
+def _blank_to_none(value: Any) -> Any:
+    """Treat an empty or whitespace-only secret (``BL_X=`` in .env) as not configured."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+class AppSettings(BaseModel):
+    env: str = "dev"
+
+
+class PathSettings(BaseModel):
+    data_dir: Path = Path("data")
+    state_dir: Path = Path("data/state")
+
+
+class GeminiSettings(BaseModel):
+    api_key: SecretStr | None = None
+    model: str = "gemini-2.5-flash"
+    judge_model: str = "gemini-2.5-flash"
+    rpm: int = 10
+    rpd: int = 200
+    cache_path: Path = Path("data/state/llm_cache.sqlite3")
+    timeout_s: float = Field(default=60.0, gt=0)  # per request; a timeout is retried like a 429
+
+    _blank_key = field_validator("api_key", mode="before")(_blank_to_none)
+
+
+class QdrantSettings(BaseModel):
+    url: str = "http://127.0.0.1:6333"
+    grpc_port: int = 6334
+    prefer_grpc: bool = True
+    timeout_s: float = 2.0
+
+
+class RedisSettings(BaseModel):
+    url: str = "redis://127.0.0.1:6379/0"
+    max_connections: int = 20
+
+
+class TracingSettings(BaseModel):
+    enabled: bool = True
+    otlp_endpoint: str = "http://127.0.0.1:4317"
+    service_name: str = "bharat-law-api"
+
+
+class AuthSettings(BaseModel):
+    secret: SecretStr | None = None
+    admin_password: SecretStr | None = None
+    admin_api_key: SecretStr | None = None
+    token_ttl_hours: int = 12
+    demo_login_enabled: bool = True
+
+    _blank_secrets = field_validator("secret", "admin_password", "admin_api_key", mode="before")(_blank_to_none)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="BL_",
+        env_nested_delimiter="__",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app: AppSettings = AppSettings()
+    paths: PathSettings = PathSettings()
+    gemini: GeminiSettings = GeminiSettings()
+    qdrant: QdrantSettings = QdrantSettings()
+    redis: RedisSettings = RedisSettings()
+    tracing: TracingSettings = TracingSettings()
+    auth: AuthSettings = AuthSettings()
+    cors_origins: list[str] = ["http://localhost:3000"]
+    flags: Flags = Flags()
+
+
+@functools.cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def _is_secret(annotation: Any) -> bool:
+    return annotation is SecretStr or SecretStr in get_args(annotation)
+
+
+def _secret_exclusions(model: BaseModel) -> dict[str, Any]:
+    exclude: dict[str, Any] = {}
+    for name, field in type(model).model_fields.items():
+        if _is_secret(field.annotation):
+            exclude[name] = True
+            continue
+        value = getattr(model, name)
+        if isinstance(value, BaseModel):
+            nested = _secret_exclusions(value)
+            if nested:
+                exclude[name] = nested
+    return exclude
+
+
+def effective_config(s: Settings) -> dict[str, Any]:
+    """The settings as plain JSON data, with every secret field removed (safe for traces and reports)."""
+    return s.model_dump(mode="json", exclude=_secret_exclusions(s))
+
+
+def config_hash(s: Settings) -> str:
+    """Short, stable fingerprint of the effective (secret-free) configuration."""
+    payload = json.dumps(effective_config(s), sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]

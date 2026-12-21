@@ -1,0 +1,77 @@
+# Development guide
+
+## Environment
+
+| Tool | Version used | Notes |
+| --- | --- | --- |
+| Python | 3.12 (`.python-version`) | venv at `.venv`; the package is installed editable from `src/` |
+| Docker Desktop | 29+ with Compose v2 | Runs Qdrant, Redis, Jaeger, Prometheus, Grafana (`infra/docker-compose.yml`) |
+| Node.js / npm | 22+ / 10+ | `frontend-next/` |
+| Tesseract | optional | OCR of scanned PDFs: needs `pytesseract` + Pillow (not declared dependencies until Phase 1) and the binary on PATH; without them OCR is skipped with a warning |
+
+Embedding and reranking models arrive in Phases 2 and 4; Phase 0 downloads none.
+
+## Setup (PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+.\scripts\dev.ps1 install            # pip install -e ".[dev]"
+Copy-Item .env.example .env          # optional: every setting has a default
+cd frontend-next; npm ci; cd ..
+```
+
+Settings are described in [data contracts](../architecture/data-contracts.md#settings-and-environment-variables-coreconfigpy-template-envexample).
+Nothing is required to start the API. For a stable login across restarts set `BL_AUTH__SECRET`
+(`python -c "import secrets; print(secrets.token_hex(32))"`); for the admin UI set
+`BL_AUTH__ADMIN_PASSWORD`; for LLM features set `BL_GEMINI__API_KEY` (free tier, see the
+[revamp spec](../superpowers/specs/2026-12-21-rag-learning-revamp-design.md) for its limits).
+The frontend reads `NEXT_PUBLIC_API_URL` from `frontend-next/.env.local`.
+
+## Run
+
+```powershell
+.\scripts\dev.ps1 up       # infra: Qdrant :6333, Redis :6379, Jaeger :16686, Prometheus :9090, Grafana :3001
+.\scripts\dev.ps1 api      # uvicorn bharat_law.api.app:app --reload --port 8000 → /docs
+cd frontend-next; npm run dev   # web app at http://localhost:3000 (legacy pages fail until Phase 8)
+.\scripts\dev.ps1 down     # stop infra (the Qdrant volume is kept)
+```
+
+## Everyday workflow
+
+1. Follow the start-of-session protocol (AGENTS.md §2) and read the current phase plan.
+2. Read the code and tests for the area before changing behaviour.
+3. Write the failing test, make the change, run that test, then `.\scripts\dev.ps1 test`.
+4. `.\scripts\dev.ps1 lint` and `.\scripts\dev.ps1 typecheck` must be clean.
+5. Touching infra clients? Also run `.\scripts\dev.ps1 test-infra` with the stack up.
+6. Contract change: update `src/bharat_law/api/schemas/`, `frontend-next/app/api.ts`, and
+   [api-reference](../architecture/api-reference.md) together.
+7. End-of-session protocol (AGENTS.md §3).
+
+## Adding things
+
+| To add | Touch | Don't forget |
+| --- | --- | --- |
+| An endpoint | `api/routers/<x>.py`, `api/schemas/`, include in `api/app.py` | `Depends(get_app_settings)`, auth dependency, explicit errors, api-reference row, integration test |
+| A setting | a field on a section model in `core/config.py` | `.env.example`, data-contracts table; secrets as `SecretStr` |
+| A technique | its code + a flag in `core/flags.py` | Default matches the spec; Phase 11 ablates it |
+| A pipeline step | wrap it in `with stage("<area>.<step>")` | Keep vendor objects behind the package interface (R9) |
+| A SQLite store | path under `settings.paths.state_dir` | Tests get `tmp_path` through the `settings` fixture |
+| An Act or date | `legal/acts.py` | Cite the instrument that proves it; never infer |
+| A dependency | `pyproject.toml` | Changelog entry; heavy imports stay lazy |
+| A UI screen | `frontend-next/app/<route>/page.tsx` | design-system MASTER, evidence state visible |
+
+## Troubleshooting
+
+- **`ModuleNotFoundError: bharat_law`**: the package is not installed in the active venv. Run
+  `.\scripts\dev.ps1 install`.
+- **`/health` shows `qdrant: down` / `redis: down`**: the infra is not running (`.\scripts\dev.ps1 up`)
+  or Docker Desktop is stopped. The API keeps working without them.
+- **No traces in Jaeger**: check that Jaeger is up and `BL_TRACING__ENABLED` is not `false`. Spans are
+  exported in batches, so wait a few seconds.
+- **Prometheus target is DOWN**: the API must listen on port 8000 on the host; Prometheus reaches it
+  through `host.docker.internal`.
+- **Everyone was signed out after a restart**: `BL_AUTH__SECRET` is unset.
+- **Admin login says 503**: `BL_AUTH__ADMIN_PASSWORD` is unset.
+- **"OCR unavailable" warnings**: `pytesseract`/Pillow are not installed or the Tesseract binary is not on PATH.

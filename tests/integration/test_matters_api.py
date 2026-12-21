@@ -1,14 +1,6 @@
 """Matters: ownership, saved answers, memo export."""
 from __future__ import annotations
 
-import pytest
-from fastapi.testclient import TestClient
-
-import config
-from api.main import app
-
-client = TestClient(app)
-
 ANSWER = {
     "answer": "IPC section 302 is replaced by **BNS section 103**.",
     "confidence_tier": "HIGH",
@@ -22,28 +14,23 @@ ANSWER = {
 }
 
 
-@pytest.fixture
-def isolated(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "WORKSPACE_PATH", str(tmp_path / "workspace.sqlite3"))
-    return tmp_path
 
-
-def _login(device: str) -> dict:
+def _login(client, device: str) -> dict:
     token = client.post("/auth/demo", json={"device_id": device}).json()["token"]
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_same_device_keeps_its_matters(isolated):
-    first = _login("browser-one-1234")
+def test_same_device_keeps_its_matters(client):
+    first = _login(client, "browser-one-1234")
     created = client.post("/matters", headers=first, json={"title": "State v. Sharma", "reference": "CR-17/2026"})
-    again = _login("browser-one-1234")
+    again = _login(client, "browser-one-1234")
 
     assert created.status_code == 201
     assert [m["title"] for m in client.get("/matters", headers=again).json()] == ["State v. Sharma"]
 
 
-def test_other_researchers_cannot_see_or_change_a_matter(isolated):
-    owner, stranger = _login("browser-owner-1"), _login("browser-stranger-1")
+def test_other_researchers_cannot_see_or_change_a_matter(client):
+    owner, stranger = _login(client, "browser-owner-1"), _login(client, "browser-stranger-1")
     matter_id = client.post("/matters", headers=owner, json={"title": "Bail strategy"}).json()["id"]
 
     assert client.get("/matters", headers=stranger).json() == []
@@ -52,8 +39,8 @@ def test_other_researchers_cannot_see_or_change_a_matter(isolated):
     assert client.get("/matters").status_code == 401
 
 
-def test_saved_answers_and_memo(isolated):
-    headers = _login("browser-memo-1")
+def test_saved_answers_and_memo(client):
+    headers = _login(client, "browser-memo-1")
     matter_id = client.post("/matters", headers=headers, json={"title": "Murder charge review"}).json()["id"]
     entry = client.post(f"/matters/{matter_id}/entries", headers=headers, json={
         "question": "Which BNS section replaced IPC 302?", "as_of": "2025-01-01", "answer": ANSWER,
