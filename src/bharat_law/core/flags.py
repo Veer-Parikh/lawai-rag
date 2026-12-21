@@ -58,6 +58,11 @@ class GuardrailFlags(BaseModel):
     injection_llm_check: bool = False
 
 
+class IngestFlags(BaseModel):
+    strip_boilerplate: bool = True
+    ocr_fallback: bool = True
+
+
 class Flags(BaseModel):
     retrieval: RetrievalFlags = RetrievalFlags()
     chunking: ChunkingFlags = ChunkingFlags()
@@ -67,3 +72,4 @@ class Flags(BaseModel):
     embedder: EmbedderFlags = EmbedderFlags()
     llm: LLMFlags = LLMFlags()
     guardrails: GuardrailFlags = GuardrailFlags()
+    ingest: IngestFlags = IngestFlags()

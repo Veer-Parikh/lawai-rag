@@ -1,0 +1,52 @@
+{"text": "The appellant was convicted u/s 302 IPC and sentenced to life imprisonment.", "expected": ["act:IPC:s302"]}
+{"text": "Charges were framed under Sections 302/34 of the Indian Penal Code against all three accused.", "expected": ["act:IPC:s302", "act:IPC:s34"]}
+{"text": "The trial court acquitted him of the offence under S. 376 I.P.C. for want of evidence.", "expected": ["act:IPC:s376"]}
+{"text": "An FIR was registered under Sec. 420 IPC on the complaint of the bank.", "expected": ["act:IPC:s420"]}
+{"text": "The High Court altered the conviction from Section 302 to Section 304 Part II IPC.", "expected": ["act:IPC:s302", "act:IPC:s304"]}
+{"text": "She alleged cruelty punishable under Section 498A of the Indian Penal Code.", "expected": ["act:IPC:s498A"]}
+{"text": "The accused were tried for offences under Sections 147, 148 and 149 IPC.", "expected": ["act:IPC:s147", "act:IPC:s148", "act:IPC:s149"]}
+{"text": "Section 307 read with Section 34 IPC was invoked by the prosecution.", "expected": ["act:IPC:s307", "act:IPC:s34"]}
+{"text": "The complaint disclosed an offence under section 506 of the Penal Code.", "expected": ["act:IPC:s506"]}
+{"text": "He was charged u/s 376(2)(n) IPC for repeated assault.", "expected": ["act:IPC:s376(2)(n)"]}
+{"text": "The petitioner sought anticipatory bail under Section 438 Cr.P.C.", "expected": ["act:CrPC:s438"]}
+{"text": "This petition under Section 482 of the Code of Criminal Procedure seeks quashing of the FIR.", "expected": ["act:CrPC:s482"]}
+{"text": "The statement recorded u/s 161 CrPC cannot be used as substantive evidence.", "expected": ["act:CrPC:s161"]}
+{"text": "The Magistrate took cognizance under Section 190 of the Cr.P.C. on the police report.", "expected": ["act:CrPC:s190"]}
+{"text": "A confession recorded under Section 164 CrPC was retracted at trial.", "expected": ["act:CrPC:s164"]}
+{"text": "The accused claimed default bail under Section 167(2) Cr.P.C. after ninety days.", "expected": ["act:CrPC:s167(2)"]}
+{"text": "Sections 313 and 315 of the Code of Criminal Procedure govern the examination of the accused.", "expected": ["act:CrPC:s313", "act:CrPC:s315"]}
+{"text": "Maintenance was granted u/s 125 Cr. P.C. to the wife and children.", "expected": ["act:CrPC:s125"]}
+{"text": "The electronic record was not accompanied by a certificate under S. 65-B of the Evidence Act.", "expected": ["act:IEA:s65B"]}
+{"text": "The recovery was proved under Section 27 of the Indian Evidence Act.", "expected": ["act:IEA:s27"]}
+{"text": "A dying declaration is admissible under Section 32 of the Evidence Act, 1872.", "expected": ["act:IEA:s32"]}
+{"text": "The presumption under Section 113B of the Indian Evidence Act was rightly drawn.", "expected": ["act:IEA:s113B"]}
+{"text": "Statements to the police are barred by Sections 25 and 26 of the Evidence Act.", "expected": ["act:IEA:s25", "act:IEA:s26"]}
+{"text": "The burden under Section 106 of the Indian Evidence Act, 1872 lay on the accused.", "expected": ["act:IEA:s106"]}
+{"text": "The offence is punishable under Section 103(1) of the Bharatiya Nyaya Sanhita, 2023.", "expected": ["act:BNS:s103(1)"]}
+{"text": "The FIR was registered under Section 318(4) BNS after 1 July 2024.", "expected": ["act:BNS:s318(4)"]}
+{"text": "Anticipatory bail is now governed by Section 482 of the Bharatiya Nagarik Suraksha Sanhita, 2023.", "expected": ["act:BNSS:s482"]}
+{"text": "The police report under Section 193 BNSS was filed within time.", "expected": ["act:BNSS:s193"]}
+{"text": "The certificate under Section 63 of the Bharatiya Sakshya Adhiniyam, 2023 was produced.", "expected": ["act:BSA:s63"]}
+{"text": "Section 23 of the BSA bars confessions made to a police officer.", "expected": ["act:BSA:s23"]}
+{"text": "He was charged under Sections 115(2) and 351(2) of the BNS.", "expected": ["act:BNS:s115(2)", "act:BNS:s351(2)"]}
+{"text": "The search was conducted in compliance with Section 105 of the BNSS.", "expected": ["act:BNSS:s105"]}
+{"text": "Cognizance was taken under Section 210 BNSS on the complaint.", "expected": ["act:BNSS:s210"]}
+{"text": "The organised crime provision in Section 111 of the Bharatiya Nyaya Sanhita was invoked.", "expected": ["act:BNS:s111"]}
+{"text": "The detention violates Article 21 of the Constitution.", "expected": ["act:COI:a21"]}
+{"text": "Articles 14 and 21 of the Constitution of India are attracted.", "expected": ["act:COI:a14", "act:COI:a21"]}
+{"text": "The writ petition under Article 32 of the Constitution is maintainable.", "expected": ["act:COI:a32"]}
+{"text": "Protection against self-incrimination under Article 20(3) of the Constitution applies.", "expected": ["act:COI:a20(3)"]}
+{"text": "Section 34 of the Act applies only where there is a common intention.", "expected": []}
+{"text": "The cheque was dishonoured and a complaint under Section 138 of the Negotiable Instruments Act was filed.", "expected": []}
+{"text": "A section of society has always opposed the measure.", "expected": []}
+{"text": "As noted in paragraph 302 of the report, the figures were revised.", "expected": []}
+{"text": "The case was listed as item 304 on the board.", "expected": []}
+{"text": "Under Section 8 of the said Code the authority may issue directions.", "expected": []}
+{"text": "He was convicted under Section 302 IPC and his plea under Section 482 Cr.P.C. was dismissed.", "expected": ["act:IPC:s302", "act:CrPC:s482"]}
+{"text": "The prosecution relied on Section 27 of the Evidence Act to prove recovery in the trial under Section 302 IPC.", "expected": ["act:IEA:s27", "act:IPC:s302"]}
+{"text": "Section 302 IPC corresponds to Section 103 of the Bharatiya Nyaya Sanhita.", "expected": ["act:IPC:s302", "act:BNS:s103"]}
+{"text": "The order under Section 438 CrPC must now be read with Section 482 BNSS.", "expected": ["act:CrPC:s438", "act:BNSS:s482"]}
+{"text": "A charge under Section 25 of the Arms Act and Section 307 IPC was framed.", "expected": ["act:IPC:s307"]}
+{"text": "Section 65B of the Evidence Act is replaced by Section 63 of the Bharatiya Sakshya Adhiniyam.", "expected": ["act:IEA:s65B", "act:BSA:s63"]}
+{"text": "He was convicted under Section 302, i.e. a charge of murder, and the appeal was dismissed.", "expected": []}
+{"text": "The accused faced trial under Sections 302 and 34 IPC, section 25 of the Arms Act and section 27 thereof.", "expected": ["act:IPC:s302", "act:IPC:s34"]}

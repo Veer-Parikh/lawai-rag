@@ -1,6 +1,6 @@
 # ADR-0002: Expand the corpus beyond the criminal-law core, in tiers
 
-- **Status:** Accepted
+- **Status:** Accepted; T1 amended by [ADR-0005](0005-acquisition-contracts.md) (a curated list, not every central Act)
 - **Date:** 2026-12-21
 - **Deciders:** Project owner, with Claude Opus 5.5 as builder
 - **Supersedes:** none. Extends the product boundary in `skills/decisions.md` (2026-10-19) and rule R8.

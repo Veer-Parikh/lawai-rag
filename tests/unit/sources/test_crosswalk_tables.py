@@ -56,3 +56,27 @@ def test_uneven_grouped_rows_are_flagged_in_the_note():
                             new_code="BNS", old_code="IPC")
     assert len(rows) == 6
     assert all(r.note.startswith("Grouped in source: 2 old / 3 new sections.") for r in rows)
+
+
+def test_fetch_goes_through_the_guarded_client(tmp_path):
+    import httpx
+    import pytest
+
+    from bharat_law.core.config import SourcesSettings
+    from bharat_law.sources import crosswalk_tables
+    from bharat_law.sources.http import PoliteClient
+    from bharat_law.sources.registry import ManualOnlySource, SourceRegistry
+
+    def redirect_to_india_code(request):
+        return httpx.Response(302, headers={"location": "https://www.indiacode.gov.in/primer.pdf"})
+
+    client = PoliteClient(SourcesSettings(), SourceRegistry(), transport=httpx.MockTransport(redirect_to_india_code),
+                          sleep=lambda s: None)
+    with pytest.raises(ManualOnlySource):
+        crosswalk_tables.fetch(tmp_path, client=client)
+    assert not list(tmp_path.iterdir())
+
+    pdf = PoliteClient(SourcesSettings(), SourceRegistry(), sleep=lambda s: None,
+                       transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"%PDF-1.7 primer")))
+    path = crosswalk_tables.fetch(tmp_path, client=pdf)
+    assert path.read_bytes() == b"%PDF-1.7 primer" and crosswalk_tables.fetch(tmp_path, client=pdf) == path

@@ -61,3 +61,14 @@ def test_config_hash_ignores_secrets(monkeypatch):
     h1 = config_hash(Settings())
     monkeypatch.setenv("BL_GEMINI__API_KEY", "sk-other")
     assert config_hash(Settings()) == h1
+
+
+def test_sources_and_ingest_defaults():
+    s = Settings(_env_file=None)
+    assert s.sources.min_interval_s == 1.0 and s.sources.max_retries == 3
+    assert "bharat" not in s.sources.user_agent.lower()
+    assert s.paths.raw_dir == s.paths.data_dir / "raw"
+    assert s.paths.normalized_dir == s.paths.data_dir / "normalized"
+    assert s.paths.cache_dir == s.paths.data_dir / "cache"
+    assert s.flags.ingest.ocr_fallback is True and s.flags.ingest.strip_boilerplate is True
+    assert s.ingest.min_chars_per_page == 25

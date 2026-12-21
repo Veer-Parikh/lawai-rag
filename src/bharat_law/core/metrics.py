@@ -15,6 +15,13 @@ STAGE_SECONDS = Histogram(
 
 STAGE_ERRORS = Counter("bl_stage_errors_total", "Pipeline stage errors", ["stage"], registry=REGISTRY)
 
+INGEST_DOCUMENTS = Counter(
+    "bl_ingest_documents_total",
+    "Documents handled by the acquisition and normalisation stages",
+    ["tier", "stage", "status"],
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> tuple[bytes, str]:
     """Body and content type for the Prometheus scrape endpoint."""

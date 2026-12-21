@@ -1,0 +1,23 @@
+from bharat_law.ingest.ledger import StageLedger, stage_ledger
+
+
+def test_done_needs_ok_status_and_matching_sha(tmp_path):
+    led = StageLedger(tmp_path / "l.sqlite3")
+    led.mark("indiacode:BNS", "normalize", "ok", sha256="a" * 64)
+    assert led.done("indiacode:BNS", "normalize", "a" * 64)
+    assert led.done("indiacode:BNS", "normalize")
+    assert not led.done("indiacode:BNS", "normalize", "b" * 64)
+    assert not led.done("indiacode:BNS", "fetch")
+    assert led.status("indiacode:BNS", "normalize") == "ok" and led.status("x", "fetch") is None
+
+
+def test_latest_mark_wins_and_failures_are_listed(tmp_path):
+    led = StageLedger(tmp_path / "l.sqlite3")
+    led.mark("sc:2023:english.tar", "fetch", "failed", detail="FetchError 503")
+    assert led.failures("fetch") == [("sc:2023:english.tar", "FetchError 503")]
+    led.mark("sc:2023:english.tar", "fetch", "ok", sha256="c" * 64)
+    assert led.failures("fetch") == []
+
+
+def test_stage_ledger_lives_in_state_dir(settings):
+    assert stage_ledger(settings).path == settings.paths.state_dir / "ingest_ledger.sqlite3"

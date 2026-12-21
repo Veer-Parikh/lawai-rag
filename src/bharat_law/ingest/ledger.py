@@ -1,0 +1,83 @@
+"""The per-stage ledger that makes acquisition and normalisation resumable and their failures visible."""
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from bharat_law.core.config import Settings
+
+Stage = Literal["fetch", "normalize"]
+StageStatus = Literal["ok", "failed", "skipped"]
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS stage_ledger (
+    key TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    status TEXT NOT NULL,
+    sha256 TEXT,
+    detail TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (key, stage)
+);
+"""
+
+
+class StageLedger:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection = self._connect()
+        try:
+            connection.executescript(_SCHEMA)
+        finally:
+            connection.close()
+
+    def _connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(str(self.path))
+
+    def mark(self, key: str, stage: Stage, status: StageStatus, *, sha256: str | None = None, detail: str = "") -> None:
+        connection = self._connect()
+        try:
+            with connection:
+                connection.execute(
+                    "INSERT INTO stage_ledger (key, stage, status, sha256, detail, updated_at) VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(key, stage) DO UPDATE SET status = excluded.status, sha256 = excluded.sha256, "
+                    "detail = excluded.detail, updated_at = excluded.updated_at",
+                    (key, stage, status, sha256, detail, datetime.now(UTC).isoformat()),
+                )
+        finally:
+            connection.close()
+
+    def _row(self, key: str, stage: Stage) -> tuple[str, str | None] | None:
+        connection = self._connect()
+        try:
+            row = connection.execute(
+                "SELECT status, sha256 FROM stage_ledger WHERE key = ? AND stage = ?", (key, stage)
+            ).fetchone()
+        finally:
+            connection.close()
+        return None if row is None else (row[0], row[1])
+
+    def status(self, key: str, stage: Stage) -> str | None:
+        row = self._row(key, stage)
+        return None if row is None else row[0]
+
+    def done(self, key: str, stage: Stage, sha256: str | None = None) -> bool:
+        row = self._row(key, stage)
+        return row is not None and row[0] == "ok" and (sha256 is None or row[1] == sha256)
+
+    def failures(self, stage: Stage) -> list[tuple[str, str]]:
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                "SELECT key, detail FROM stage_ledger WHERE stage = ? AND status = 'failed' ORDER BY key", (stage,)
+            ).fetchall()
+        finally:
+            connection.close()
+        return [(key, detail) for key, detail in rows]
+
+
+def stage_ledger(settings: Settings) -> StageLedger:
+    return StageLedger(settings.paths.state_dir / "ingest_ledger.sqlite3")

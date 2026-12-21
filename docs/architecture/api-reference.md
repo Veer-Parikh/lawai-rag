@@ -30,11 +30,14 @@ checks and Prometheus scrapes never use up a client's budget.
 | PATCH / DELETE | `/matters/{matter_id}/entries/{entry_id}` | signed in | matters | Edit / remove an entry |
 | GET | `/matters/{matter_id}/memo.md` | signed in | matters | Markdown research memo |
 | PATCH | `/admin/crosswalk/{row_id}` | admin | admin_legal | Mark a crosswalk row verified |
-| POST / GET | `/admin/catalog/build` | admin | admin_legal | Start / poll a catalog build from corpus PDFs |
+| POST / GET | `/admin/catalog/build` | admin | admin_legal | Start / poll a catalog build (prefers the registry's India Code copies) |
+| GET | `/changes?limit=` | public | changes | New and changed official sources, newest first (`limit` 1–200, default 50) |
+| GET | `/admin/sources` | admin | changes | Watched sources (from `sources/manifests/watch.yaml`) with last check and last change, the sources not watched and why, `interval_hours` (`BL_SOURCES__WATCH_INTERVAL_HOURS`, 0 = admin-triggered only) and the latest check job |
+| POST | `/admin/sources/check` | admin | changes | Start a source check job (`{"source_ids": [...]}` optional; 400 for an unwatched id, 409 while one runs) |
 
 **Not served yet** (legacy routes the frontend still calls): `/chat` and `/search` (Phase 7),
-`/changes`, `/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,
-`/admin/sources*`, `/admin/review*`, `/admin/evals` (ported or replaced in Phases 1, 7 and 10).
+`/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,
+`/admin/review*`, `/admin/evals` (ported or replaced in Phases 7 and 10).
 
 The frontend client is `frontend-next/app/api.ts`. Its TypeScript types mirror
 `src/bharat_law/api/schemas/*.py` by hand, so update both together.

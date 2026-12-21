@@ -7,7 +7,7 @@
 | Python | 3.12 (`.python-version`) | venv at `.venv`; the package is installed editable from `src/` |
 | Docker Desktop | 29+ with Compose v2 | Runs Qdrant, Redis, Jaeger, Prometheus, Grafana (`infra/docker-compose.yml`) |
 | Node.js / npm | 22+ / 10+ | `frontend-next/` |
-| Tesseract | optional | OCR of scanned PDFs: needs `pytesseract` + Pillow (not declared dependencies until Phase 1) and the binary on PATH; without them OCR is skipped with a warning |
+| Tesseract | optional | OCR of scanned PDFs: `pip install -e ".[ocr]"` plus the binary on PATH; without it scanned pages are marked `needs_ocr`/`partial` and retried on a later run |
 
 Embedding and reranking models arrive in Phases 2 and 4; Phase 0 downloads none.
 
@@ -38,6 +38,24 @@ cd frontend-next; npm run dev   # web app at http://localhost:3000 (legacy pages
 .\scripts\dev.ps1 down     # stop infra (the Qdrant volume is kept)
 ```
 
+## Data acquisition (Phase 1)
+
+Set `BL_PATHS__DATA_DIR` to a disk with room (the full Supreme Court set is ~22 GB). Run the pipeline with
+`python -I` (isolated mode: downloaded files never shadow modules). Details: [data sources](../data/README.md).
+
+```powershell
+python -I -m bharat_law.ingest.inbox --checklist          # what to download by hand (India Code, Gazette, ...)
+python -I -m bharat_law.ingest.inbox                      # import the owner's downloads from the inbox
+python -I -m bharat_law.ingest.acquire --source t0        # t0..t4; --dry-run, --limit N; resumes where it stopped
+python -I -m bharat_law.ingest.normalize --tier t3        # PDF/HTML -> page-mapped text
+python -I -m bharat_law.ingest.report --check-provenance  # exit 1 if a record's raw file or hash is wrong
+python -I -m bharat_law.ingest.report --markdown          # counts per tier for the dataset cards
+```
+
+`acquire` exits 0 when everything was fetched, 2 when only manual downloads are missing, 1 on failures
+(`FAILED key: reason` lines). A source answering 403 to automated clients, or whose terms forbid scraping, is
+`manual` in `sources/manifests/access.yaml`; never work around it.
+
 ## Everyday workflow
 
 1. Follow the start-of-session protocol (AGENTS.md §2) and read the current phase plan.
@@ -60,6 +78,7 @@ cd frontend-next; npm run dev   # web app at http://localhost:3000 (legacy pages
 | A SQLite store | path under `settings.paths.state_dir` | Tests get `tmp_path` through the `settings` fixture |
 | An Act or date | `legal/acts.py` | Cite the instrument that proves it; never infer |
 | A dependency | `pyproject.toml` | Changelog entry; heavy imports stay lazy |
+| A data source | a manifest in `sources/manifests/` or an adapter in `sources/`, registered in `ingest/acquire.py` | Read and record its terms in `access.yaml` first; a dataset card in `docs/data/` |
 | A UI screen | `frontend-next/app/<route>/page.tsx` | design-system MASTER, evidence state visible |
 
 ## Troubleshooting
@@ -75,3 +94,9 @@ cd frontend-next; npm run dev   # web app at http://localhost:3000 (legacy pages
 - **Everyone was signed out after a restart**: `BL_AUTH__SECRET` is unset.
 - **Admin login says 503**: `BL_AUTH__ADMIN_PASSWORD` is unset.
 - **"OCR unavailable" warnings**: `pytesseract`/Pillow are not installed or the Tesseract binary is not on PATH.
+- **`ManualOnlySource: indiacode.gov.in allows only single copies downloaded by hand`**: by design. Download
+  the file in a browser into the inbox and run the inbox importer.
+- **`InsufficientDiskSpace`**: the data disk is below `BL_SOURCES__MIN_FREE_GB`; free space or move
+  `BL_PATHS__DATA_DIR`. Re-running resumes.
+- **A source fails with `CERTIFICATE_VERIFY_FAILED`**: the site sends an incomplete certificate chain
+  (eGazette, 2026-12-21). Verification is never turned off; download that document by hand.

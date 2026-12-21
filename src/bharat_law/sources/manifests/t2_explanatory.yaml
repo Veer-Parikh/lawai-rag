@@ -1,0 +1,52 @@
+# T2: curated explanatory material (rule R1: explains, never controls legal effect). Law Commission reports
+# are crawled separately by T2Adapter.
+# Manual entries: download by hand into the inbox (name the file <slug>.pdf) and run the inbox importer.
+#  - The Standing Committee reports are on sansad.in (Rajya Sabha committee pages); no stable direct link was
+#    found on 2026-12-21. They examined the August 2023 Bills, which were withdrawn and reintroduced in
+#    December 2023 as the enacted Sanhitas.
+#  - MHA and PIB answer HTTP 403 to automated clients, so their material is saved by hand (see access.yaml).
+#  - The crosswalk primer is the file the crosswalk seed was built from (sources/crosswalk_tables.py).
+tier: t2
+doc_id_prefix: t2
+defaults:
+  authority: explanatory
+  doc_type: report
+  domain: criminal
+  manual: true
+entries:
+  - slug: sc-home-affairs-246-bns
+    title: >-
+      Department-related Parliamentary Standing Committee on Home Affairs, 246th Report on the Bharatiya Nyaya
+      Sanhita, 2023 (presented 10 November 2023)
+    url: https://sansad.in/
+    publisher: Rajya Sabha Secretariat, Parliament of India
+    publication_date: 2023-11-10
+    licence: Parliament of India publication; personal research copy
+    attribution: Parliament of India (Sansad)
+  - slug: sc-home-affairs-247-bnss
+    title: >-
+      Department-related Parliamentary Standing Committee on Home Affairs, 247th Report on the Bharatiya Nagarik
+      Suraksha Sanhita, 2023 (presented 10 November 2023)
+    url: https://sansad.in/
+    publisher: Rajya Sabha Secretariat, Parliament of India
+    publication_date: 2023-11-10
+    licence: Parliament of India publication; personal research copy
+    attribution: Parliament of India (Sansad)
+  - slug: sc-home-affairs-248-bsa
+    title: >-
+      Department-related Parliamentary Standing Committee on Home Affairs, 248th Report on the Bharatiya Sakshya
+      Bill, 2023 (presented 10 November 2023)
+    url: https://sansad.in/
+    publisher: Rajya Sabha Secretariat, Parliament of India
+    publication_date: 2023-11-10
+    licence: Parliament of India publication; personal research copy
+    attribution: Parliament of India (Sansad)
+  - slug: wbja-crosswalk-primer
+    title: >-
+      West Bengal Judicial Academy primer on the new criminal laws, with IPC/CrPC/IEA correspondence tables
+      (Calcutta High Court general notice 11707)
+    doc_type: table
+    url: https://calcuttahighcourt.gov.in/Notice-Files/general-notice/11707
+    publisher: West Bengal Judicial Academy (Calcutta High Court general notice 11707)
+    licence: Published training material; personal research copy
+    attribution: West Bengal Judicial Academy

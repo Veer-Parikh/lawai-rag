@@ -64,6 +64,7 @@ Do not edit the spec to match code; if reality diverges, write an ADR and update
 | R10 | **UI lives only in `frontend-next/`** (Next.js). Streamlit is retired (`legacy/frontend/`). Follow the "Marked-up Bare Act" design system. | [ADR-0004](docs/decisions/0004-library-based-revamp-src-layout-eval-at-end.md) |
 | R11 | **Legal reference data is curated, not inferred.** `legal/acts.py` dates are kept in sync with the Gazette by hand; the crosswalk seed is regenerated from its source table (`python -m bharat_law.sources.crosswalk_tables`), never hand-edited, and each row is verified by an admin. | `src/bharat_law/legal/` |
 | R12 | **Eval cases are append-only.** Never edit a published case; add a new one or a new dataset version. Never tune on the frozen test split. | Revamp spec §5.12 |
+| R13 | **Respect source terms.** A host whose terms forbid automated extraction, or that refuses automated clients (403, bot checks), is `manual` in `sources/manifests/access.yaml`: no request ever reaches it; the owner downloads single copies by hand. Never work around a refusal, a CAPTCHA or a TLS error. User-Agent carries no project or personal identifier. | [ADR-0005](docs/decisions/0005-acquisition-contracts.md) |
 
 ## 5. Architecture map (code ↔ layers)
 
@@ -77,8 +78,11 @@ src/bharat_law/
   legal/        acts (Act registry + dates), documents/evidence (enums), catalog + store (versioned docs, SQLite),
                 catalog_builder (PDF -> catalog), provisions (section splitter), crosswalk (old<->new, SQLite,
                 seed in legal/data/crosswalk.json), timeline, graph
-  sources/      crosswalk_tables.py (builds the crosswalk seed from the government correspondence table)
-  ingest/       pdf.py (legacy PDF loader; replaced in Phase 1)
+  sources/      registry (allowlist + access.yaml: manual-only hosts refused), http (PoliteClient), raw (immutable
+                RawStore), base (adapter protocol), manifests (+ manifests/*.yaml: T0-T2 lists, watch list), t0/t1/t2,
+                sc_aws/hc_aws (AWS Open Data judgments), domains, watch (change watch), crosswalk_tables (crosswalk seed)
+  ingest/       documents (DocumentRecord + versioned DocumentRegistry), ledger (resumable stages), acquire (CLI),
+                inbox (imports manual downloads), normalize (page-mapped text), citations, report (counts, provenance)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
@@ -89,7 +93,7 @@ tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```
 
-Planned packages (roadmap): `ingest/` chunking + embedding + indexing (Phase 2), `retrieval/` (Phase 4),
+Planned packages (roadmap): chunking + embedding + indexing in `ingest/` (Phase 2), `retrieval/` (Phase 4),
 `query/` (Phase 5), `cache/` (Phase 6), `guardrails/` (Phase 7), `evals/` (Phase 10).
 Request flow and stores: [`docs/architecture/overview.md`](docs/architecture/overview.md),
 [`docs/architecture/data-contracts.md`](docs/architecture/data-contracts.md),
@@ -108,7 +112,9 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Tests (no infra) | `.\scripts\dev.ps1 test` (`pytest`) |
 | Tests that need the compose stack | `.\scripts\dev.ps1 test-infra` (`pytest -m infra`) |
 | Lint / types | `.\scripts\dev.ps1 lint` (`ruff check src tests`) / `.\scripts\dev.ps1 typecheck` (`mypy`) |
-| Build legal catalog | `python -m bharat_law.legal.catalog_builder [CODES...]` |
+| Manual downloads (India Code, Gazette, …) | `python -I -m bharat_law.ingest.inbox --checklist`, then save PDFs in the inbox and run `python -I -m bharat_law.ingest.inbox` |
+| Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3]` · `python -I -m bharat_law.ingest.report --check-provenance` |
+| Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |
 | Rebuild crosswalk seed | `python -m bharat_law.sources.crosswalk_tables --out src/bharat_law/legal/data/crosswalk.json` |
 | Web app | `cd frontend-next; npm run dev` → http://localhost:3000 |
 | UIs | Jaeger http://localhost:16686 · Prometheus http://localhost:9090 · Grafana http://localhost:3001 · Qdrant http://localhost:6333/dashboard |
