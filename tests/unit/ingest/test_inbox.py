@@ -75,3 +75,19 @@ def test_checklist_lists_what_is_still_missing(inbox, raw):
     text = checklist(raw, ENTRIES)
     assert "The Bharatiya Nyaya Sanhita, 2023" in text and "https://indiacode.gov.in/items/BNS" in text
     assert "The Indian Penal Code" not in text
+
+
+GAZETTE_BNS = ManifestEntry(slug="bns-act-45-of-2023", title="BNS (Gazette)", url="https://egazette.gov.in/",
+                            publisher="Gazette", doc_type="act", authority="gazette", manual=True, tier="t0",
+                            doc_id_prefix="gazette", match_title="(No. 45 of 2023)")
+
+
+def test_gazette_masthead_decides_between_the_gazette_and_india_code_copies(inbox, raw):
+    masthead = ("REGISTERED NO. DL-(N)04/0007/2003-23 " * 8 + "\nThe Gazette of India\nEXTRAORDINARY\n"
+                "PART II - Section 1\nMINISTRY OF LAW AND JUSTICE\nNew Delhi, the 25th December, 2023\n"
+                "THE BHARATIYA NYAYA SANHITA, 2023\n(No. 45 of 2023)")
+    (inbox / "gazette.pdf").write_bytes(make_pdf([masthead]))
+    (inbox / "consolidated.pdf").write_bytes(make_pdf([("THE BHARATIYA NYAYA SANHITA, 2023\n(No. 45 of 2023)\n"
+                                                       "ARRANGEMENT OF SECTIONS")]))
+    report = import_inbox(inbox, raw, [*ENTRIES, GAZETTE_BNS])
+    assert report.imported == {"consolidated.pdf": "indiacode:BNS", "gazette.pdf": "gazette:bns-act-45-of-2023"}

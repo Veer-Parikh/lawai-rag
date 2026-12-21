@@ -1,7 +1,7 @@
 """Hand-curated source manifests (YAML) and the adapter that acquires them.
 
 A manifest file sets ``tier``, ``doc_id_prefix`` and ``defaults`` (publisher, authority, doc_type, domain,
-licence, attribution), then lists ``entries``. An entry with ``manual: true`` is downloaded by the owner in a
+licence, attribution), then lists ``entries``. An entry without a domain gets one from ``assign_domain``. An entry with ``manual: true`` is downloaded by the owner in a
 browser and imported into ``raw/<tier>/manual/<slug>.pdf``; every other entry is fetched from its ``url``.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from bharat_law.ingest.documents import Authority, DocType, DocumentRecord
 from bharat_law.sources.base import AcquireContext, HttpAdapter, SourceItem, SourceLayoutChanged, Unavailable
+from bharat_law.sources.domains import assign_domain
 from bharat_law.sources.http import Kind
 from bharat_law.sources.raw import RawFile, Tier
 from bharat_law.sources.registry import SourceRegistry
@@ -70,6 +71,9 @@ def load_manifest(path: Path, registry: SourceRegistry) -> list[ManifestEntry]:
         attribution = merged.pop("attribution", None)
         if attribution:
             extra.setdefault("attribution", str(attribution))
+        if "domain" not in merged:
+            merged["domain"] = assign_domain(title=str(merged["title"]), ministry=extra.get("ministry"),
+                                             department=extra.get("department"))
         fields: dict[str, Any] = {
             k: (str(v) if k in ("slug", "title", "url", "expected_filename", "match_title") and v is not None else v)
             for k, v in merged.items()

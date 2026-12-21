@@ -4,7 +4,8 @@
     python -I -m bharat_law.ingest.inbox --checklist  # only list what is missing
 
 Each PDF in the inbox is matched to one manual manifest entry: by a file name equal to the entry's slug, by
-the name the site gives the download, or by the entry's title on the first page. A match is moved into the
+the name the site gives the download, or by the entry's title on the first page (when a Gazette original and an
+India Code consolidation both match, the Gazette masthead decides). A match is moved into the
 immutable raw store as ``raw/<tier>/manual/<slug>.pdf``; ``acquire --source <tier>`` then registers it.
 Anything unmatched, ambiguous or not a PDF stays in the inbox and is reported.
 """
@@ -20,7 +21,8 @@ from bharat_law.core.config import get_settings
 from bharat_law.sources.manifests import ManifestEntry, shipped_manifests
 from bharat_law.sources.raw import RawStore
 
-_TITLE_ZONE = 400  # characters of page one searched for a title
+_TITLE_ZONE = 1500  # characters of page one searched for a title (a Gazette masthead takes ~500)
+_GAZETTE_MASTHEAD = "GAZETTE OF INDIA"
 _SPACES = re.compile(r"\s+")
 
 
@@ -61,7 +63,12 @@ def _candidates(path: Path, entries: list[ManifestEntry]) -> list[ManifestEntry]
     if by_name:
         return by_name
     zone = _normal(_first_page_text(path))[:_TITLE_ZONE]
-    return [e for e in entries if e.match_title and _normal(e.match_title) in zone]
+    found = [e for e in entries if e.match_title and _normal(e.match_title) in zone]
+    if len(found) > 1:
+        # A Gazette original and the India Code consolidation share a title; only the Gazette has the masthead.
+        from_gazette = _GAZETTE_MASTHEAD in zone
+        found = [e for e in found if (e.authority == "gazette") == from_gazette] or found
+    return found
 
 
 def import_inbox(inbox: Path, raw: RawStore, entries: list[ManifestEntry]) -> InboxReport:

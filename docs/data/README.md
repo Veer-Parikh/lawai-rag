@@ -51,3 +51,5 @@ the inbox and are listed as `UNMATCHED`, `AMBIGUOUS` or `REJECTED` (for example 
 | Tier | Card | Source | Access |
 | --- | --- | --- | --- |
 | T0 | [t0.md](t0.md) | India Code (6 criminal Acts), Gazette of India | manual |
+| T1 | [t1.md](t1.md) | India Code (20 central Acts, the Constitution) | manual |
+| T3 | [t3.md](t3.md) | Supreme Court judgments, AWS Open Data | automated |
