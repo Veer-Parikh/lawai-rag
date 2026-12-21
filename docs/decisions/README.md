@@ -29,5 +29,8 @@ Two decision records exist:
 | ADR | Status | Title |
 | --- | --- | --- |
 | [0001](0001-agent-agnostic-docs-memory.md) | Accepted | Agent-agnostic instructions, docs and memory |
+| [0002](0002-corpus-and-scope-expansion.md) | Accepted | Expand the corpus beyond the criminal-law core, in tiers (≤ 3M chunks) |
+| [0003](0003-qdrant-replaces-pinecone.md) | Accepted | Qdrant (local, Docker) replaces Pinecone; laptop-only infrastructure |
+| [0004](0004-library-based-revamp-src-layout-eval-at-end.md) | Accepted | Library-based revamp in `src/bharat_law`, old code in `legacy/`, golden eval at the end |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

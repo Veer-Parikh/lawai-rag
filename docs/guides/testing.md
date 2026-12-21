@@ -3,54 +3,54 @@
 ## Commands
 
 ```powershell
-pytest tests\ -v                    # everything (CI parity)
-pytest tests\unit -v                # fast, no keys, no network
-pytest tests\integration -v         # FastAPI TestClient, providers mocked
-pytest tests\unit\test_hybrid_retrieval.py -v -k rrf   # one area
-python -m evals.run_eval --dataset evals\datasets\criminal-law-smoke.json
+.\scripts\dev.ps1 test                       # pytest: unit + integration, no infra, no network
+.\scripts\dev.ps1 test-infra                 # pytest -m infra: needs .\scripts\dev.ps1 up
+pytest tests\unit -v                         # fast, no keys, no network
+pytest tests\integration -v                  # FastAPI TestClient against create_app(settings)
+pytest tests\unit\generation -v -k stream    # one area
+.\scripts\dev.ps1 lint; .\scripts\dev.ps1 typecheck
 cd frontend-next; npm run typecheck
 ```
 
+Markers: `infra` (needs the compose stack), `network` (needs the internet), `slow`. The default
+`addopts` deselect `infra` and `network`. `legacy/` is never collected.
+
 ## How the suite is isolated
 
-`tests/conftest.py` runs **before** `config` is imported. It points every JSONL log and SQLite
-store at a fresh temp directory and disables the slowapi limiter. A session-scoped `client`
-fixture wraps `api.main.app`. Fixtures `sample_statute_pages` and `sample_judgment_pages` provide
-small inline PDF-page dicts.
+[`tests/conftest.py`](../../tests/conftest.py):
 
-`config.py` still requires `PINECONE_API_KEY` and `GEMINI_API_KEY` to **exist**. Placeholders from
-`.env.example` are fine because tests never call the real providers.
+- removes every `BL_*` environment variable before each test, so the owner's shell never leaks in;
+- builds `Settings(_env_file=None, ...)`, so `.env` is never read;
+- the `settings` fixture puts every SQLite store under `tmp_path`, points Qdrant and Redis at a dead
+  port (`127.0.0.1:1`), sets an admin password and token secret, and has no Gemini key;
+- the `client` fixture runs `create_app(settings)` in a `TestClient` (lifespan included) with the
+  slowapi limiter turned off;
+- a session `span_exporter` (in-memory) collects spans so tests can assert on traces.
 
 ## Rules
 
-- Never call Pinecone, Gemini, or download models in a test. Mock at the module boundary the
-  router imports (for example `api.routers.chat.retrieve`, `api.routers.chat.generate_answer`).
-- Each behaviour change gets a focused test next to similar ones (`tests/unit/test_<module>.py`).
-- Legal-safety regressions to keep covered: stale or superseded provision, conflicting sources,
-  missing anchor, OCR uncertainty, invalid date, unverifiable citation, prompt injection,
-  abstention on LOW tier.
-- A new store must be redirected in `conftest.py`, or tests will write into the real `data/`.
-- Record the actual test outcome (counts, failures) in the changelog entry, never "should pass".
+- Never call Gemini or any real provider in a test. Use `StubLLM` or a fake client object.
+- Each behaviour change gets a focused test next to similar ones, written first.
+- Legal-safety regressions to keep covered: stale or superseded provision, conflicting sources, missing
+  anchor, OCR uncertainty, invalid date, unverifiable citation, prompt injection, abstention on LOW tier.
+- Never write into the real `data/`: take paths from the `settings` fixture.
+- Record the actual outcome (counts, failures) in the changelog entry, never "should pass".
 
 ## Map of the suite
 
 | Area | Tests |
 | --- | --- |
-| Ingestion | `test_statute_chunker`, `test_judgment_chunker`, `test_metadata_builder`, `test_ingestion_ledger`, `test_run_ingestion_ledger`, `test_corpus`, `test_source_registry`, `test_change_watch`, `test_refresh` |
-| Retrieval | `test_bm25`, `test_hybrid_retrieval`, `test_hnsw`, `test_retrieval_service`, `test_retrieval_quality_assessor`, `test_domain_router` |
-| LLM safety | `test_citation_audit`, `test_citation_validation`, `test_prompt_security` |
-| Legal model | `test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_amendment_graph` |
-| Observability / evals | `test_tracing`, `test_metrics`, `test_analytics`, `test_eval_metrics`, `test_eval_runner` |
-| Auth | `test_auth`, integration `test_auth_admin` |
-| API | integration `test_chat_endpoint`, `test_legal_api`, `test_changes_api`, `test_matters_api`, `test_review_api` |
+| Package | `unit/test_package` |
+| Core | `unit/core/test_config`, `test_observability` (tracing, metrics, logging), `test_clients` |
+| Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries and streaming with a fake client) |
+| Legal model | `unit/legal/test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_amendment_graph` |
+| Sources | `unit/sources/test_crosswalk_tables` |
+| Auth | `unit/test_auth`, `integration/test_auth_admin` |
+| API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api` |
+| Infra (`-m infra`) | `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis) |
 
-## Known state (2026-12-21)
+## Known state (2026-12-21, end of Phase 0)
 
-- `pytest tests\ -v`: 136 passed, 3 failed. All 3 failures are in `tests/integration/test_legal_api.py`
-  (crosswalk search, timeline predecessor, admin verify). They need `legal/data/crosswalk.json`, which is
-  not in git (open decision O7). They are not a code regression.
-- `python -m evals.run_eval` scores each case against a `--results` JSON
-  (`{case_id: {retrieved_ids: [...], abstained: bool}}`). Without that file every case reports
-  recall 0 and fails, by design. No script yet produces `--results` from the live retriever.
-
-`test.py` at the repo root is a manual import-timing probe, not part of the suite.
+- `pytest`: 81 passed, 6 deselected. `pytest -m infra`: 6 passed with the stack up.
+- `ruff check src tests` and `mypy`: clean.
+- The legacy evaluation runner is in `legacy/evals/`; the golden set and its runner are Phase 10.

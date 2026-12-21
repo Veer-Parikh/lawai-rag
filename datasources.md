@@ -1,5 +1,10 @@
 # LawAI ingestion data sources
 
+> **Superseded for the revamp (2026-12-21).** The corpus now grows in tiers T0–T4 under
+> [ADR-0002](docs/decisions/0002-corpus-and-scope-expansion.md); Phase 1 of the
+> [roadmap](docs/superpowers/plans/2026-12-21-revamp-roadmap.md) writes the new source list and dataset
+> cards. This file stays as the reference for the criminal-law core (T0) and its source priority.
+
 This document defines the recommended corpus for the first LawAI release. The
 system is intentionally focused on **central Indian criminal law**: the BNS,
 BNSS, BSA, their historical equivalents, legally operative notifications, and

@@ -1,93 +1,82 @@
 # Architecture overview
 
-Bharat Law is a Python 3.12 FastAPI service plus a Next.js research workspace. One
-service owns retrieval, legal status, citation checks and storage. The frontend
-consumes typed JSON and holds no legal logic (skills/frontend.md).
+Bharat Law is a Python 3.12 FastAPI service (`src/bharat_law`) plus a Next.js research workspace
+(`frontend-next/`), backed by local Docker infrastructure. One service owns retrieval, legal status,
+citation checks and storage. The frontend consumes typed JSON and holds no legal logic.
+
+The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-layout-eval-at-end.md),
+[roadmap](../superpowers/plans/2026-12-21-revamp-roadmap.md)). This page describes what runs **today**
+(end of Phase 0) and, at the end, the target pipeline the later phases build.
 
 ```text
- Browser (frontend-next, :3000)  ──HTTP/JSON + Bearer token──►  FastAPI (api/main.py, :8000)
-                                                                   │
-        ┌──────────────────────┬──────────────────────┬────────────┼─────────────────┬──────────────────┐
-        ▼                      ▼                      ▼            ▼                 ▼                  ▼
-   /chat, /search         /acts /crosswalk       /changes    /matters          /feedback          /admin/*
-   RAG pipeline           /provisions /timeline  change feed  workspace/        observability/     ingestion, corpus,
-   (retrieval/, llm/)     /documents (legal/)    (ingestion/  matters.py        feedback +         analytics, catalog,
-                                                 change_watch) (SQLite)          review_queue       sources, review
-        │
-        ├─► Pinecone Serverless (index `bharat-law`, 768-d, namespaces per domain)
-        ├─► Gemini 2.5 Flash (router fallback, follow-up rewrite, answer generation)
-        └─► Local models: BAAI/bge-base-en (embedder), BAAI/bge-reranker-base (cross-encoder)
+ Browser (frontend-next, :3000) ──HTTP/JSON + Bearer token──► FastAPI  bharat_law.api.app:app (:8000)
+                                                                │
+      ┌──────────────┬──────────────────────┬───────────────────┼──────────────────┬──────────────────┐
+      ▼              ▼                      ▼                   ▼                  ▼                  ▼
+   /health        /acts /crosswalk       /documents          /matters           /auth/*           /admin/crosswalk
+   /metrics       /provisions /timeline  (catalog versions,  (workspace,        (HMAC tokens)     /admin/catalog/build
+                  (legal/)               compare)            SQLite)
+      │
+      ├─► Qdrant :6333/:6334 (vector store; no collection until Phase 2)   ┐
+      ├─► Redis :6379 (caches; used from Phase 6)                           │ infra/docker-compose.yml
+      ├─► Jaeger :4317 OTLP / :16686 UI (traces)                            │
+      └─◄ Prometheus :9090 scrapes /metrics → Grafana :3001                 ┘
 ```
 
-## /chat request pipeline (`api/routers/chat.py`)
+## Packages
 
-| # | Step | Module | Notes |
-| --- | --- | --- | --- |
-| 1 | Query rewrite | `retrieval/query_rewriter.py` | Only with `session_id` and prior turns; in-memory session store (`SESSION_MAX_TURNS=10`). |
-| 2 | Domain routing | `retrieval/domain_router.py` | Stage 1 keywords (<1 ms); stage 2 Gemini, LRU-cached (512). `domain` in the request overrides it. Maps to namespaces via `config.DOMAIN_TO_NAMESPACES`. |
-| 3 | Embed | `ingestion/embedder.py` | BGE-base-en, lazy singleton. |
-| 4 | Dense retrieve | `retrieval/pinecone_retriever.py` | Parallel per-namespace queries, `RETRIEVAL_TOP_K_FETCH=5` each, de-duplicated by `chunk_id`. |
-| 4b | Hybrid fusion + legal filter | `retrieval/service.py`, `retrieval/hybrid.py` | BM25 over the **Pinecone candidate set** fused with RRF, then jurisdiction/`as_of` temporal filtering. Provider score kept as `score`, fused score as `rrf_score`. |
-| 5 | Rerank | `retrieval/reranker.py` | Cross-encoder over the top 10 only (CPU latency cap). |
-| 6 | Confidence gate | `retrieval/retrieval_quality_assessor.py` | HIGH ≥0.80, MEDIUM 0.65–0.79 (conservative prompt), LOW <0.65 → **no LLM call**, structured abstention. Diversity re-fetch when context is single-source. |
-| 7 | Context | `retrieval/context_builder.py` | XML context; auto-appends up to 2 `cross_references` chunks labelled `[CROSS-REFERENCE]`. |
-| 8 | Prompt | `llm/prompt_builder.py` | System prompt + citation rules; MEDIUM tier injects a warning. Prompt-injection hardening is tested. |
-| 9 | Generate | `llm/gemini_client.py` | JSON output, temperature 0.1, 2048 max tokens. |
-| 10 | Citation audit | `llm/citation_audit.py` | Section/case citations mapped to retrieved chunk metadata; unmapped ones become warnings. |
-| 11 | Log | `observability/eval_logger.py` | JSONL with query **hash**, tier, latency, tokens. Never raw text. |
+| Package | What it does |
+| --- | --- |
+| `core/` | `Settings` (pydantic-settings, `BL_` env, see [data contracts](data-contracts.md)); `Flags` (one switch per technique, for ablations); JSON logging with trace ids; `setup_tracing()` + `stage()`; Prometheus metrics; pooled Qdrant/Redis clients and their health probes. |
+| `generation/` | The `LLM` protocol (`generate`, `stream`), `GeminiLLM` on `google-genai` with retries on 429/5xx, a free-tier `RateLimiter` (requests per minute + daily budget), a batch-only SQLite prompt cache, and `StubLLM` for tests and load tests. Not called by any route yet. |
+| `legal/` | The reference layer that makes this a change monitor rather than a chatbot (below). |
+| `sources/` | `crosswalk_tables.py`: rebuilds the IPC/CrPC/IEA → BNS/BNSS/BSA seed from the government correspondence table, with provenance. |
+| `ingest/` | `pdf.py`: the legacy PDF loader, used by the catalog builder. Phase 1–2 add source adapters, chunking, embedding and indexing. |
+| `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
+| `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, slowapi (30/min) and a 500 handler that logs only the route and error type. |
 
 ## Legal reference layer (`legal/`)
 
-Independent of the vector index, and the reason the product is a change monitor rather than a chatbot:
-
-- `acts.py` — hand-curated registry of the six Acts (BNS, BNSS, BSA, IPC, CrPC, IEA) with assent,
+- `acts.py`: hand-curated registry of the six Acts (BNS, BNSS, BSA, IPC, CrPC, IEA) with assent,
   commencement instrument, repeal and not-in-force provisions. Drives status and timelines.
-- `catalog_builder.py` → `catalog.py` / `store.py` — one versioned document per Act built from the
-  corpus PDFs, split into sections by `provisions.py` (handles India Code and Gazette layouts).
-- `crosswalk.py` — old↔new section correspondences (`equivalent|modified|omitted|new`), seeded from
-  `legal/data/crosswalk.json` into SQLite; admins mark rows verified.
-- `timeline.py`, `graph.py`, `evidence.py`, `documents.py` — dated provision history, amendment /
-  predecessor links, and the status (`enacted|notified|in_force|superseded|repealed|unknown`) and
-  source-authority (`gazette > india_code > mha/pib explanatory > curated_judgment`) enums.
+- `catalog_builder.py` → `catalog.py` / `store.py`: one versioned document per Act built from the corpus
+  PDFs, split into sections by `provisions.py`. Stored in `state_dir/catalog.sqlite3`.
+- `crosswalk.py`: old↔new correspondences (`equivalent|modified|omitted|new`), seeded from
+  `legal/data/crosswalk.json` (1,421 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins
+  mark rows verified.
+- `timeline.py`, `graph.py`, `evidence.py`, `documents.py`: dated provision history, predecessor links, and
+  the status and source-authority enums.
 
-## Ingestion (`ingestion/`)
+## Observability
 
-`run_ingestion.py` walks `DATA_DIR`: `pdf_loader` (pdfplumber, Tesseract OCR fallback on empty
-pages) → `statute_chunker` (section-aware, ≤512 tokens) / `judgment_chunker` (headnotes + paragraph
-windows, 400 tokens, 50 overlap) / `mapping_parser` (IPC↔BNS tables) → `metadata_builder` →
-`embedder` → `pinecone_uploader` (batches of 100). Chunk IDs are deterministic UUIDv5 of the
-file's path inside `DATA_DIR` + chunk index, so re-ingesting overwrites. Every attempt is written
-to the SQLite **ledger**. Provenance comes from `*.metadata.json` sidecars written by
-`scripts/download_datasources.py` and admin uploads.
+Every route is a root span (FastAPI instrumentation). Pipeline steps open child spans with
+`stage("<area>.<step>")`, which also feeds the `bl_stage_seconds` histogram and, on error,
+`bl_stage_errors_total`. Log lines carry `trace_id`/`span_id`. `GET /health` returns `config_hash`, a
+fingerprint of the effective settings, so runs with different flags can be told apart.
+Walkthrough: [docs/learn/observability.md](../learn/observability.md).
 
-`source_registry.py` + `change_watch.py` fingerprint four allowlisted authorities and log
-`new|changed|unchanged|failed|added` events; `CHANGE_WATCH_INTERVAL_HOURS>0` runs it periodically
-from the API lifespan.
+## Failure behaviour
 
-## Auth, workspace, observability
-
-- `api/auth.py`: stdlib HMAC-SHA256 tokens, roles `researcher` (one-click demo) and `admin`
-  (`ADMIN_PASSWORD`). Admin routes also accept the legacy `X-Admin-Key`. `/chat` and `/search` do
-  not require a token. Demo-grade by decision — no user DB, no revocation.
-- `workspace/`: matters (folders of saved answers, scoped to the token subject) and Markdown memo export.
-- `observability/`: eval + feedback JSONL, admin analytics aggregation, a dependency-free
-  Prometheus text registry (`GET /metrics`), OpenTelemetry-shaped local traces, and a review queue
-  that turns researcher problem reports into eval cases.
+The API starts and serves the legal catalog with Qdrant, Redis or the Gemini key missing. `/health`
+always answers 200 and reports each dependency as `up`/`down` (or `configured`/`missing` for Gemini).
+Admin login without `BL_AUTH__ADMIN_PASSWORD` is a 503 that names the variable.
 
 ## Frontend (`frontend-next/`)
 
-Next.js 15 App Router, React 19, TypeScript, Phosphor icons, no UI kit. All HTTP goes through
-`app/api.ts` (base URL `NEXT_PUBLIC_API_URL`, default `http://localhost:8000`); session handling in
-`app/auth.tsx`. Pages: `/` and `/research` (research workspace), `/changes`, `/compare`,
-`/crosswalk`, `/timeline`, `/matters`, `/matters/[id]`, `/login`, `/admin`, `/admin/corpus`.
-Visual rules: [`design-system/lawai/MASTER.md`](../../design-system/lawai/MASTER.md).
+Next.js 15 App Router, React 19, TypeScript. All HTTP goes through `app/api.ts` (base URL
+`NEXT_PUBLIC_API_URL`, default `http://localhost:8000`). It still calls legacy endpoints (`/chat`,
+`/search`, `/changes`, `/feedback`, `/admin/*`) that the new API does not serve yet; those pages fail
+until Phase 7–8. Visual rules: [`design-system/lawai/MASTER.md`](../../design-system/lawai/MASTER.md).
 
-## Known gaps versus the target architecture
+## Target pipeline (Phases 1–9)
 
-Tracked in [`memory/CURRENT_STATE.md`](../../memory/CURRENT_STATE.md); the main ones:
+```text
+query → guardrails (injection, scope) → exact cache → query understanding (fast path for
+"section 302 IPC", follow-up rewrite, pre-filters) → semantic cache → embed (cached) →
+Qdrant dense + BM25 sparse in parallel, pre-filtered → RRF fusion → rerank (by policy) →
+small-to-big expansion → evidence gate (LOW never calls the LLM) → streamed Gemini answer →
+citation audit → answer cache
+```
 
-- BM25 runs over Pinecone's candidates only, so it re-ranks but cannot recover a section Pinecone
-  missed. A corpus-wide lexical index is the spec's target.
-- HNSW adapter exists (`retrieval/hnsw.py`) but `hnswlib` is not in `requirements.txt` or wired in.
-- Sessions, jobs and the document catalog API state are in-process memory; a restart loses them.
-- Tracing is a local contract, not exported to an OpenTelemetry collector yet.
+The legacy implementation of the `/chat` pipeline (Pinecone, BGE, cross-encoder, confidence gate,
+citation audit) is in `legacy/` for reference until Phase 7 deletes it.

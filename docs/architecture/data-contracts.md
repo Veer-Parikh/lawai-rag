@@ -3,52 +3,61 @@
 What is stored where, and the fields that must survive from ingestion to the answer.
 Changing any of these is an ADR-level change (AGENTS.md §3).
 
-## Environment variables (`config.py`, template `.env.example`)
+## Settings and environment variables (`core/config.py`, template `.env.example`)
 
-| Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `PINECONE_API_KEY` | **yes** — `config` import raises `KeyError` without it | — | Pinecone Serverless |
-| `GEMINI_API_KEY` | **yes** — same | — | Gemini 2.5 Flash |
-| `PINECONE_INDEX` / `PINECONE_CLOUD` / `PINECONE_REGION` | no | `bharat-law` / `aws` / `us-east-1` | Index location |
-| `ADMIN_API_KEY` | no | empty (header auth disabled) | Legacy `X-Admin-Key` for `/admin/*` |
-| `AUTH_SECRET` | recommended | per-process random (restart signs everyone out) | Signs bearer tokens; 64 hex chars |
-| `ADMIN_PASSWORD` | for admin UI | empty (admin login disabled) | `POST /auth/admin` |
-| `AUTH_TOKEN_TTL_HOURS` | no | `12` | Token lifetime |
-| `DEMO_LOGIN_ENABLED` | no | `true` | One-click researcher login |
-| `CORS_ORIGINS` | no | `*` | Comma-separated origins |
-| `DATA_DIR` | no | `data` | Corpus root (gitignored) |
-| `EVAL_LOG_PATH` / `FEEDBACK_LOG_PATH` | no | `observability/eval.jsonl` / `observability/feedback.jsonl` | JSONL logs |
-| `CATALOG_PATH`, `CROSSWALK_PATH`, `CHANGE_LOG_PATH`, `SOURCE_SNAPSHOT_PATH`, `WORKSPACE_PATH`, `REVIEW_QUEUE_PATH`, `INGESTION_LEDGER_PATH` | no | `data/*.sqlite3` | SQLite stores below |
-| `REVIEWED_EVAL_DATASET` | no | `evals/datasets/reviewed-cases.json` | Promoted review-queue cases |
-| `CHANGE_WATCH_INTERVAL_HOURS` | no | `0` (off) | Periodic source watch |
-| `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | no | `http://localhost:8000` | API base URL |
+One `Settings` object holds every tunable. Environment variables use the prefix `BL_` and `__` for
+nesting (`BL_QDRANT__URL` → `settings.qdrant.url`); `.env` in the working directory is read too.
+Library code receives `Settings` and never reads `os.environ`. Secrets are `SecretStr`, blank values
+count as unset, and secrets are excluded from `effective_config()` and `config_hash()`.
+**Nothing is required to start the API.**
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BL_APP__ENV` | `dev` | Environment label |
+| `BL_PATHS__DATA_DIR` | `data` | Corpus root (gitignored) |
+| `BL_PATHS__STATE_DIR` | `data/state` | SQLite stores below |
+| `BL_GEMINI__API_KEY` | unset | Gemini key (secret). Unset → LLM features raise `LLMNotConfigured`; `/health` says `missing` |
+| `BL_GEMINI__MODEL` / `BL_GEMINI__JUDGE_MODEL` | `gemini-2.5-flash` | Answer model / eval judge model |
+| `BL_GEMINI__RPM` / `BL_GEMINI__RPD` | `10` / `200` | Free-tier request spacing and daily budget |
+| `BL_GEMINI__CACHE_PATH` | `data/state/llm_cache.sqlite3` | Prompt cache, batch jobs only |
+| `BL_QDRANT__URL` / `BL_QDRANT__GRPC_PORT` / `BL_QDRANT__PREFER_GRPC` / `BL_QDRANT__TIMEOUT_S` | `http://localhost:6333` / `6334` / `true` / `2.0` | Vector store |
+| `BL_REDIS__URL` / `BL_REDIS__MAX_CONNECTIONS` | `redis://localhost:6379/0` / `20` | Cache store and pool size |
+| `BL_TRACING__ENABLED` / `BL_TRACING__OTLP_ENDPOINT` / `BL_TRACING__SERVICE_NAME` | `true` / `http://localhost:4317` / `bharat-law-api` | OTLP export to Jaeger |
+| `BL_AUTH__SECRET` | unset → per-process random (restart signs everyone out) | Signs bearer tokens (secret, 64 hex chars) |
+| `BL_AUTH__ADMIN_PASSWORD` | unset → admin login returns 503 | `POST /auth/admin` (secret) |
+| `BL_AUTH__ADMIN_API_KEY` | unset → header auth off | Legacy `X-Admin-Key` for `/admin/*` (secret) |
+| `BL_AUTH__TOKEN_TTL_HOURS` / `BL_AUTH__DEMO_LOGIN_ENABLED` | `12` / `true` | Token lifetime / one-click researcher login |
+| `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
+| `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
+| `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
 
 ## Stores
 
-| Store | Default path | Owner module | Contents |
+| Store | Location | Owner module | Contents |
 | --- | --- | --- | --- |
-| Pinecone index | `bharat-law` | `ingestion/pinecone_uploader.py`, `retrieval/pinecone_retriever.py` | 768-d BGE vectors + chunk metadata, one namespace per domain |
-| Catalog | `data/catalog.sqlite3` | `legal/store.py` | Versioned legal documents and provisions |
-| Crosswalk | `data/crosswalk.sqlite3` | `legal/crosswalk.py` | Old↔new correspondences, verification state; seeded from `legal/data/crosswalk.json` |
-| Change log | `data/change_log.sqlite3` | `ingestion/change_watch.py` | Source watch outcomes and corpus uploads |
-| Source snapshots | `data/source_refresh.sqlite3` | `ingestion/refresh.py` | Fingerprints of fetched sources |
-| Ingestion ledger | `data/ingestion_ledger.sqlite3` | `ingestion/ledger.py` | Every file ingestion attempt and result |
-| Workspace | `data/workspace.sqlite3` | `workspace/matters.py` | Matters and saved answers per subject |
-| Review queue | `data/review_queue.sqlite3` | `observability/review_queue.py` | Problem reports and triage state |
-| Eval log | `observability/eval.jsonl` | `observability/eval_logger.py` | Per-request metrics, **query hash only** |
-| Feedback log | `observability/feedback.jsonl` | `observability/feedback.py` | Feedback category keyed by query hash |
-| Source manifest | `data/source_manifest.json` | `scripts/download_datasources.py` | Download list; each file gets a `<file>.metadata.json` provenance sidecar |
+| Catalog | `state_dir/catalog.sqlite3` | `legal/store.py` | Versioned legal documents and provisions |
+| Crosswalk | `state_dir/crosswalk.sqlite3` | `legal/crosswalk.py` | Old↔new correspondences and verification state, seeded from the committed `src/bharat_law/legal/data/crosswalk.json` |
+| Workspace | `state_dir/workspace.sqlite3` | `workspace/matters.py` | Matters and saved answers per subject |
+| LLM prompt cache | `BL_GEMINI__CACHE_PATH` | `generation/llm_cache.py` | Batch-job responses keyed by a hash of model + prompt |
+| Raw sources | `data/raw/<tier>/...` | `sources/` | Downloaded source files (gitignored); the crosswalk PDF is in `data/raw/t0/crosswalk/` |
+| Qdrant | Docker volume `qdrant_storage` | (Phase 2) | Vectors and payloads |
+| Redis | in memory, no persistence | (Phase 6) | Caches |
 
-`data/` is gitignored and so are **all directories named `data`** (the `.gitignore` entry is
-unanchored), which includes `legal/data/`. See the gap note in `memory/CURRENT_STATE.md`.
+`/data` is gitignored (anchored), so `src/bharat_law/legal/data/` is tracked.
 
-## Pinecone namespaces (`config.py`)
+## Crosswalk seed (`src/bharat_law/legal/data/crosswalk.json`)
 
-`statutes-criminal`, `statutes-civil`, `statutes-economic`, `statutes-family`,
-`statutes-constitutional`, `judgments-all`, `mappings`, `misc`. Domain → namespaces is
-`DOMAIN_TO_NAMESPACES`; `general` searches all of them.
+Generated by `python -m bharat_law.sources.crosswalk_tables`; never hand-edited (R11). Top level:
+`provenance` (one entry per Act pair: `pair`, `url`, `publisher`, `authority` (`explanatory`), `sha256`,
+`pages`, `retrieved_at`) and `rows`. Each row: `from_code`, `from_section`, `from_heading`, `to_code`,
+`to_section`, `to_heading`, `relation` (`equivalent|modified|omitted|new`), `note`. The SQLite store
+adds a stable `row_id` and the admin `verified` state. Rows from a many-to-many group in the source carry
+the note prefix "Grouped in source: N old / M new sections."
 
-## Chunk metadata (`ingestion/metadata_builder.py`)
+## Legacy chunk metadata (reference for Phase 2)
+
+The fields below are what the legacy Pinecone pipeline stored (`legacy/ingestion/metadata_builder.py`).
+Phase 2 defines the Qdrant payload and replaces this section.
 
 Identity and position: `chunk_id` (UUIDv5 of DATA_DIR-relative path + index), `chunk_index`,
 `total_chunks`, `namespace`, `domain`, `doc_type`, `source_file`.
@@ -72,7 +81,7 @@ Mapping fields: `mapping_description`.
 - Confidence tier: `HIGH`, `MEDIUM`, `LOW`.
 - Feedback: `wrong_source`, `stale_status`, `missing_authority`, `poor_explanation`, `helpful`.
 
-## Eval case (`evals/datasets/*.json`)
+## Legacy eval case (`legacy/evals/datasets/*.json`; Phase 10 defines the new format)
 
 `id`, `category`, `question`, `jurisdiction`, optional `as_of`, `expected_source_ids`,
 `expected_anchors`, `must_abstain`. Append-only (R12).

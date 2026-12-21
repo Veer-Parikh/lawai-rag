@@ -1,49 +1,38 @@
 # API reference
 
-The live OpenAPI schema is at `http://localhost:8000/docs` (Swagger) and `/redoc`. This table is
-the map for agents. Keep it in sync when you add or change a route (AGENTS.md §3).
+The live OpenAPI schema is at `http://localhost:8000/docs` (Swagger) and `/redoc`. This table is the
+map for agents and lists only the routes the new API (`bharat_law.api.app`) serves. Keep it in sync
+when you add or change a route (AGENTS.md §3).
 
 Auth column: **public** = no token; **signed in** = any bearer token (`require_principal`);
-**admin** = admin bearer token or `X-Admin-Key` (`require_admin`). The rate limit is 30 requests a minute per client IP (slowapi).
+**admin** = admin bearer token or `X-Admin-Key` (`require_admin`). Default rate limit: 30 requests a
+minute per client IP (slowapi); `POST /auth/admin` is limited to 5 a minute.
 
 | Method | Path | Auth | Router | Purpose |
 | --- | --- | --- | --- | --- |
-| GET | `/health` | public | health | Liveness + dependency check |
-| POST | `/auth/demo` | public | auth | One-click researcher session (if `DEMO_LOGIN_ENABLED`) |
-| POST | `/auth/admin` | public | auth | Admin session from `ADMIN_PASSWORD` |
+| GET | `/health` | public | health | `{status, version, config_hash, dependencies: {qdrant, redis, gemini}}`. Always 200 while the process is up. |
+| GET | `/metrics` | public (hidden from schema) | metrics | Prometheus text (`bl_stage_seconds`, `bl_stage_errors_total`) |
+| POST | `/auth/demo` | public | auth | One-click researcher session (403 if `BL_AUTH__DEMO_LOGIN_ENABLED=false`) |
+| POST | `/auth/admin` | public | auth | Admin session from `BL_AUTH__ADMIN_PASSWORD` (503 if unset, 401 if wrong) |
 | GET | `/auth/me` | signed in | auth | Current session |
-| POST | `/chat` | public | chat | Full RAG answer with sources, citations, tier (body: `query`, `domain?`, `top_k`, `session_id?`, `as_of?`) |
-| GET | `/search` | public | search | Retrieval only, no LLM (`q`, `domain`, `top_k`) |
-| POST | `/feedback` | signed in | feedback | Rate an answer; problem reports enter the review queue |
+| GET | `/acts` | public | legal | Acts in scope with status, dates and catalog build time |
+| GET | `/crosswalk` | public | legal | Old↔new section correspondences (`q`, `code`, `relation`), with a source note |
+| GET | `/provisions/{code}/{section}` | public | legal | Provision text from the catalog |
+| GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision (`on` = status on that date) |
 | GET | `/documents` | public | documents | Document versions in the legal catalog |
 | GET | `/documents/{document_id}` | public | documents | One document summary |
-| GET | `/documents/{from_id}/compare/{to_id}` | public | documents | Provision-level diff between versions |
-| GET | `/acts` | public | legal | Acts in scope with status and dates |
-| GET | `/crosswalk` | public | legal | Old↔new section correspondences (search/filter) |
-| GET | `/provisions/{code}/{section}` | public | legal | Provision text from the catalog |
-| GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision |
-| GET | `/changes` | public | changes | Researcher change feed |
-| GET/POST | `/matters` | signed in | matters | List / create matters |
-| GET/PATCH/DELETE | `/matters/{id}` | signed in | matters | One matter (scoped to the token subject) |
-| POST | `/matters/{id}/entries` | signed in | matters | Save an answer or note |
-| PATCH/DELETE | `/matters/{id}/entries/{entry_id}` | signed in | matters | Edit / remove an entry |
-| GET | `/matters/{id}/memo.md` | signed in | matters | Markdown research memo |
-| GET | `/metrics` | public (hidden from schema) | metrics | Prometheus text |
-| POST | `/admin/ingest` | admin | admin | Ingest a file/folder inside `DATA_DIR` (background job) |
-| GET | `/admin/ingest/status/{job_id}` | admin | admin | Job progress |
-| GET | `/admin/ingest/jobs` | admin | admin | Jobs since API start |
-| GET | `/admin/corpus` | admin | admin | Files, provenance, ingest status, history |
-| POST | `/admin/corpus/upload` | admin | admin | Upload a PDF into a corpus folder |
-| GET | `/admin/analytics?days=14` | admin | admin | Usage, quality, latency, feedback |
-| GET | `/admin/index` | admin | admin | Pinecone vector counts per namespace |
-| PATCH | `/admin/crosswalk/{row_id}` | admin | admin_legal | Mark a crosswalk row verified / edit |
-| POST/GET | `/admin/catalog/build` | admin | admin_legal | Start / poll a catalog build from corpus PDFs |
-| GET | `/admin/sources` | admin | changes | Watched sources and their last outcome |
-| POST | `/admin/sources/check` | admin | changes | Run a source check now |
-| GET | `/admin/review` | admin | admin_review | Review queue |
-| PATCH | `/admin/review/{item_id}` | admin | admin_review | Triage an item |
-| POST | `/admin/review/{item_id}/promote` | admin | admin_review | Promote to a reviewed eval case |
-| GET | `/admin/evals` | admin | admin_review | Eval datasets the queue feeds |
+| GET | `/documents/{from_document_id}/compare/{to_document_id}` | public | documents | Provision-level diff between versions |
+| GET / POST | `/matters` | signed in | matters | List / create matters |
+| GET / PATCH / DELETE | `/matters/{matter_id}` | signed in | matters | One matter (scoped to the token subject) |
+| POST | `/matters/{matter_id}/entries` | signed in | matters | Save an answer or note |
+| PATCH / DELETE | `/matters/{matter_id}/entries/{entry_id}` | signed in | matters | Edit / remove an entry |
+| GET | `/matters/{matter_id}/memo.md` | signed in | matters | Markdown research memo |
+| PATCH | `/admin/crosswalk/{row_id}` | admin | admin_legal | Mark a crosswalk row verified |
+| POST / GET | `/admin/catalog/build` | admin | admin_legal | Start / poll a catalog build from corpus PDFs |
 
-The frontend client for all of these is `frontend-next/app/api.ts`. Its TypeScript types mirror
-`api/schemas/*.py` by hand, so update both together.
+**Not served yet** (legacy routes the frontend still calls): `/chat` and `/search` (Phase 7),
+`/changes`, `/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,
+`/admin/sources*`, `/admin/review*`, `/admin/evals` (ported or replaced in Phases 1, 7 and 10).
+
+The frontend client is `frontend-next/app/api.ts`. Its TypeScript types mirror
+`src/bharat_law/api/schemas/*.py` by hand, so update both together.
