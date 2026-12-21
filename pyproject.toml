@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bharat-law"
+dynamic = ["version"]
+description = "Bharat Law: evidence-first Indian legal research RAG (library-based learning revamp)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # web
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.4",
+    "python-multipart>=0.0.9",
+    "slowapi>=0.1.9",
+    # tracing and metrics
+    "opentelemetry-api>=1.27",
+    "opentelemetry-sdk>=1.27",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.27",
+    "opentelemetry-instrumentation-fastapi>=0.48b0",
+    "prometheus-client>=0.20",
+    # clients
+    "qdrant-client>=1.15",
+    "redis>=5.0",
+    "google-genai>=1.0",
+    "httpx>=0.27",
+    # documents
+    "pdfplumber>=0.11",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6", "mypy>=1.11", "httpx>=0.27"]
+
+[tool.setuptools.dynamic]
+version = { attr = "bharat_law.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bharat_law = ["legal/data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "infra: needs the docker compose services (infra/docker-compose.yml) running",
+    "network: needs internet access",
+    "slow: slow test",
+]
+addopts = "-m 'not infra and not network'"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["legacy", "frontend-next"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+ignore_missing_imports = true
