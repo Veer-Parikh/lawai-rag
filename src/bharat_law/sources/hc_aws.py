@@ -73,9 +73,9 @@ class HCAdapter(HttpAdapter):
         path = self._metadata.get((court, bench, year)) or newest_metadata(raw.path.parent)
         rows: dict[str, dict[str, Any]] = {}
         if path is not None:
-            for row in read_metadata(path, columns=HC_METADATA_COLUMNS):
-                if row.get("pdf_link"):
-                    rows.setdefault(basename(str(row["pdf_link"])), row)
+            for meta_row in read_metadata(path, columns=HC_METADATA_COLUMNS):
+                if meta_row.get("pdf_link"):
+                    rows.setdefault(basename(str(meta_row["pdf_link"])), meta_row)
         seen: set[tuple[str, str, str]] = set()
         records = []
         for member, sha256 in iter_pdf_members(raw.path):
