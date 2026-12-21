@@ -6,7 +6,8 @@
 | [Project operating skills (2026-10-19)](../superpowers/plans/2026-10-19-project-operating-skills.md) | Done: `skills/` exists (checkboxes were never ticked) |
 | [RAG learning revamp design (2026-12-21)](../superpowers/specs/2026-12-21-rag-learning-revamp-design.md) | Approved (revision 2): the source of intent for the revamp |
 | [Revamp roadmap: Phases 0–11 (2026-12-21)](../superpowers/plans/2026-12-21-revamp-roadmap.md) | Active: each phase gets a detailed plan when it starts |
-| [Phase 0: Foundations (2026-12-21)](../superpowers/plans/2026-12-21-phase-0-foundations.md) | Done on branch `revamp/phase-0` (owner spot check of the crosswalk pending) |
+| [Phase 0: Foundations (2026-12-21)](../superpowers/plans/2026-12-21-phase-0-foundations.md) | Done on branch `revamp/phase-0`, final review fixed (owner spot check of the crosswalk and merge pending) |
+| [Phase 1: Data acquisition and normalisation (2026-12-21)](../superpowers/plans/2026-12-21-phase-1-data-acquisition.md) | Written; awaiting owner review |
 
 The next steps toward the spec's target architecture are listed under "Next" in
 [`memory/CURRENT_STATE.md`](../../memory/CURRENT_STATE.md). When a step is large enough to need its

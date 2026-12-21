@@ -115,7 +115,9 @@ generates answers. OpenTelemetry sends traces to Jaeger, and Prometheus feeds Gr
 **Exit:** `docker compose up` works, a request trace is visible in Jaeger, `bl_stage_seconds` is visible in
 Prometheus, and all tests are green.
 
-## Phase 1: Data acquisition and normalisation
+## Phase 1: Data acquisition and normalisation (detailed plan written)
+
+**Plan:** [2026-12-21-phase-1-data-acquisition.md](2026-12-21-phase-1-data-acquisition.md)
 
 **Depends on:** Phase 0.
 
