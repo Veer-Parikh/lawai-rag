@@ -1,0 +1,8 @@
+{"year": 2023, "archive_type": "english", "file_count": 3, "total_size": 30720, "total_size_human": "30 KB",
+ "created_at": "2026-01-14T23:04:52+05:30", "updated_at": "2026-01-14T23:04:52+05:30",
+ "parts": [
+  {"name": "english.tar", "file_count": 2, "size": 20480, "size_human": "20 KB", "created_at": "2026-01-14T23:04:52+05:30",
+   "files": ["2023_10_1001_1009_EN.pdf", "2023_7_322_346_EN.pdf"]},
+  {"name": "part-20260301T000000Z.tar", "file_count": 1, "size": 10240, "size_human": "10 KB", "created_at": "2026-03-01T00:00:00+05:30",
+   "files": ["2023_16_888_916_EN.pdf"]}
+ ]}

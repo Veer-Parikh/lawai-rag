@@ -55,9 +55,13 @@ ADAPTERS: dict[str, Callable[[Settings], SourceAdapter]] = {}
 
 
 def _register_default_adapters() -> None:
+    from bharat_law.sources.hc_aws import make_t4
+    from bharat_law.sources.sc_aws import make_t3
     from bharat_law.sources.t0 import make_t0
 
     ADAPTERS.setdefault("t0", make_t0)
+    ADAPTERS.setdefault("t3", make_t3)
+    ADAPTERS.setdefault("t4", make_t4)
 
 
 _register_default_adapters()
