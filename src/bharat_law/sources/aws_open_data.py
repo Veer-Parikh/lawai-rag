@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
+from bharat_law.sources.base import CorruptSource
 from bharat_law.sources.http import PoliteClient
 
 METADATA_COLUMNS: tuple[str, ...] = (
@@ -31,10 +32,14 @@ _DATE_FORMATS = ("%d-%m-%Y", "%Y-%m-%d", "%d/%m/%Y")
 
 def read_metadata(path: Path, *, columns: tuple[str, ...] = METADATA_COLUMNS) -> list[dict[str, Any]]:
     """Rows of a metadata parquet, reading only the whitelisted columns present in the file."""
+    import pyarrow as pa
     import pyarrow.parquet as pq
 
-    available = set(pq.read_schema(path).names)
-    table = pq.read_table(path, columns=[c for c in columns if c in available])
+    try:
+        available = set(pq.read_schema(path).names)
+        table = pq.read_table(path, columns=[c for c in columns if c in available])
+    except pa.ArrowException as exc:
+        raise CorruptSource(f"unreadable metadata {path.name}: {exc}") from exc
     return list(table.to_pylist())
 
 
@@ -84,19 +89,24 @@ def list_prefixes(client: PoliteClient, bucket_url: str, prefix: str) -> list[st
 
 
 def iter_pdf_members(tar_path: Path, suffix: str = ".pdf") -> Iterator[tuple[str, str]]:
-    """(member name, sha256 of its bytes) for each PDF in a tar, read in memory; nothing is extracted."""
-    with tarfile.open(tar_path, "r:*") as tar:
-        for member in tar:
-            if not member.isfile() or not member.name.lower().endswith(suffix.lower()):
-                continue
-            handle = tar.extractfile(member)
-            if handle is None:
-                continue
-            digest = hashlib.sha256()
-            with handle:
-                while block := handle.read(1 << 20):
-                    digest.update(block)
-            yield member.name, digest.hexdigest()
+    """(member name, sha256 of its bytes) for each PDF in a tar, read in memory; nothing is extracted.
+
+    A damaged archive raises ``CorruptSource``."""
+    try:
+        with tarfile.open(tar_path, "r:*") as tar:
+            for member in tar:
+                if not member.isfile() or not member.name.lower().endswith(suffix.lower()):
+                    continue
+                handle = tar.extractfile(member)
+                if handle is None:
+                    continue
+                digest = hashlib.sha256()
+                with handle:
+                    while block := handle.read(1 << 20):
+                        digest.update(block)
+                yield member.name, digest.hexdigest()
+    except tarfile.TarError as exc:
+        raise CorruptSource(f"unreadable archive {tar_path.name}: {exc}") from exc
 
 
 def basename(member: str) -> str:

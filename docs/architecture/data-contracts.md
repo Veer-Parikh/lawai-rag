@@ -68,7 +68,7 @@ Every acquired document has one `DocumentRecord` (frozen, validated on creation)
   must fit the tier), `doc_type`, `domain` (see `sources/domains.py`), `title`, `language`.
 - Provenance (required, R1): `source_url` (https), `publisher`, `licence`, `retrieved_at` (UTC), `sha256` of the
   document's own bytes, `raw_path` (relative to `raw/`) and `raw_member` (the member name inside a tar).
-- Legal time: `publication_date`, `enactment_date`, `decision_date`, `consolidated_as_of` (India Code).
+- Legal time: `publication_date`, `enactment_date`, `decision_date`, `consolidated_as_of` (India Code; set only from the manifest, never inferred).
 - Judgments: `court`, `case_id` (neutral citation when known), `citation`, `cited_sections`
   (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only).
 - Normalisation: `text_path`, `extraction_status` (`pending`, `ok`, `ocr`, `needs_ocr`, `partial`, `failed`),

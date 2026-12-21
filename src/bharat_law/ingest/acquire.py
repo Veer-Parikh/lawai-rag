@@ -23,6 +23,7 @@ from bharat_law.ingest.documents import DocumentRegistry, document_registry
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.sources.base import (
     AcquireContext,
+    CorruptSource,
     SourceAdapter,
     SourceItem,
     SourceLayoutChanged,
@@ -35,7 +36,7 @@ from bharat_law.sources.registry import DisallowedSource, SourceRegistry
 logger = get_logger(__name__)
 
 # Errors that fail one item; the run goes on. Anything else is a bug and stops the run loudly.
-_ITEM_ERRORS = (FetchError, SourceLayoutChanged, DisallowedSource, ValidationError)
+_ITEM_ERRORS = (FetchError, SourceLayoutChanged, CorruptSource, DisallowedSource, ValidationError)
 
 
 @dataclass
@@ -133,7 +134,7 @@ def acquire(
                 attempted += 1
                 _handle_unavailable(entry, ledger, report)
                 continue
-            if ledger.done(entry.key, "fetch"):
+            if ledger.done(entry.key, "fetch", entry.sha256):
                 report.skipped += 1
                 continue
             attempted += 1

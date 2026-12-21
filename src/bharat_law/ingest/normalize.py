@@ -15,7 +15,9 @@ import re
 import sys
 import tarfile
 from collections import Counter, defaultdict
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Executor, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -217,13 +219,22 @@ def _extract(record: DocumentRecord, data: bytes, settings: Settings) -> Normali
     return NormalizedText(pages=[text], status=status, empty_pages=[] if status == "ok" else [1])
 
 
+_FAILED = {"extraction_status": "failed", "text_path": None, "page_count": None}
+
+
 def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[DocumentRecord, str]:
-    """Normalise one document's bytes; returns the updated record and a ledger detail."""
+    """Normalise one document's bytes; returns the updated record and a ledger detail.
+
+    The bytes must still be the ones registered: a changed file or a swapped tar member fails here, so no text is
+    ever attributed to a record whose provenance hash it does not match."""
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != record.sha256:
+        return record.model_copy(update=_FAILED), f"sha256 mismatch: registered {record.sha256[:12]}, read {actual[:12]}"
     try:
         text = _extract(record, data, settings)
     except Exception as exc:  # any parser error fails this document, loudly  # noqa: BLE001
         detail = f"{type(exc).__name__}: {exc}"[:500]
-        return record.model_copy(update={"extraction_status": "failed", "text_path": None, "page_count": None}), detail
+        return record.model_copy(update=_FAILED), detail
     text_path = write_normalized(settings.paths.normalized_dir, record, text)
     cited = cited_sections_for(record, text)
     updated = record.model_copy(
@@ -261,7 +272,7 @@ def _normalize_group(
     raw = RawStore(raw_root)
     path = raw.resolve(records[0].raw_path)
     results: list[tuple[DocumentRecord, str]] = []
-    failed = {"extraction_status": "failed", "text_path": None, "page_count": None}
+    failed = _FAILED
     if records[0].raw_member is None:
         try:
             data = path.read_bytes()
@@ -296,6 +307,7 @@ def normalize_all(
     *,
     tier: Tier | None = None,
     workers: int | None = None,
+    executor: Callable[[int], Executor] = ProcessPoolExecutor,
 ) -> dict[str, int]:
     """Normalise every registered document not yet done for its current content; returns status counts.
 
@@ -315,11 +327,32 @@ def normalize_all(
             for batch in batches:
                 _store(batch, registry, ledger, counts)
         else:
-            with ProcessPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(_normalize_group, raw.root, settings, group) for group in groups.values()]
-                for future in futures:
-                    _store(future.result(), registry, ledger, counts)
+            cut_short = _run_pool(executor, workers, raw.root, settings, list(groups.values()), registry, ledger, counts)
+            # A worker that dies (e.g. pdfium crashing on one file) breaks the whole pool. Run each group it cut
+            # short alone, so only the file that kills its worker fails, and the run still finishes.
+            for group in cut_short:
+                if _run_pool(executor, 1, raw.root, settings, [group], registry, ledger, counts):
+                    _store([(r.model_copy(update=_FAILED), "worker process crashed while reading this file")
+                            for r in group], registry, ledger, counts)
     return dict(sorted(counts.items()))
+
+
+def _run_pool(
+    executor: Callable[[int], Executor], workers: int, raw_root: Path, settings: Settings,
+    groups: list[list[DocumentRecord]], registry: DocumentRegistry, ledger: StageLedger, counts: Counter[str],
+) -> list[list[DocumentRecord]]:
+    """Normalise groups in a worker pool and store each result; returns the groups a broken pool cut short."""
+    cut_short: list[list[DocumentRecord]] = []
+    with executor(workers) as pool:
+        futures = [(group, pool.submit(_normalize_group, raw_root, settings, group)) for group in groups]
+        for group, future in futures:
+            try:
+                batch = future.result()
+            except BrokenProcessPool:
+                cut_short.append(group)
+                continue
+            _store(batch, registry, ledger, counts)
+    return cut_short
 
 
 def _store(

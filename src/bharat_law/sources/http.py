@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -26,6 +27,7 @@ logger = get_logger(__name__)
 
 Kind = Literal["pdf", "html", "tar", "parquet", "json", "any"]
 _MAX_REDIRECTS = 5
+_CONTENT_RANGE = re.compile(r"bytes\s+(?:(?P<start>\d+)-\d+|\*)/(?P<total>\d+|\*)")
 _CHUNK = 1 << 20
 
 
@@ -106,7 +108,8 @@ class PoliteClient:
             return response
         raise FetchError("too many redirects", url=url)
 
-    def _send(self, url: str, *, headers: dict[str, str] | None = None, stream: bool = False) -> httpx.Response:
+    def _send(self, url: str, *, headers: dict[str, str] | None = None, stream: bool = False,
+              accept: frozenset[int] = frozenset()) -> httpx.Response:
         attempt = 0
         while True:
             retry_after = 0.0
@@ -115,7 +118,7 @@ class PoliteClient:
             except httpx.TransportError as exc:
                 error = FetchError(f"{type(exc).__name__}: {exc}", url=url)
             else:
-                if response.status_code < 400:
+                if response.status_code < 400 or response.status_code in accept:
                     return response
                 status = response.status_code
                 retry_after = _retry_after_seconds(response.headers.get("retry-after"))
@@ -152,22 +155,48 @@ class PoliteClient:
         return data
 
     def download(self, url: str, dest: Path, *, kind: Kind = "any") -> int:
-        """Download ``url`` to ``dest`` (resuming ``dest.part``); returns the final size in bytes."""
+        """Download ``url`` to ``dest``; returns the final size in bytes.
+
+        An interrupted download resumes from ``dest.part`` only when the server's validator (ETag or
+        Last-Modified, kept in ``dest.part.etag``) is sent back with ``If-Range`` and the ``206`` answer starts
+        exactly where the part file ends; anything else restarts from zero, so bytes of two versions are never
+        joined. A body shorter than its advertised length is an error (the part file stays for the next run).
+        """
         part = dest.with_suffix(dest.suffix + ".part")
+        validator_file = dest.with_suffix(dest.suffix + ".part.etag")
         part.parent.mkdir(parents=True, exist_ok=True)
         attempt = 0
         while True:
             offset = part.stat().st_size if part.exists() else 0
-            headers = {"Range": f"bytes={offset}-"} if offset else None
-            response = self._send(url, headers=headers, stream=True)
+            validator = validator_file.read_text(encoding="utf-8").strip() if validator_file.exists() else ""
+            if offset and not validator:
+                part.unlink()  # no way to prove the server still has the same file: start again
+                offset = 0
+            headers = {"Range": f"bytes={offset}-", "If-Range": validator} if offset else None
+            response = self._send(url, headers=headers, stream=True, accept=frozenset({416}))
             try:
-                if response.status_code == 416:  # the part file already holds everything
-                    pass
-                else:
-                    mode = "ab" if response.status_code == 206 and offset else "wb"
+                expected = self._expected_size(response, offset)
+                if expected is None:  # unusable range answer: restart from zero
+                    part.unlink(missing_ok=True)
+                    validator_file.unlink(missing_ok=True)
+                    if attempt >= self.settings.max_retries:
+                        raise FetchError("server keeps answering the range request inconsistently", url=url)
+                    attempt += 1
+                    continue
+                if response.status_code != 416:
+                    if response.status_code != 206:  # a full body: remember how to resume it
+                        new_validator = response.headers.get("etag") or response.headers.get("last-modified")
+                        if new_validator:
+                            validator_file.write_text(new_validator, encoding="utf-8")
+                        else:
+                            validator_file.unlink(missing_ok=True)
+                    mode = "ab" if response.status_code == 206 else "wb"
                     with part.open(mode) as handle:
                         for block in response.iter_bytes(_CHUNK):
                             handle.write(block)
+                size = part.stat().st_size if part.exists() else 0
+                if expected >= 0 and size != expected:
+                    raise FetchError(f"incomplete download: {size} of {expected} bytes", url=url)
                 break
             except httpx.TransportError as exc:
                 if attempt >= self.settings.max_retries:
@@ -180,9 +209,27 @@ class PoliteClient:
             head = handle.read(1024)
         if not _matches_kind(head, kind):
             part.unlink()
+            validator_file.unlink(missing_ok=True)
             raise UnexpectedContent(f"expected a {kind} file, got {head[:16]!r}", url=url)
         part.replace(dest)
+        validator_file.unlink(missing_ok=True)
         return dest.stat().st_size
+
+    @staticmethod
+    def _expected_size(response: httpx.Response, offset: int) -> int | None:
+        """The complete file's size (-1 if unknown), or None when a range answer does not fit the part file."""
+        if response.status_code in (206, 416):
+            match = _CONTENT_RANGE.match(response.headers.get("content-range", ""))
+            if match is None:
+                return None
+            start, total = match["start"], match["total"]
+            if response.status_code == 416:
+                return int(total) if total != "*" and int(total) == offset else None
+            if start is None or int(start) != offset:
+                return None
+            return int(total) if total != "*" else -1
+        length = response.headers.get("content-length")
+        return int(length) if length and length.isdigit() else -1
 
     def close(self) -> None:
         self._client.close()

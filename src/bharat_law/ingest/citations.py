@@ -23,11 +23,13 @@ _BEFORE_WINDOW = 40
 
 
 def _loose(alias: str) -> str:
-    """A regex for one alias. Abbreviations take optional dots and spaces ('cr.p.c.' matches 'CrPC', 'Cr. P.C.')."""
+    """A regex for one alias. Abbreviations take optional dots and spaces ('cr.p.c.' matches 'CrPC', 'Cr. P.C.')
+    and must start with a capital letter, so prose such as "i.e. a" is never read as I.E.A."""
     if " " in alias:
         return r"\s+".join(re.escape(word) for word in alias.split())
     letters = alias.replace(".", "")
-    return r"\.?\s?".join(re.escape(c) for c in letters) + r"\.?"
+    first = f"(?-i:{re.escape(letters[0].upper())})"
+    return first + "".join(r"\.?\s?" + re.escape(c) for c in letters[1:]) + r"\.?"
 
 
 _ALIASES_BY_LENGTH = sorted(ACT_ALIASES, key=len, reverse=True)
@@ -71,20 +73,30 @@ def _sentence_slice_after(text: str, start: int) -> str:
     return window[: boundary.start()] if boundary else window
 
 
+_UNKNOWN_ACT = ""  # an Act is named after the reference, but not one we know: never fall back to an earlier one
+
+
 def _code_after(text: str, start: int) -> str | None:
-    """The Act named after a reference, or None (unnamed, unknown, or too far away)."""
+    """The Act named after a reference; ``_UNKNOWN_ACT`` if an unknown Act is named there first; None if none."""
     window = _sentence_slice_after(text, start)
     of_phrase = _OF_PHRASE_RE.match(window)
     if of_phrase:  # "of the X": X must be a known Act, right there
         alias = _ALIAS_RE.match(window, of_phrase.end())
-        return _alias_code(alias) if alias else None
+        if alias:
+            return _alias_code(alias)
+        return _UNKNOWN_ACT if _GENERIC_ACT_RE.match(window, of_phrase.end()) else None
     alias = _ALIAS_RE.search(window)
-    if alias is None:
-        return None
     generic = _GENERIC_ACT_RE.search(window)
-    if generic and generic.start() < alias.start() and not _ALIAS_RE.search(generic.group(0)):
-        return None  # another, unknown Act is named first
-    return _alias_code(alias)
+    if generic and not _ALIAS_RE.search(generic.group(0)) and (alias is None or generic.start() < alias.start()):
+        return _UNKNOWN_ACT  # another, unknown Act is named first
+    return _alias_code(alias) if alias else None
+
+
+def _act_for(text: str, start: int, end: int) -> str | None:
+    after = _code_after(text, end)
+    if after is not None:
+        return after or None
+    return _code_before(text, start)
 
 
 def _code_before(text: str, start: int) -> str | None:
@@ -109,12 +121,12 @@ def extract_cited_sections(text: str) -> list[str]:
     """Anchors such as ``act:IPC:s302``, ``act:BNS:s103(1)``, ``act:COI:a21``, unique, in first-seen order."""
     found: list[tuple[int, str]] = []
     for match in _SECTION_GROUP_RE.finditer(text):
-        code = _code_after(text, match.end()) or _code_before(text, match.start())
+        code = _act_for(text, match.start(), match.end())
         if code is None or code == "COI":
             continue
         found += [(match.start(), f"act:{code}:s{n}") for n in _numbers(match.group(0))]
     for match in _ARTICLE_GROUP_RE.finditer(text):
-        code = _code_after(text, match.end()) or _code_before(text, match.start())
+        code = _act_for(text, match.start(), match.end())
         if code != "COI":
             continue
         found += [(match.start(), f"act:COI:a{n}") for n in _numbers(match.group(0))]

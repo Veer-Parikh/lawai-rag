@@ -32,6 +32,17 @@ def test_unnamed_or_unknown_acts_are_skipped(text):
     assert extract_cited_sections(text) == []
 
 
+def test_lower_case_abbreviation_lookalikes_are_not_acts():
+    assert extract_cited_sections("convicted under Section 302, i.e. a charge of murder") == []
+    assert extract_cited_sections("u/s 65B I.E.A. and s. 438 Cr. P.C.") == ["act:IEA:s65B", "act:CrPC:s438"]
+
+
+def test_an_unknown_act_after_the_reference_blocks_an_act_named_before():
+    text = "under Sections 302 and 34 IPC, section 25 of the Arms Act"
+    assert extract_cited_sections(text) == ["act:IPC:s302", "act:IPC:s34"]
+    assert extract_cited_sections("IPC; Section 7 Prevention of Corruption Act applies") == []
+
+
 def test_a_reference_does_not_bind_across_sentences():
     assert extract_cited_sections("convicted under Section 302 IPC. Section 34 applies too") == ["act:IPC:s302"]
 
@@ -57,8 +68,8 @@ def _scores() -> tuple[float, float]:
     return tp / (tp + fp), tp / (tp + fn)
 
 
-def test_fixture_has_fifty_sentences():
-    assert len(_load_fixture()) == 50
+def test_fixture_has_at_least_fifty_sentences():
+    assert len(_load_fixture()) >= 50  # append-only: review cases follow the original fifty
 
 
 def test_fixture_precision_is_at_least_095():

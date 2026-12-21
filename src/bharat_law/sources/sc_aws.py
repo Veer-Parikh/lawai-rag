@@ -81,8 +81,13 @@ class SCAdapter(HttpAdapter):
 
     def records(self, item: SourceItem, raw: RawFile, retrieved_at: datetime) -> list[DocumentRecord]:
         rows = self._metadata_rows(int(item.meta["year"]), raw)
+        members = list(iter_pdf_members(raw.path, "_EN.pdf"))
+        listed = set(item.meta.get("files") or [])
+        missing = sorted(listed - {basename(m) for m, _ in members})
+        if missing:  # a truncated or replaced archive: never register a partial year
+            raise SourceLayoutChanged(f"{raw.relative} lacks {len(missing)} file(s) its index lists: {missing[:5]}")
         records = []
-        for member, sha256 in iter_pdf_members(raw.path, "_EN.pdf"):
+        for member, sha256 in members:
             stem = basename(member)[: -len("_EN.pdf")]
             row = rows.get(stem)
             extra = {"attribution": ATTRIBUTION}

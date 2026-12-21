@@ -27,6 +27,8 @@ from pathlib import Path
 from bharat_law.core.config import get_settings
 from bharat_law.core.logging import get_logger
 from bharat_law.legal.crosswalk import row_id
+from bharat_law.sources.http import PoliteClient
+from bharat_law.sources.registry import SourceRegistry
 
 logger = get_logger(__name__)
 
@@ -37,7 +39,6 @@ SOURCE = {
 }
 # Words in a table's header cell that identify which Act pair the table maps: (new code, old code).
 PAIRS: dict[str, tuple[str, str]] = {"Nyaya": ("BNS", "IPC"), "Nagarik": ("BNSS", "CrPC"), "Sakshya": ("BSA", "IEA")}
-USER_AGENT = "research-crawler/1.0 (non-commercial legal research)"  # no project or personal identifiers
 
 
 @dataclass(frozen=True)
@@ -136,18 +137,21 @@ def parse_table_rows(rows: Sequence[Sequence[str | None]], *, new_code: str, old
     return seed
 
 
-def fetch(raw_dir: Path) -> Path:
-    """Download the source PDF once into ``raw_dir``; later runs reuse the cached file."""
+def fetch(raw_dir: Path, *, client: PoliteClient | None = None) -> Path:
+    """Download the source PDF once into ``raw_dir``; later runs reuse the cached file.
+
+    The request goes through ``PoliteClient``: the allowlist and access policy are checked on every redirect hop,
+    and an HTML page served in place of the PDF is rejected."""
     path = raw_dir / SOURCE["filename"]
     if not path.exists():
-        import httpx
-
         raw_dir.mkdir(parents=True, exist_ok=True)
-        response = httpx.get(SOURCE["url"], headers={"User-Agent": USER_AGENT}, follow_redirects=True, timeout=120)
-        response.raise_for_status()
-        if not response.content.startswith(b"%PDF"):
-            raise ValueError(f"{SOURCE['url']} did not return a PDF")
-        path.write_bytes(response.content)
+        own = client is None
+        http = client or PoliteClient(get_settings().sources, SourceRegistry())
+        try:
+            http.download(SOURCE["url"], path, kind="pdf")
+        finally:
+            if own:
+                http.close()
     return path
 
 

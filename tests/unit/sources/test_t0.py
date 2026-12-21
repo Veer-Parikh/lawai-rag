@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -32,7 +32,8 @@ def test_t0_act_records_are_india_code_criminal_acts(ctx):
     item = next(e for e in adapter.discover(ctx) if isinstance(e, SourceItem))
     (record,) = adapter.records(item, adapter.fetch(ctx, item), datetime(2026, 12, 21, 9, tzinfo=UTC))
     assert record.doc_id == "indiacode:IPC" and record.authority == "india_code" and record.domain == "criminal"
-    assert record.doc_type == "act" and record.consolidated_as_of == date(2026, 12, 21)
+    assert record.doc_type == "act"
+    assert record.consolidated_as_of is None  # unknown until the owner records it; never the run date (R2)
     assert "IndiaCode Portal" in record.extra["attribution"] and record.extra["item_uuid"]
     assert "personal" in record.licence.lower()
 

@@ -102,6 +102,12 @@ def test_page_map_offsets_point_at_each_page(tmp_path, settings_no_ocr):
     assert rel.startswith("t0/") and text.count("\f") == 2
 
 
+def _sha(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
 def _tar_with(member_name: str, data: bytes) -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
@@ -116,7 +122,7 @@ def test_reads_a_pdf_inside_a_tar_without_extracting(tmp_path, settings_no_ocr):
     pdf = make_pdf(["Judgment text long enough to count as a page"])
     tar = raw.put_bytes("t3", "sc/year=2023/english.tar", _tar_with("../../escape_EN.pdf", pdf))
     record = make_record("sc:x", tier="t3", authority="judgment", doc_type="judgment", raw_path=tar.relative,
-                         raw_member="../../escape_EN.pdf",
+                         raw_member="../../escape_EN.pdf", sha256=_sha(pdf),
                          source_url="https://indian-supreme-court-judgments.s3.amazonaws.com/x.tar")
     result = normalize_document(record, raw, settings_no_ocr)
     assert result.extraction_status == "ok" and result.page_count == 1
@@ -128,7 +134,7 @@ def test_html_and_text_documents_are_one_page(settings_no_ocr):
     raw = RawStore(settings_no_ocr.paths.raw_dir)
     html = raw.put_bytes("t2", "pib/note.html", "<p>Press release — BNS commencement</p>".encode())
     record = make_record("pib:1", tier="t2", authority="explanatory", doc_type="press_release",
-                         raw_path=html.relative, source_url="https://pib.gov.in/x")
+                         raw_path=html.relative, source_url="https://pib.gov.in/x", sha256=html.sha256)
     result = normalize_document(record, raw, settings_no_ocr)
     assert result.extraction_status == "ok" and result.page_count == 1
 
@@ -136,7 +142,7 @@ def test_html_and_text_documents_are_one_page(settings_no_ocr):
 def test_unreadable_pdf_is_failed_not_empty(settings_no_ocr):
     raw = RawStore(settings_no_ocr.paths.raw_dir)
     bad = raw.put_bytes("t0", "x/broken.pdf", b"%PDF-1.4 this is not really a pdf")
-    result = normalize_document(make_record("bad", raw_path=bad.relative), raw, settings_no_ocr)
+    result = normalize_document(make_record("bad", raw_path=bad.relative, sha256=bad.sha256), raw, settings_no_ocr)
     assert result.extraction_status == "failed" and result.text_path is None
 
 
@@ -183,8 +189,74 @@ def test_judgments_get_cited_sections_and_statutes_do_not(settings_no_ocr):
     text = "The appellant was convicted under Section 302 IPC by the Sessions Court."
     tar = raw.put_bytes("t3", "sc/2020.tar", _tar_with("j_EN.pdf", make_pdf([text])))
     judgment = make_record("sc:j", tier="t3", authority="judgment", doc_type="judgment", raw_path=tar.relative,
-                           raw_member="j_EN.pdf",
+                           raw_member="j_EN.pdf", sha256=_sha(make_pdf([text])),
                            source_url="https://indian-supreme-court-judgments.s3.amazonaws.com/x.tar")
     assert normalize_document(judgment, raw, settings_no_ocr).cited_sections == ("act:IPC:s302",)
     act = raw.put_bytes("t0", "x/act.pdf", make_pdf([text]))
-    assert normalize_document(make_record("act", raw_path=act.relative), raw, settings_no_ocr).cited_sections == ()
+    statute = normalize_document(make_record("act", raw_path=act.relative, sha256=act.sha256), raw, settings_no_ocr)
+    assert statute.extraction_status == "ok" and statute.cited_sections == ()
+
+
+def test_a_file_whose_bytes_changed_since_registration_fails(settings_no_ocr):
+    raw = RawStore(settings_no_ocr.paths.raw_dir)
+    f = raw.put_bytes("t0", "x/act.pdf", make_pdf(["A statute with enough text on its page"]))
+    result = normalize_document(make_record("act", raw_path=f.relative, sha256="b" * 64), raw, settings_no_ocr)
+    assert result.extraction_status == "failed" and result.text_path is None
+
+
+def test_a_swapped_tar_member_fails_and_its_neighbours_do_not(settings_no_ocr):
+    import hashlib
+
+    raw = RawStore(settings_no_ocr.paths.raw_dir)
+    good = make_pdf(["Judgment one has plenty of text on this page"])
+    other = make_pdf(["Judgment two has plenty of text on this page"])
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for name, data in (("a_EN.pdf", good), ("b_EN.pdf", other)):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    stored = raw.put_bytes("t3", "sc/2023/english.tar", buffer.getvalue())
+    common = {"tier": "t3", "authority": "judgment", "doc_type": "judgment", "raw_path": stored.relative,
+              "source_url": "https://indian-supreme-court-judgments.s3.amazonaws.com/x.tar"}
+    records = [make_record("sc:a", raw_member="a_EN.pdf", sha256=hashlib.sha256(good).hexdigest(), **common),
+               make_record("sc:b", raw_member="b_EN.pdf", sha256=hashlib.sha256(good).hexdigest(), **common)]
+    results = normalize_module._normalize_group(raw.root, settings_no_ocr, records)
+    assert [r.extraction_status for r, _ in results] == ["ok", "failed"]
+    assert "sha256 mismatch" in results[1][1]
+
+
+class _CrashingPool:
+    """Stands in for ProcessPoolExecutor: a worker dies on any group containing doc:1, breaking the whole pool."""
+
+    def __init__(self, max_workers):
+        self.broken = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def submit(self, fn, root, settings, group):
+        from concurrent.futures import Future
+        from concurrent.futures.process import BrokenProcessPool
+
+        future = Future()
+        if self.broken or any(r.doc_id == "doc:1" for r in group):
+            self.broken = True
+            future.set_exception(BrokenProcessPool("a worker process died"))
+        else:
+            future.set_result(fn(root, settings, group))
+        return future
+
+
+def test_a_crashing_worker_fails_only_its_own_document(settings_no_ocr, registry, ledger):
+    raw = RawStore(settings_no_ocr.paths.raw_dir)
+    _register_pdfs(registry, raw, n=4)
+    counts = normalize_all(registry, ledger, raw, settings_no_ocr, workers=2, executor=_CrashingPool)
+    assert counts == {"failed": 1, "ok": 3}
+    assert ledger.status("doc:1", "normalize") == "failed"
+    assert "worker" in dict(ledger.failures("normalize"))["doc:1"]
+    # failed documents are retried on the next run; the crash is contained again, the run still finishes
+    assert normalize_all(registry, ledger, raw, settings_no_ocr, workers=2, executor=_CrashingPool) == {"failed": 1}

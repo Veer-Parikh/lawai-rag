@@ -165,3 +165,58 @@ def test_item_from_another_run_reads_metadata_from_the_store(world):
     raw = first.fetch(ctx, item)
     fresh = SCAdapter(ctx.settings)  # e.g. records re-built after a restart
     assert len(fresh.records(item, raw, datetime(2026, 12, 21, tzinfo=UTC))) == 2
+
+
+def test_a_part_smaller_than_the_index_says_is_not_stored(world):
+    from bharat_law.sources.http import FetchError
+
+    ctx, _ = world
+    adapter = SCAdapter(ctx.settings)
+    (item,) = adapter.discover(ctx)
+    import dataclasses
+
+    short = dataclasses.replace(item, size_hint=item.size_hint + 512)
+    with pytest.raises(FetchError, match="size"):
+        adapter.fetch(ctx, short)
+    assert not ctx.raw.resolve("t3/sc/2023/english.tar").exists()
+
+
+def test_a_tar_missing_files_the_index_lists_is_a_layout_change(world):
+    import dataclasses
+
+    ctx, _ = world
+    adapter = SCAdapter(ctx.settings)
+    (item,) = adapter.discover(ctx)
+    raw = adapter.fetch(ctx, item)
+    listed = dataclasses.replace(item, meta={**item.meta, "files": [*item.meta["files"], "2023_99_1_2_EN.pdf"]})
+    with pytest.raises(SourceLayoutChanged, match="2023_99_1_2_EN.pdf"):
+        adapter.records(listed, raw, datetime(2026, 12, 21, tzinfo=UTC))
+
+
+def _bucket(tmp_path, tar: bytes, parquet: bytes):
+    index = {"year": 2023, "parts": [{"name": "english.tar", "size": len(tar), "files": ["2023_1_1_1_EN.pdf"]}]}
+    answers = {"/data/tar/year=2023/english/english.index.json": httpx.Response(200, json=index),
+               "/metadata/parquet/year=2023/metadata.parquet": httpx.Response(200, content=parquet),
+               "/data/tar/year=2023/english/english.tar": httpx.Response(200, content=tar)}
+    settings = Settings(_env_file=None, paths={"data_dir": tmp_path / "data", "state_dir": tmp_path / "state"},
+                        sources={"sc_year_from": 2023, "sc_year_to": 2023})
+    client = PoliteClient(settings.sources, SourceRegistry(),
+                          transport=httpx.MockTransport(lambda r: answers.get(r.url.path, httpx.Response(404))),
+                          sleep=lambda s: None)
+    return AcquireContext(settings=settings, client=client, raw=RawStore(settings.paths.raw_dir))
+
+
+@pytest.mark.parametrize("damage", ["tar", "parquet"])
+def test_a_corrupt_archive_or_metadata_file_fails_its_item_not_the_run(tmp_path, damage):
+    from bharat_law.ingest.acquire import acquire
+    from bharat_law.ingest.documents import DocumentRegistry
+    from bharat_law.ingest.ledger import StageLedger
+
+    whole = _tar({"2023_1_1_1_EN.pdf": b"%PDF-1.7 " + b"x" * 2000})
+    tar = whole[:1536] if damage == "tar" else whole  # cut inside the member's data
+    parquet = b"PAR1 not really parquet PAR1" if damage == "parquet" else _parquet([_row("2023_1_1_1")])
+    ctx = _bucket(tmp_path, tar, parquet)
+    ledger = StageLedger(tmp_path / "ledger.sqlite3")
+    report = acquire(SCAdapter(ctx.settings), ctx, DocumentRegistry(tmp_path / "docs.sqlite3"), ledger)
+    assert report.failed == 1 and report.registered == 0 and report.stopped is None
+    assert not ledger.done("sc:2023:english.tar", "fetch")

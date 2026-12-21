@@ -48,3 +48,5 @@
 {"text": "The order under Section 438 CrPC must now be read with Section 482 BNSS.", "expected": ["act:CrPC:s438", "act:BNSS:s482"]}
 {"text": "A charge under Section 25 of the Arms Act and Section 307 IPC was framed.", "expected": ["act:IPC:s307"]}
 {"text": "Section 65B of the Evidence Act is replaced by Section 63 of the Bharatiya Sakshya Adhiniyam.", "expected": ["act:IEA:s65B", "act:BSA:s63"]}
+{"text": "He was convicted under Section 302, i.e. a charge of murder, and the appeal was dismissed.", "expected": []}
+{"text": "The accused faced trial under Sections 302 and 34 IPC, section 25 of the Arms Act and section 27 thereof.", "expected": ["act:IPC:s302", "act:IPC:s34"]}

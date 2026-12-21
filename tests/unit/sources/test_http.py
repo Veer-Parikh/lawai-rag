@@ -109,17 +109,74 @@ def test_download_checks_tar_and_parquet_magic(tmp_path):
         client.download("https://egazette.gov.in/y.tar", tmp_path / "y.tar", kind="tar")
 
 
+def _part_with(dest, data, etag='"v1"'):
+    dest.with_suffix(dest.suffix + ".part").write_bytes(data)
+    if etag:
+        dest.with_suffix(dest.suffix + ".part.etag").write_text(etag, encoding="utf-8")
+
+
 def test_range_resume_appends_to_part_file(tmp_path):
     dest = tmp_path / "x.pdf"
-    dest.with_suffix(".pdf.part").write_bytes(b"%PDF-")
+    _part_with(dest, b"%PDF-")
 
     def handler(request):
-        assert request.headers["range"] == "bytes=5-"
-        return httpx.Response(206, content=b"1.7 rest")
+        assert request.headers["range"] == "bytes=5-" and request.headers["if-range"] == '"v1"'
+        return httpx.Response(206, content=b"1.7 rest", headers={"content-range": "bytes 5-12/13"})
 
     client, _, _ = make(handler)
     assert client.download("https://egazette.gov.in/x.pdf", dest, kind="pdf") == 13
     assert dest.read_bytes() == b"%PDF-1.7 rest"
+    assert not dest.with_suffix(".pdf.part.etag").exists()
+
+
+def test_a_part_without_a_validator_is_downloaded_again_from_zero(tmp_path):
+    dest = tmp_path / "x.pdf"
+    _part_with(dest, b"%PDF-", etag=None)
+
+    def handler(request):
+        assert "range" not in request.headers
+        return httpx.Response(200, content=b"%PDF-1.7 full")
+
+    client, _, _ = make(handler)
+    client.download("https://egazette.gov.in/x.pdf", dest, kind="pdf")
+    assert dest.read_bytes() == b"%PDF-1.7 full"
+
+
+def test_a_206_at_the_wrong_offset_restarts_instead_of_splicing(tmp_path):
+    dest = tmp_path / "x.pdf"
+    _part_with(dest, b"%PDF-")
+    answers = iter([httpx.Response(206, content=b"%PDF-1.7 rest", headers={"content-range": "bytes 0-12/13"}),
+                    httpx.Response(200, content=b"%PDF-1.7 rest")])
+    client, _, calls = make(lambda r: next(answers))
+    assert client.download("https://egazette.gov.in/x.pdf", dest, kind="pdf") == 13
+    assert dest.read_bytes() == b"%PDF-1.7 rest" and "range" not in calls[1].headers
+
+
+def test_416_on_a_complete_part_file_finishes_it(tmp_path):
+    dest = tmp_path / "x.pdf"
+    _part_with(dest, b"%PDF-1.7 rest")
+    client, _, _ = make(lambda r: httpx.Response(416, headers={"content-range": "bytes */13"}))
+    assert client.download("https://egazette.gov.in/x.pdf", dest, kind="pdf") == 13
+
+
+def test_416_on_a_part_of_the_wrong_size_restarts(tmp_path):
+    dest = tmp_path / "x.pdf"
+    _part_with(dest, b"%PDF-")
+    answers = iter([httpx.Response(416, headers={"content-range": "bytes */13"}),
+                    httpx.Response(200, content=b"%PDF-1.7 rest")])
+    client, _, _ = make(lambda r: next(answers))
+    assert client.download("https://egazette.gov.in/x.pdf", dest, kind="pdf") == 13
+
+
+def test_a_body_shorter_than_its_content_length_is_an_error_and_resumable(tmp_path):
+    dest = tmp_path / "x.pdf"
+    short = httpx.Response(200, content=b"%PDF-1.7", headers={"etag": '"v2"'})
+    short.headers["content-length"] = "13"
+    client, _, _ = make(lambda r: short)
+    with pytest.raises(FetchError, match="incomplete"):
+        client.download("https://egazette.gov.in/x.pdf", dest, kind="pdf")
+    assert not dest.exists() and dest.with_suffix(".pdf.part").read_bytes() == b"%PDF-1.7"
+    assert dest.with_suffix(".pdf.part.etag").read_text(encoding="utf-8") == '"v2"'
 
 
 def test_server_ignoring_range_restarts_the_file(tmp_path):

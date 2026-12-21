@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -17,7 +17,7 @@ from bharat_law.ingest.documents import Authority, DocType, DocumentRecord
 from bharat_law.sources.base import AcquireContext, HttpAdapter, SourceItem, SourceLayoutChanged, Unavailable
 from bharat_law.sources.domains import assign_domain
 from bharat_law.sources.http import Kind
-from bharat_law.sources.raw import RawFile, Tier
+from bharat_law.sources.raw import RawFile, RawStore, Tier, file_sha256
 from bharat_law.sources.registry import SourceRegistry
 
 MANIFEST_DIR = Path(__file__).parent / "manifests"
@@ -42,6 +42,7 @@ class ManifestEntry:
     licence: str = ""
     expected_filename: str | None = None  # the name the site gives the download (for the inbox importer)
     match_title: str | None = None  # text on the document's first page that identifies it
+    consolidated_as_of: date | None = None  # India Code's "updated up to" date, recorded by the owner; never guessed
 
     @property
     def doc_id(self) -> str:
@@ -52,7 +53,8 @@ class ManifestEntry:
 
 
 _ENTRY_KEYS = {"slug", "title", "url", "publisher", "doc_type", "authority", "publication_date", "kind", "manual",
-               "extra", "domain", "licence", "expected_filename", "match_title", "attribution"}
+               "extra", "domain", "licence", "expected_filename", "match_title", "attribution",
+               "consolidated_as_of"}
 
 
 def load_manifest(path: Path, registry: SourceRegistry) -> list[ManifestEntry]:
@@ -98,6 +100,20 @@ def _folder(url: str) -> str:
     return host.split(".")[0]
 
 
+def _newest_manual_copy(raw: RawStore, entry: ManifestEntry) -> tuple[str, str] | None:
+    """The most recently saved copy of a manual download (``<slug>.pdf`` or a later ``<slug>@<sha>.pdf``)."""
+    stem = PurePosixPath(entry.manual_relative())
+    folder = raw.resolve(f"{entry.tier}/{stem.parent}")
+    if not folder.is_dir():
+        return None
+    copies = [p for p in folder.iterdir()
+              if p.is_file() and (p.name == stem.name or (p.stem.startswith(f"{stem.stem}@") and p.suffix == stem.suffix))]
+    if not copies:
+        return None
+    newest = max(copies, key=lambda p: (p.stat().st_mtime, p.name))
+    return f"{entry.tier}/{stem.parent}/{newest.name}", file_sha256(newest)
+
+
 class ManifestAdapter(HttpAdapter):
     def __init__(self, name: str, tier: Tier, entries: list[ManifestEntry]) -> None:
         self.name = name
@@ -107,12 +123,13 @@ class ManifestAdapter(HttpAdapter):
     def discover(self, ctx: AcquireContext) -> Iterable[SourceItem | Unavailable]:
         for entry in self.entries.values():
             if entry.manual:
-                relative = f"{entry.tier}/{entry.manual_relative()}"
-                if not ctx.raw.resolve(relative).exists():
+                newest = _newest_manual_copy(ctx.raw, entry)
+                if newest is None:
                     yield Unavailable(entry.doc_id, entry.tier, f"manual download needed: {entry.title}", manual=True)
                     continue
+                relative, sha256 = newest
                 yield SourceItem(key=entry.doc_id, url=entry.url or "", tier=entry.tier, raw_relative=relative,
-                                 kind=entry.kind, meta={"manual": True})
+                                 kind=entry.kind, meta={"manual": True}, sha256=sha256)
             else:
                 assert entry.url is not None
                 yield SourceItem(key=entry.doc_id, url=entry.url, tier=entry.tier,
@@ -134,7 +151,7 @@ class ManifestAdapter(HttpAdapter):
                 domain=entry.domain, title=entry.title, source_url=entry.url, publisher=entry.publisher,
                 licence=entry.licence, retrieved_at=retrieved_at, sha256=raw.sha256, raw_path=raw.relative,
                 publication_date=entry.publication_date,
-                consolidated_as_of=retrieved_at.date() if entry.authority == "india_code" else None,
+                consolidated_as_of=entry.consolidated_as_of,
                 extra=entry.extra,
             )
         ]
