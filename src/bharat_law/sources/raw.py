@@ -39,12 +39,12 @@ def ensure_free_space(
     *,
     min_free_gb: float,
     needed_bytes: int = 0,
-    disk_usage: Callable[[Path], Any] = shutil.disk_usage,
+    disk_usage: Callable[[Path], Any] | None = None,
 ) -> None:
     probe = path
     while not probe.exists() and probe.parent != probe:
         probe = probe.parent
-    free = disk_usage(probe)[2]
+    free = (disk_usage or shutil.disk_usage)(probe)[2]
     if free - needed_bytes < min_free_gb * 2**30:
         raise InsufficientDiskSpace(
             f"{free / 2**30:.1f} GB free on the data disk; the floor is {min_free_gb} GB"
