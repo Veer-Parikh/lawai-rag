@@ -1,0 +1,58 @@
+import json
+
+from bharat_law.legal.crosswalk import SEED_PATH, CrosswalkStore
+from bharat_law.sources.crosswalk_tables import SeedRow, parse_table_rows, relation_for
+
+
+def test_parses_equivalent_row():
+    rows = parse_table_rows([["103(1)", "Punishment for murder", "302", "Punishment for murder"]],
+                            new_code="BNS", old_code="IPC")
+    assert rows == [SeedRow("IPC", "302", "Punishment for murder", "BNS", "103(1)",
+                            "Punishment for murder", "equivalent", "")]
+
+def test_new_section_without_predecessor():
+    [row] = parse_table_rows([["111", "Organised crime", "", ""]], new_code="BNS", old_code="IPC")
+    assert row.from_code is None and row.to_section == "111" and row.relation == "new"
+
+def test_header_and_blank_rows_are_skipped():
+    rows = parse_table_rows([["BNS Section", "Heading", "IPC Section", "Heading"], [None, None, None, None],
+                             ["Sec. 4", "Punishments", "Section 53", "Punishments"]], new_code="BNS", old_code="IPC")
+    assert [(r.from_section, r.to_section) for r in rows] == [("53", "4")]
+
+def test_relation_markers():
+    assert relation_for("Modified", has_old=True, has_new=True) == "modified"
+    assert relation_for(None, has_old=True, has_new=False) == "omitted"
+    assert relation_for("", has_old=True, has_new=True) == "equivalent"
+
+def test_generated_seed_covers_all_three_codes():
+    data = json.loads(SEED_PATH.read_text(encoding="utf-8"))
+    rows = data["rows"]
+    assert any(r["from_code"] == "IPC" and r["from_section"] == "302" and r["to_code"] == "BNS"
+               and r["to_section"] == "103(1)" for r in rows)
+    for code in ("IPC", "CrPC", "IEA"):
+        assert sum(r["from_code"] == code for r in rows) > 100
+    assert all(p["sha256"] and p["url"] and p["authority"] == "explanatory" for p in data["provenance"])
+
+def test_seed_roundtrips_non_ascii(tmp_path):
+    seed = tmp_path / "seed.json"
+    seed.write_text(json.dumps({"rows": [{"from_code": "IPC", "from_section": "1", "from_heading": "Title – “extent”",
+        "to_code": "BNS", "to_section": "1", "to_heading": "Short title – extent", "relation": "equivalent",
+        "note": ""}]}, ensure_ascii=False), encoding="utf-8")
+    store = CrosswalkStore(tmp_path / "cw.sqlite3", seed_path=seed)
+    assert store.search("IPC 1")[0].from_heading == "Title – “extent”"
+
+
+def test_slash_joined_subsections_are_split():
+    rows = parse_table_rows([["324(4)/(5)", "Mischief", "426\n427", "Punishment for mischief", "Clubbed"]],
+                            new_code="BNS", old_code="IPC")
+    assert [(r.from_section, r.to_section) for r in rows] == [("426", "324(4)"), ("427", "324(5)")]
+    [wrapped] = parse_table_rows([["64", "Punishment for rape", "376\n(1)/(2)", "Punishment for rape", "Minor change"]],
+                                 new_code="BNS", old_code="IPC")[:1]
+    assert wrapped.from_section == "376(1)" and wrapped.relation == "modified"
+
+
+def test_uneven_grouped_rows_are_flagged_in_the_note():
+    rows = parse_table_rows([["324(1)/(2)/(3)", "Mischief", "425\n426", "Mischief", "Clubbed"]],
+                            new_code="BNS", old_code="IPC")
+    assert len(rows) == 6
+    assert all(r.note.startswith("Grouped in source: 2 old / 3 new sections.") for r in rows)
