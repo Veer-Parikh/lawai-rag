@@ -44,6 +44,11 @@ class PathSettings(BaseModel):
         return self.data_dir / "normalized"
 
     @property
+    def inbox_dir(self) -> Path:
+        """Where the owner saves files downloaded by hand from manual-only sources."""
+        return self.data_dir / "inbox"
+
+    @property
     def cache_dir(self) -> Path:
         """Short-lived caches (e.g. API listings); safe to delete."""
         return self.data_dir / "cache"

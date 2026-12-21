@@ -97,6 +97,11 @@ class RawStore:
             os.replace(source, dest)
         return RawFile(placed.as_posix(), dest, sha, size)
 
+    def existing(self, relative: str) -> RawFile:
+        """A file already inside the store (e.g. a manual download imported from the inbox)."""
+        path = self.resolve(relative)
+        return RawFile(relative.replace("\\", "/"), path, file_sha256(path), path.stat().st_size)
+
     def put_bytes(self, tier: Tier, relative: str, data: bytes) -> RawFile:
         key = f"{tier}/{relative}:{hashlib.sha256(data).hexdigest()}"
         partial = self.partial_path(key)

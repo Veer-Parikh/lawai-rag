@@ -70,6 +70,10 @@ def read_pdf_pages(data: bytes) -> list[str]:
         pdf.close()
 
 
+def read_pdf_pages_from_path(path: Path) -> list[str]:
+    return read_pdf_pages(path.read_bytes())
+
+
 def _boilerplate_key(line: str) -> str:
     return _SPACES.sub(" ", _DIGITS.sub("#", line)).strip()
 

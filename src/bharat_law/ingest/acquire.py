@@ -54,6 +54,15 @@ class AcquireReport:
 ADAPTERS: dict[str, Callable[[Settings], SourceAdapter]] = {}
 
 
+def _register_default_adapters() -> None:
+    from bharat_law.sources.t0 import make_t0
+
+    ADAPTERS.setdefault("t0", make_t0)
+
+
+_register_default_adapters()
+
+
 def _handle_unavailable(entry: Unavailable, ledger: StageLedger, report: AcquireReport) -> None:
     if entry.manual:
         ledger.mark(entry.key, "fetch", "skipped", detail=f"manual download needed: {entry.reason}")

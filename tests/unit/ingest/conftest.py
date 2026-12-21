@@ -22,7 +22,7 @@ class Calls:
 def make_record(doc_id: str, *, sha256: str = "a" * 64, raw_path: str = "t0/fake/x.pdf", **extra) -> DocumentRecord:
     fields = {
         "doc_id": doc_id, "tier": "t0", "authority": "india_code", "doc_type": "act", "domain": "criminal", "title": f"Doc {doc_id}",
-        "source_url": "https://indiacode.gov.in/f/x.pdf", "publisher": "Legislative Department", "licence": "GoI terms",
+        "source_url": "https://egazette.gov.in/f/x.pdf", "publisher": "Legislative Department", "licence": "GoI terms",
         "retrieved_at": datetime(2026, 12, 21, tzinfo=UTC), "sha256": sha256, "raw_path": raw_path,
     }
     fields.update(extra)
@@ -39,7 +39,7 @@ class FakeAdapter(HttpAdapter):
 
     def discover(self, ctx):
         for n in range(self.n):
-            yield SourceItem(key=f"fake:{n}", url=f"https://indiacode.gov.in/f/{n}.pdf", tier="t0",
+            yield SourceItem(key=f"fake:{n}", url=f"https://egazette.gov.in/f/{n}.pdf", tier="t0",
                              raw_relative=f"fake/{n}.pdf", kind="pdf")
         if self.unavailable is not None:
             yield self.unavailable

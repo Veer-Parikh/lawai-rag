@@ -106,3 +106,43 @@ def test_build_catalog_skips_missing_and_empty_pdfs(tmp_path):
     document = catalog.get("bns-2023")
     assert document.provisions[0].heading == "Murder"
     assert document.provisions[0].effective_from == date(2024, 7, 1)
+
+
+def test_build_catalog_prefers_the_registry_raw_file(tmp_path):
+    from datetime import UTC, datetime
+
+    from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry
+    from bharat_law.sources.raw import RawStore
+
+    raw = RawStore(tmp_path / "raw")
+    pdf = raw.put_bytes("t0", "manual/BNS.pdf", b"%PDF-1.7 bns")
+    documents = DocumentRegistry(tmp_path / "documents.sqlite3")
+    documents.upsert(DocumentRecord(
+        doc_id="indiacode:BNS", tier="t0", authority="india_code", doc_type="act", domain="criminal",
+        title="BNS", source_url="https://indiacode.gov.in/items/x", publisher="LD", licence="personal research",
+        retrieved_at=datetime(2026, 12, 21, tzinfo=UTC), sha256=pdf.sha256, raw_path=pdf.relative))
+    seen = []
+    pages = ["Murder. 1. Whoever. \nTheft. 2. Whoever.\nCheating. 3. Whoever.\nExtortion. 4. Whoever.\nRobbery. 5. Whoever."]
+    catalog = DocumentStore(":memory:")
+
+    (result,) = build_catalog(tmp_path / "nowhere", catalog, codes=["BNS"], documents=documents, raw=raw,
+                              read_pages=lambda path: seen.append(path) or pages)
+
+    assert result.status == "built" and seen == [pdf.path]
+    document = catalog.get("bns-2023")
+    assert document.source_authority == "india_code" and document.document_hash == pdf.sha256
+
+
+def test_build_catalog_falls_back_to_pdf_path(tmp_path):
+    from bharat_law.ingest.documents import DocumentRegistry
+    from bharat_law.sources.raw import RawStore
+
+    bns = tmp_path / "primary_statutes" / "current" / "bns"
+    bns.mkdir(parents=True)
+    (bns / "bns_2023.pdf").write_bytes(b"%PDF")
+    seen = []
+    pages = ["Murder. 1. Whoever. \nTheft. 2. Whoever.\nCheating. 3. Whoever.\nExtortion. 4. Whoever.\nRobbery. 5. Whoever."]
+    (result,) = build_catalog(tmp_path, DocumentStore(":memory:"), codes=["BNS"],
+                              documents=DocumentRegistry(tmp_path / "d.sqlite3"), raw=RawStore(tmp_path / "raw"),
+                              read_pages=lambda path: seen.append(path) or pages)
+    assert result.status == "built" and seen == [bns / "bns_2023.pdf"]

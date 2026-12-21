@@ -1,0 +1,56 @@
+# T0: the six criminal-law Acts, consolidated text from India Code.
+# India Code is a manual-only source (see access.yaml): open each page, download the English PDF, save it in
+# the inbox (BL_PATHS__DATA_DIR/inbox) and run `python -I -m bharat_law.ingest.inbox`.
+# UUIDs and file names checked 2026-12-21.
+tier: t0
+doc_id_prefix: indiacode
+defaults:
+  publisher: Legislative Department, Ministry of Law and Justice (India Code)
+  authority: india_code
+  doc_type: act
+  domain: criminal
+  manual: true
+  licence: >-
+    IndiaCode Portal copyright policy (2026-06-22): personal, non-commercial research use of single copies;
+    no redistribution
+  attribution: IndiaCode Portal, Legislative Department, Ministry of Law and Justice, Government of India
+entries:
+  - slug: BNS
+    title: The Bharatiya Nyaya Sanhita, 2023
+    url: https://indiacode.gov.in/items/4bb3e636-ed67-4731-8fb1-7ebfd83e1584
+    expected_filename: a2023-45.pdf
+    match_title: BHARATIYA NYAYA SANHITA
+    publication_date: 2023-12-25
+    extra: {item_uuid: 4bb3e636-ed67-4731-8fb1-7ebfd83e1584, givenid: "2023-45", act_number: "45"}
+  - slug: BNSS
+    title: The Bharatiya Nagarik Suraksha Sanhita, 2023
+    url: https://indiacode.gov.in/items/72592ac7-d084-4545-95d3-0c98dc49fac3
+    expected_filename: A2023-46.pdf
+    match_title: BHARATIYA NAGARIK SURAKSHA SANHITA
+    publication_date: 2023-12-25
+    extra: {item_uuid: 72592ac7-d084-4545-95d3-0c98dc49fac3, givenid: "202346", act_number: "46"}
+  - slug: BSA
+    title: The Bharatiya Sakshya Adhiniyam, 2023
+    url: https://indiacode.gov.in/items/9e461245-2c13-4171-9d9d-267425c01e1d
+    expected_filename: a2023-47.pdf
+    match_title: BHARATIYA SAKSHYA ADHINIYAM
+    publication_date: 2023-12-25
+    extra: {item_uuid: 9e461245-2c13-4171-9d9d-267425c01e1d, givenid: "2023-47", act_number: "47"}
+  - slug: IPC
+    title: The Indian Penal Code, 1860 (repealed by Act 45 of 2023)
+    url: https://indiacode.gov.in/items/972afbe0-a2de-415d-9df5-8d70038056ad
+    expected_filename: A1860-45.pdf
+    match_title: INDIAN PENAL CODE
+    extra: {item_uuid: 972afbe0-a2de-415d-9df5-8d70038056ad, act_number: "45"}
+  - slug: CrPC
+    title: The Code of Criminal Procedure, 1973 (repealed by Act 46 of 2023)
+    url: https://indiacode.gov.in/items/973d60aa-105c-4a2f-94f1-7640f0b5d6a7
+    expected_filename: 1974-2.pdf
+    match_title: CODE OF CRIMINAL PROCEDURE
+    extra: {item_uuid: 973d60aa-105c-4a2f-94f1-7640f0b5d6a7, act_number: "2"}
+  - slug: IEA
+    title: The Indian Evidence Act, 1872 (repealed by Act 47 of 2023)
+    url: https://indiacode.gov.in/items/b62073e0-4d33-4348-8eda-d92af40af24b
+    expected_filename: A1872-1.pdf
+    match_title: INDIAN EVIDENCE ACT
+    extra: {item_uuid: b62073e0-4d33-4348-8eda-d92af40af24b, act_number: "1"}

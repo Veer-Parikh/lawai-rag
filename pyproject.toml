@@ -27,7 +27,7 @@ dependencies = [
     "redis>=5.0",
     "google-genai>=1.0",
     "httpx>=0.27",
-    # documents and data acquisition
+    # documents and data acquisition (pdfplumber only for crosswalk table extraction; text uses pypdfium2)
     "pdfplumber>=0.11",
     "pypdfium2>=5.0",
     "beautifulsoup4>=4.12",
@@ -47,7 +47,7 @@ version = { attr = "bharat_law.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-bharat_law = ["legal/data/*.json"]
+bharat_law = ["legal/data/*.json", "sources/manifests/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
