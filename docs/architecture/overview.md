@@ -6,7 +6,7 @@ citation checks and storage. The frontend consumes typed JSON and holds no legal
 
 The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-layout-eval-at-end.md),
 [roadmap](../superpowers/plans/2026-12-21-revamp-roadmap.md)). This page describes what runs **today**
-(end of Phase 0) and, at the end, the target pipeline the later phases build.
+(end of Phase 1) and, at the end, the target pipeline the later phases build.
 
 ```text
  Browser (frontend-next, :3000) ──HTTP/JSON + Bearer token──► FastAPI  bharat_law.api.app:app (:8000)
@@ -15,7 +15,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
       ▼              ▼                      ▼                   ▼                  ▼                  ▼
    /health        /acts /crosswalk       /documents          /matters           /auth/*           /admin/crosswalk
    /metrics       /provisions /timeline  (catalog versions,  (workspace,        (HMAC tokens)     /admin/catalog/build
-                  (legal/)               compare)            SQLite)
+   /changes       (legal/)               compare)            SQLite)                              /admin/sources[/check]
       │
       ├─► Qdrant :6333/:6334 (vector store; no collection until Phase 2)   ┐
       ├─► Redis :6379 (caches; used from Phase 6)                           │ infra/docker-compose.yml
@@ -30,8 +30,8 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `core/` | `Settings` (pydantic-settings, `BL_` env, see [data contracts](data-contracts.md)); `Flags` (one switch per technique, for ablations); JSON logging with trace ids; `setup_tracing()` + `stage()`; Prometheus metrics; pooled Qdrant/Redis clients and their health probes. |
 | `generation/` | The `LLM` protocol (`generate`, `stream`), `GeminiLLM` on `google-genai` with retries on 429/5xx, a free-tier `RateLimiter` (requests per minute + daily budget), a batch-only SQLite prompt cache, and `StubLLM` for tests and load tests. Not called by any route yet. |
 | `legal/` | The reference layer that makes this a change monitor rather than a chatbot (below). |
-| `sources/` | `crosswalk_tables.py`: rebuilds the IPC/CrPC/IEA → BNS/BNSS/BSA seed from the government correspondence table, with provenance. |
-| `ingest/` | `pdf.py`: the legacy PDF loader, used by the catalog builder. Phase 1–2 add source adapters, chunking, embedding and indexing. |
+| `sources/` | Where documents come from (Phase 1): `registry.py` (host allowlist + per-host access policy from `manifests/access.yaml`; manual-only hosts are refused before any request), `http.py` (`PoliteClient`: per-host spacing, retries with Retry-After, Range resume, redirect checks, magic-byte checks), `raw.py` (immutable `RawStore`, disk floor), `manifests.py` + `manifests/*.yaml` (curated T0–T2 lists), adapters `t0.py`, `t1.py`, `t2.py` (Law Commission crawler), `sc_aws.py` / `hc_aws.py` (AWS Open Data judgments), `domains.py`, `watch.py` (change watch), and `crosswalk_tables.py` (rebuilds the crosswalk seed). |
+| `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2 adds chunking, embedding and indexing. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -39,13 +39,28 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 
 - `acts.py`: hand-curated registry of the six Acts (BNS, BNSS, BSA, IPC, CrPC, IEA) with assent,
   commencement instrument, repeal and not-in-force provisions. Drives status and timelines.
-- `catalog_builder.py` → `catalog.py` / `store.py`: one versioned document per Act built from the corpus
-  PDFs, split into sections by `provisions.py`. Stored in `state_dir/catalog.sqlite3`.
+- `catalog_builder.py` → `catalog.py` / `store.py`: one versioned document per Act built from the India Code
+  copy in the document registry (`indiacode:<CODE>`, falling back to the legacy corpus path), split into
+  sections by `provisions.py`. Stored in `state_dir/catalog.sqlite3`.
 - `crosswalk.py`: old↔new correspondences (`equivalent|modified|omitted|new`), seeded from
   `legal/data/crosswalk.json` (1,421 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins
   mark rows verified.
 - `timeline.py`, `graph.py`, `evidence.py`, `documents.py`: dated provision history, predecessor links, and
   the status and source-authority enums.
+
+## Data acquisition (Phase 1)
+
+```text
+manifests / AWS indexes / LCI pages ─► adapter.discover ─► PoliteClient.download ─► RawStore (immutable)
+owner's browser downloads ─► inbox ─► inbox importer ──────────────────────────────┘        │
+                                                                                     DocumentRecord ─► DocumentRegistry
+                                                                                            │
+                                         normalize (page-mapped text, cited sections) ◄─────┘   StageLedger (resume)
+```
+
+Tiers: T0 the six criminal Acts and their Gazette instruments, T1 curated central Acts and the Constitution
+(both manual: India Code forbids automated extraction), T2 explanatory (Law Commission reports, committee
+reports), T3 Supreme Court judgments, T4 a configured High Court subset. Cards: [docs/data/](../data/README.md).
 
 ## Observability
 

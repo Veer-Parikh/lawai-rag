@@ -14,7 +14,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `BL_APP__ENV` | `dev` | Environment label |
-| `BL_PATHS__DATA_DIR` | `data` | Corpus root (gitignored) |
+| `BL_PATHS__DATA_DIR` | `data` | Corpus root (gitignored); on the owner's laptop `D:/bharat-law/data` (raw, normalized, inbox, cache below it) |
 | `BL_PATHS__STATE_DIR` | `data/state` | SQLite stores below |
 | `BL_GEMINI__API_KEY` | unset | Gemini key (secret). Unset → LLM features raise `LLMNotConfigured`; `/health` says `missing` |
 | `BL_GEMINI__MODEL` / `BL_GEMINI__JUDGE_MODEL` | `gemini-2.5-flash` | Answer model / eval judge model |
@@ -28,6 +28,14 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_AUTH__ADMIN_PASSWORD` | unset → admin login returns 503 | `POST /auth/admin` (secret) |
 | `BL_AUTH__ADMIN_API_KEY` | unset → header auth off | Legacy `X-Admin-Key` for `/admin/*` (secret) |
 | `BL_AUTH__TOKEN_TTL_HOURS` / `BL_AUTH__DEMO_LOGIN_ENABLED` | `12` / `true` | Token lifetime / one-click researcher login |
+| `BL_SOURCES__USER_AGENT` | `research-crawler/1.0 (non-commercial legal research)` | Sent to every source; never a project or personal identifier |
+| `BL_SOURCES__MIN_INTERVAL_S` / `BL_SOURCES__TIMEOUT_S` / `BL_SOURCES__MAX_RETRIES` | `1.0` / `60` / `3` | Per-host spacing, request timeout, retries on 429/5xx/transport errors |
+| `BL_SOURCES__MIN_FREE_GB` | `10` | An acquire run stops before the data disk drops below this |
+| `BL_SOURCES__HTTP_CACHE_TTL_HOURS` | `24` | JSON responses (indexes) cached in `data_dir/cache/http` |
+| `BL_SOURCES__SC_YEAR_FROM` / `BL_SOURCES__SC_YEAR_TO` | `1950` / unset (this year) | Supreme Court years for T3 |
+| `BL_SOURCES__T4_COURTS` / `BL_SOURCES__T4_YEARS` | `[]` / `[]` | High Court subset for T4 (court codes like `27_1`); empty = nothing |
+| `BL_SOURCES__WATCH_INTERVAL_HOURS` | `0` | Scheduled change-watch checks; 0 = admin-triggered only |
+| `BL_INGEST__NORMALIZE_WORKERS` / `BL_INGEST__MIN_CHARS_PER_PAGE` | `6` / `25` | Normalisation processes; a page with fewer characters counts as empty (OCR candidate) |
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
@@ -40,11 +48,39 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Crosswalk | `state_dir/crosswalk.sqlite3` | `legal/crosswalk.py` | Old↔new correspondences and verification state, seeded from the committed `src/bharat_law/legal/data/crosswalk.json` |
 | Workspace | `state_dir/workspace.sqlite3` | `workspace/matters.py` | Matters and saved answers per subject |
 | LLM prompt cache | `BL_GEMINI__CACHE_PATH` | `generation/llm_cache.py` | Batch-job responses keyed by a hash of model + prompt |
-| Raw sources | `data/raw/<tier>/...` | `sources/` | Downloaded source files (gitignored); the crosswalk PDF is in `data/raw/t0/crosswalk/` |
+| Document registry | `state_dir/documents.sqlite3` | `ingest/documents.py` | One `DocumentRecord` per document (below) plus every version seen (`document_versions`: doc_id, sha256, raw_path, retrieved_at) |
+| Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`acquire`, `normalize`): status (`done`, `failed`, `skipped`), sha256, detail; makes runs resumable |
+| Change log | `state_dir/change_log.sqlite3` | `sources/watch.py` | One row per source check (`new`, `changed`, `unchanged`, `failed`) |
+| Raw sources | `data_dir/raw/<tier>/...` | `sources/raw.py` | Downloads byte for byte, never overwritten (`name@<sha12>.ext` for new content); manual imports in `raw/<tier>/manual/<slug>.pdf`; the crosswalk PDF in `raw/t0/crosswalk/` |
+| Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets |
+| Inbox | `data_dir/inbox/` | `ingest/inbox.py` | Owner's manual downloads awaiting import; `CHECKLIST.md` lists what is missing |
 | Qdrant | Docker volume `qdrant_storage` | (Phase 2) | Vectors and payloads |
 | Redis | in memory, no persistence | (Phase 6) | Caches |
 
 `/data` is gitignored (anchored), so `src/bharat_law/legal/data/` is tracked.
+
+## Document record (`ingest/documents.py`, Phase 1)
+
+Every acquired document has one `DocumentRecord` (frozen, validated on creation):
+
+- Identity: `doc_id` (`indiacode:<CODE or slug>`, `gazette:<slug>`, `lci:report-<n>`, `t2:<slug>`, `sc:<stem>`,
+  `hc:<court>:<stem>`), `tier` (`t0`–`t4`), `authority` (`gazette`, `india_code`, `explanatory`, `judgment`;
+  must fit the tier), `doc_type`, `domain` (see `sources/domains.py`), `title`, `language`.
+- Provenance (required, R1): `source_url` (https), `publisher`, `licence`, `retrieved_at` (UTC), `sha256` of the
+  document's own bytes, `raw_path` (relative to `raw/`) and `raw_member` (the member name inside a tar).
+- Legal time: `publication_date`, `enactment_date`, `decision_date`, `consolidated_as_of` (India Code).
+- Judgments: `court`, `case_id` (neutral citation when known), `citation`, `cited_sections`
+  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only).
+- Normalisation: `text_path`, `extraction_status` (`pending`, `ok`, `ocr`, `needs_ocr`, `partial`, `failed`),
+  `page_count`.
+- `extra`: a whitelist (`ALLOWED_EXTRA_KEYS`) such as `attribution`, `report_number`, `item_uuid`, `cnr`,
+  `judge`, `bench`. Never advocates, FIR or police-station fields, never `raw_html` (personal data).
+
+## Source access policies (`sources/manifests/access.yaml`)
+
+Every allowlisted host has `access` (`automated` or `manual`), `terms_url`, `terms_read`, `attribution` and a
+note. A `manual` host is refused by `SourceRegistry.validate_url` before any request (India Code, MHA, PIB);
+its documents come only through the inbox. Changing a host's access is an ADR-level change (ADR-0005).
 
 ## Crosswalk seed (`src/bharat_law/legal/data/crosswalk.json`)
 
@@ -77,7 +113,8 @@ Mapping fields: `mapping_description`.
 
 - Status: `enacted`, `notified`, `in_force`, `superseded`, `repealed`, `unknown`.
 - Source authority, highest first: `gazette`, `india_code`, `mha_explanatory`, `pib_explanatory`,
-  `curated_judgment`.
+  `curated_judgment` (catalog, `legal/`). The Phase 1 document registry uses the coarser `gazette`,
+  `india_code`, `explanatory`, `judgment`, with `publisher` telling MHA, PIB and the Law Commission apart.
 - Crosswalk relation: `equivalent`, `modified`, `omitted`, `new`.
 - Confidence tier: `HIGH`, `MEDIUM`, `LOW`.
 - Feedback: `wrong_source`, `stale_status`, `missing_authority`, `poor_explanation`, `helpful`.

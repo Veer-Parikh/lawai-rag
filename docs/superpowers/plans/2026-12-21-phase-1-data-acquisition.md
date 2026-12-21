@@ -2,6 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Amended during execution (2026-12-21), see [ADR-0005](../../decisions/0005-acquisition-contracts.md):**
+> India Code's terms forbid systematic extraction and API use without written permission, so Tasks 6–7 were
+> redesigned. India Code (and later MHA and PIB, which refuse automated clients) are manual-only hosts: the
+> owner downloads single copies into an inbox and `ingest/inbox.py` imports them. There is no India Code API
+> client. T0 and T1 are curated manifests (T1: 20 central Acts, the Constitution and the CPC, not every central
+> Act). The change watch polls only automated hosts. Every deviation is ledgered as a ruling and listed in the
+> [Phase 1 audit](../../audits/2026-12-21-phase-1.md).
+
 **Goal:** Download the T0–T3 corpus with full provenance, keep every raw file immutable, and turn each document
 into page-mapped plain text with an honest extraction status. That gives Phase 2 (chunking, embedding, indexing)
 a registry of documents it can trust. T4 (High Courts) is built and dry-run only.

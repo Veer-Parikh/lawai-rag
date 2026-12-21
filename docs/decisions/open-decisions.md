@@ -5,8 +5,8 @@ agrees, record it as an ADR and move it out of this list.
 
 | # | Question | Source | Notes |
 | --- | --- | --- | --- |
-| O1 | How do we acquire India Code and e-Gazette documents, and on what refresh schedule? | Spec "Open implementation questions" | `change_watch.py` fingerprints 4 sources; there is no automated parse-and-publish step yet. Terms and rate limits must be checked first. |
-| O2 | Where should original files, normalised documents, metadata and eval artifacts be stored? | Spec | Today everything is local SQLite and files under `data/` (gitignored). |
+| O1 | How do we acquire India Code and e-Gazette documents, and on what refresh schedule? | Spec "Open implementation questions" | **Closed 2026-12-21 by [ADR-0005](0005-acquisition-contracts.md):** India Code (and MHA, PIB) are manual-only: the owner downloads single copies into the inbox; eGazette instruments too (postback search, TLS chain). The change watch polls automated hosts only, on demand or every `BL_SOURCES__WATCH_INTERVAL_HOURS`. |
+| O2 | Where should original files, normalised documents, metadata and eval artifacts be stored? | Spec | **Closed 2026-12-21 by [ADR-0005](0005-acquisition-contracts.md):** immutable raw files and normalised text under `BL_PATHS__DATA_DIR` (D: on this laptop), the document registry, ledger and change log in `state_dir` SQLite. Eval artifacts: Phase 10. |
 | O3 | Which HNSW engine and deployment topology? | Spec, `retrieval/hnsw.py` | **Closed 2026-12-21 by [ADR-0003](0003-qdrant-replaces-pinecone.md):** Qdrant in Docker; FAISS for benchmarks only. |
 | O4 | Which trace and metrics backend, locally and in production? | Spec | **Closed 2026-12-21 by [ADR-0003](0003-qdrant-replaces-pinecone.md):** OpenTelemetry → Jaeger, Prometheus → Grafana, all local. |
 | O5 | What authentication, tenancy, retention and upload policy? | Spec, skills/decisions.md 2026-10-21 | Auth is demo-grade. `/chat` needs no token. |
