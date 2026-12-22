@@ -30,6 +30,7 @@ _ACT_ANCHOR = re.compile(r"act:([\w-]+):([as])(\d+[A-Z]*(?:\(\w+\))*)")
 # How the official copies mark a section that is gone: "Heading.] Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."
 _SPENT = re.compile(r"^(?:[^\]]{0,300}\]\s*[.\u2013\u2014-]*\s*)?\[?((?:Rep\.|Repealed|Omitted)\s*,?\s*(?:by|ibid)\b.*)", re.DOTALL)
 _SPENT_END = re.compile(r"(?<!\bs\.)(?<!\bss\.)\s+(?:STATE AMENDMENT|\d{1,2}\.\s+[A-Z\u201c]|\[[A-Z]).*", re.DOTALL)
+_LISTED = re.compile(r"\(a\)|\bFirst(?:ly)?\b\W")  # before "(1)": the numbers are items of a clause, as in BNS s. 4(c), not sub-sections
 _COURT_NOTE = re.compile(r"(?<!\S)(?:[^\s.;\u201d][^.;\u201d]{0,80})?\b(?:struck\s+down|unconstitutional|ultra\s+vires)\b[^;]{0,120}(?!\S)", re.IGNORECASE)
 _AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
 _MAX_CASE_NOTES = 3
@@ -354,9 +355,11 @@ class _Builder:
         """Texts and anchors of the parent's chunks at ``anchors``, in that order; then, if asked for, of the other chunks."""
         chunks = self._store.chunks_of(parent)
         wanted = [c for a in anchors for c in chunks if c.anchor == a or c.anchor.startswith((f"{a}(", f"{a}:"))]
+        nested = any(c.anchor == parent.anchor and _LISTED.search(c.text) for c in chunks)
         found: dict[str, str] = {}
         for chunk in (*wanted, *(chunks if others else ())):
-            found.setdefault(chunk.text, chunk.anchor)
+            numbered = chunk.anchor.startswith(f"{parent.anchor}(")
+            found.setdefault(chunk.text, parent.anchor if nested and numbered else chunk.anchor)
         return {"passages": tuple(found), "places": tuple(found.values())}
 
     def chunk(self, candidate: Candidate) -> Evidence | None:

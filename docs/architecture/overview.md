@@ -33,8 +33,8 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `sources/` | Where documents come from (Phase 1): `registry.py` (host allowlist + per-host access policy from `manifests/access.yaml`; manual-only hosts are refused before any request), `http.py` (`PoliteClient`: per-host spacing, retries with Retry-After, Range resume, redirect checks, magic-byte checks), `raw.py` (immutable `RawStore`, disk floor), `manifests.py` + `manifests/*.yaml` (curated T0–T2 lists), adapters `t0.py`, `t1.py`, `t2.py` (Law Commission crawler), `sc_aws.py` / `hc_aws.py` (AWS Open Data judgments), `domains.py`, `watch.py` (change watch), and `crosswalk_tables.py` (rebuilds the crosswalk seed). |
 | `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2: `chunking/` (one strategy per kind of text), `chunk.py`, `embed.py`, `index.py` (the three stages), `parent_store.py`, `vector_store.py`, `embedder.py` (ONNX), `legal_text.py` (normalisation for BM25). |
 | `query/` | `plan.py` (`Planner.plan`) turns a question into a `QueryPlan`: `normalize.py`, `citations.py`, `dates.py`, `entities.py` read it, `intent.py` classifies it, `transforms.py` rewrites follow-ups with Gemini, `sessions.py` holds earlier questions in memory. `fastpath.py` answers lookups from the records; `textdiff.py` compares two sections. |
-| `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `evidence.py`, `trim.py` and `gate.py`; `filters.py` holds the legal-date conditions. |
-| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 86 questions against the live index. |
+| `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `law_places.py`, `evidence.py`, `trim.py`, `gate.py` and `references.py` (citations); `filters.py` holds the legal-date conditions. |
+| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 86 questions against the live index; `concept_queries.yaml`: 48 in everyday words, half of them held out. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -98,13 +98,13 @@ to the search when it is not certain. Decisions: [ADR-0010](../decisions/0010-qu
 
 ```text
 question ─► dense + BM25 over everything ──┐
-        ├─► dense + BM25 over Acts only ───┴► fuse (30, at least 10 from Acts) ► rerank (8)
-        └─► sections named in the question: looked up ────────────────────────► evidence (≤ 5) ► trim ► gate
+        ├─► dense + BM25 over Acts only ───┴► fuse (30, at least 10 from Acts) ► rerank (8) ► places for sections of Acts
+        └─► sections named in the question: looked up ────────────────────────► evidence (≤ 5) ► trim ► gate ► cite
 ```
 
 Qdrant returns chunk ids; the text comes from the read-only `ParentStore` of the same corpus version. Models and SQLite run in worker
-threads. Decisions: [ADR-0008](../decisions/0008-retrieval-pipeline.md). Background:
-[hybrid search](../learn/hybrid-search.md), [reranking](../learn/reranking.md).
+threads. `cite` gives every piece of evidence a numbered source with a quote, a page and a link. Decisions:
+[ADR-0008](../decisions/0008-retrieval-pipeline.md), [ADR-0011](../decisions/0011-law-places-and-citations.md). Background: [hybrid search](../learn/hybrid-search.md), [reranking](../learn/reranking.md).
 
 ## Failure behaviour
 

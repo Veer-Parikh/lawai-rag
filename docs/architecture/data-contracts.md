@@ -47,8 +47,9 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_RETRIEVAL__STATUTE_CANDIDATES` | `10` | Places among the candidates kept for Acts |
 | `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `128` / `5` | Fusion and search effort |
 | `BL_RETRIEVAL__RERANK_MAX_TOKENS` / `__RERANK_BATCH` / `__SKIP_MARGIN` / `__SKIP_CHECK` | `256` / `8` / `0.2` / `3` | Reranking, and when to skip it |
-| `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `2` / `2` / `2500` | Size of the evidence |
-| `BL_RETRIEVAL__STATUTE_EVIDENCE` | `2` | Places in the evidence kept for sections of Acts; 1 when judgments are asked for |
+| `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `3` / `2` / `2500` | Size of the evidence; expansions are successors of repealed sections, shown in addition |
+| `BL_RETRIEVAL__STATUTE_EVIDENCE` | `3` | Places in the evidence kept for sections of Acts; 1 when judgments are asked for |
+| `BL_RETRIEVAL__CITED_MIN` / `__LAW_AGREEMENT` | `2` / `3` | Found documents that must name a section for it to get their place; how high both searches must rank a section to agree on it |
 | `BL_RETRIEVAL__THREADS` | `4` | Threads per model call |
 | `BL_QUERY__MODEL` / `__LLM_TIMEOUT_S` / `__REWRITES` | Gemini's / `15` / `3` | Model and time limit for rewriting; wordings per multi-query |
 | `BL_QUERY__INTENT_LEAD` / `__SCOPE_LEAD` | `0.03` / `0.05` | How clearly an intent, or a refusal, must lead |
@@ -190,7 +191,22 @@ What an answer may cite. `status` is worked out for the day asked about (`as_of`
 at most `MEDIUM` and the note is quoted in `notes`.
 
 `notes` hold what a reader must know: repeal date, clauses not in force, corresponding sections and whether that mapping was
-verified, and that a section was shortened.
+verified, and that a section was shortened. `cited_by` counts the found documents that name the section. `citation` is the number of its source.
+
+## Citation (`retrieval/references.py`, ADR-0011)
+
+One for each piece of evidence, in its order, then the other sources of an instant answer.
+
+| Field | Meaning |
+| --- | --- |
+| `number`, `kind` | `statute`, `notification`, `judgment`, `explanatory`, `instrument` (a whole Act) or `mapping_table` |
+| `label`, `text` | Short ("BNS s. 101, Exception 4") and in full (Act and number; or case, S.C.R., INSC, court, date) |
+| `anchor`, `quote` | What is quoted: copied from the evidence, at most 300 letters. Empty if a whole document is meant |
+| `page` | Page of the PDF, not the printed one. Null if the quote was not found on a page with certainty |
+| `source`, `url`, `file` | Publisher; where the copy was downloaded; for judgments, the PDF in that archive |
+| `issued_on`, `retrieved_on`, `licence` | Published or decided; downloaded; terms |
+
+A paragraph number is only in the label if the numbering around it is unambiguous. If a source record is missing, a warning says so.
 
 ## Enumerations (`legal/evidence.py`, `legal/documents.py`)
 

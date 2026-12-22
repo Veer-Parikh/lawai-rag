@@ -332,3 +332,22 @@ def test_a_successor_that_was_found_itself_shows_the_part_the_search_liked(build
     _old, new = build(library.found("indiacode:IPC|act:IPC:s302"), library.found("gazette:bns|act:BNS:s103(2)", .97))
     assert (new.anchor, new.relation, new.matched, new.score) == ("act:BNS:s103", "successor", ("act:BNS:s103(2)",), .97)
     assert new.passages[0] == "When a group acts!" and len(new.passages) == 2 and new.places[0] == "act:BNS:s103(2)"
+
+
+@pytest.mark.parametrize(("lead", "place"), [
+    ("The punishments are (a) Death; (b) Imprisonment, which is of two descriptions, namely:\u2014", "act:BNS:s4"),
+    ("The punishments are First,\u2014Death; Fourthly.\u2014Imprisonment, which is of two descriptions, namely:\u2014", "act:BNS:s4"),
+    ("Statements are relevant in the following cases:\u2014", "act:BNS:s4(2)"),  # like section 32(1) of the Evidence Act
+])
+def test_numbers_inside_a_clause_are_not_sub_sections(build, library, lead, place):
+    """BNS s. 4 has clauses (a) to (f); "(2) Simple" belongs to (c). A citation must not say "s. 4(2)"."""
+    library.add("gazette:bns", "act:BNS:s4", {"": lead, "(1)": "(1) Rigorous;", "(2)": "(2) Simple; (f) Community Service."},
+                {**NEW, "authority": "gazette", "act_code": "BNS", "section": "4"})
+    item = build(library.found("gazette:bns|act:BNS:s4(2)"))[0]
+    assert dict(zip(item.passages, item.places, strict=True))["(2) Simple; (f) Community Service."] == place
+
+
+def test_an_exception_keeps_its_name_beside_lettered_clauses(build, library):
+    library.add("gazette:bns", "act:BNS:s101", {"": "Culpable homicide is murder, (a) if intended; (b) if known.", ":exc4": "Exception 4.\u2014A sudden fight."},
+                {**NEW, "authority": "gazette", "act_code": "BNS", "section": "101"})
+    assert build(library.found("gazette:bns|act:BNS:s101:exc4"))[0].places[0] == "act:BNS:s101:exc4"

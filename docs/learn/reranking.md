@@ -46,4 +46,4 @@ The bands are provisional. Phase 11 sets them from labelled questions.
 
 - "and what is the punishment for that?" gets HIGH: the text matches, but nobody knows what "that" is. The planner now rewrites follow-ups or asks back ([query understanding](query-understanding.md)).
 - "Can a six year old be guilty of an offence" prefers an illustration that mentions a child over IPC 82, which says "under seven
-  years of age".
+  years of age". The score alone therefore no longer decides which sections are shown ([hybrid search](hybrid-search.md)).

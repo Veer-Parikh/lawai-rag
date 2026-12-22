@@ -1,6 +1,6 @@
 # ADR-0010: Query understanding: rules first, answers from records, an LLM only for follow-ups
 
-- **Status:** Accepted
+- **Status:** Accepted; point 11 is replaced by [ADR-0011](0011-law-places-and-citations.md)
 - **Date:** 2026-12-22
 - **Deciders:** Claude Opus 5.6 (Phase 5 implementation, inside the approved revamp spec)
 - **Supersedes:** none. Differs from the revamp spec in where the fast path reads (point 1) and adds two routes (point 6).

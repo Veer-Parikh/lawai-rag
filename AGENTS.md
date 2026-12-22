@@ -90,8 +90,9 @@ src/bharat_law/
                 (rules, then centroids of intent_examples.yaml), transforms (follow-up rewriting, multi-query, HyDE), sessions (in memory),
                 fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
-                fusion, rerank, evidence with legal status, trim, gate), filters.py (as_of dates), types.py
-  benchmarks/   smoke.py (86 questions against the live index)
+                fusion, rerank, evidence with legal status, trim, gate, cite), law_places.py (which sections are shown),
+                references.py (numbered citations), filters.py (as_of dates), types.py
+  benchmarks/   smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
@@ -123,7 +124,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Manual downloads (India Code, Gazette, …) | `python -I -m bharat_law.ingest.inbox --checklist`, then save PDFs in the inbox and run `python -I -m bharat_law.ingest.inbox` |
 | Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3] [--refresh-citations]` · `python -I -m bharat_law.ingest.report --check-provenance` |
 | Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
-| Try the search | `python -I -m bharat_law.benchmarks.smoke [--only ID ...]` (needs the compose stack) · `POST /search` |
+| Try the search | `python -I -m bharat_law.benchmarks.smoke [--set concept-dev] [--only ID ...]` (needs the compose stack) · `POST /search` |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |
 | Rebuild crosswalk seed | `python -m bharat_law.sources.crosswalk_tables --out src/bharat_law/legal/data/crosswalk.json` |
 | Web app | `cd frontend-next; npm run dev` → http://localhost:3000 |

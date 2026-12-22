@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-22 20:40 IST by Claude Opus 5.6_
+_Last updated: 2026-12-22 23:14 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0010). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0011). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -47,7 +47,11 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - the crosswalk seed was wrong in three ways. Our parser: 34 rows from a table of time limits, and 57 false "new" or "omitted" rows
     ("436-A" and "383-389" were not read). The source table: three misprints, corrected in
     `sources/crosswalk_tables.py`. It now has 1,496 rows; the owner's 20 sample rows did not change;
-  - 81 of 86 smoke questions as expected; instant answers p95 31 to 78 ms, always on a busy machine (budget 50 ms);
+  - **sections of Acts are chosen by three signals** (reranker, what the found judgments name, agreement of the searches), because judgments use the
+    words people use and Acts often do not (ADR-0011). 85 of 86 smoke questions as expected. Of 48 further questions in everyday words, 41 show an
+    expected section (22 before); of the 24 set aside among them, 19 (11 before);
+  - **every piece of evidence and every instant answer has numbered citations:** label, full reference, verbatim quote, PDF page, publisher, link;
+  - instant answers p95 31 to 78 ms, always on a busy machine (budget 50 ms);
   - Audit: [`docs/audits/2026-12-22-phase-5.md`](../docs/audits/2026-12-22-phase-5.md); learn note `docs/learn/query-understanding.md`.
 
 The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
@@ -66,9 +70,9 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 ## Verified (2026-12-22)
 
 - `revamp` (Phase 4): `pytest` 619 passed, `pytest -m infra` 31 passed.
-- `phase-5`: 1,194 unit, 40 integration, 31 infra and 2 network tests pass; `ruff` and `mypy` clean.
-- Fresh reviews of Phases 2, 4 and 5 found serious defects; all fixed test-first except the limitations listed in the audits. The last fixes of Phase 5
-  had no fresh review.
+- `phase-5`: 1,256 unit, 41 integration, 31 infra and 4 network tests pass; `ruff` and `mypy` clean.
+- Fresh reviews of Phases 2, 4 and 5 found serious defects; all fixed test-first except the limitations listed in the audits. The last fixes of Phase 5,
+  the choice of sections and the citations had no fresh review.
 
 ## Blockers
 
@@ -99,7 +103,12 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
 6. With the chunk run of step 3, on `phase-5`: read the "As on" day the official copies print (`text_as_of` is the download day today), and keep
    sections that one State added (IPC 379A) apart from the central ones. Do not raise `VERSION` in `chunking/statute.py`: all judgments would be chunked again.
-7. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+7. After the merge, ask the 134 questions again (`benchmarks.smoke`, `--set concept-dev`, `--set concept-held-out`): the choice of sections depends on the judgments in the index.
+   Never change code because of a held-out question.
+8. Phase 7: decide on multi-query. It finds 22 of the 24 held-out questions instead of 19, for one Gemini call and 4 to 10 s per question.
+9. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
+   Article 239A is hidden in the text of Article 239.
+10. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
 
 ## Open decisions
 
