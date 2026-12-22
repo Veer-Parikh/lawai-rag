@@ -52,7 +52,7 @@ digits, `-` or `_`; a new random UUID for each conversation, needed for follow-u
 | `plan` | How the question was read: `intent`, `decided_by` (`rules`, `model`, `default`), `text` (what was searched), `provisions`, `acts`, `court`, `cases`, `domain`, `as_of`, `filters` (of the main search), `steps` (`name`, `detail`). Show it, so that the user can correct it |
 | `answer` | Only for `fast`, else null: `kind`, `statements` (`text`, `sources`), `diff` (`op`: `same`, `added`, `removed`; `text`). Written from templates, not by an LLM |
 | `gate` | `tier` (`HIGH`, `MEDIUM`, `LOW`), `reasons`, `top_score`. `LOW` means: do not answer from this |
-| `evidence` | Up to 5 items: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `also_in`, `trimmed` |
+| `evidence` | Up to 5 items: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `court_note`, `also_in`, `trimmed` |
 | `candidates` | The 8 best chunks after reranking: `anchor`, `doc_id`, `score`, `stage` |
 | `reranked`, `warnings`, `timings_ms`, `config_hash`, `corpus_version` | How the result was made. Show `warnings`: something was left out |
 

@@ -34,7 +34,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2: `chunking/` (one strategy per kind of text), `chunk.py`, `embed.py`, `index.py` (the three stages), `parent_store.py`, `vector_store.py`, `embedder.py` (ONNX), `legal_text.py` (normalisation for BM25). |
 | `query/` | `plan.py` (`Planner.plan`) turns a question into a `QueryPlan`: `normalize.py`, `citations.py`, `dates.py`, `entities.py` read it, `intent.py` classifies it, `transforms.py` rewrites follow-ups with Gemini, `sessions.py` holds earlier questions in memory. `fastpath.py` answers lookups from the records; `textdiff.py` compares two sections. |
 | `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `evidence.py`, `trim.py` and `gate.py`; `filters.py` holds the legal-date conditions. |
-| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 76 questions against the live index. |
+| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 86 questions against the live index. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -46,7 +46,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
   copy in the document registry (`indiacode:<CODE>`, falling back to the legacy corpus path), split into
   sections by `provisions.py`. Stored in `state_dir/catalog.sqlite3`.
 - `crosswalk.py`: old↔new correspondences (`equivalent|modified|omitted|new`), seeded from
-  `legal/data/crosswalk.json` (1,497 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins
+  `legal/data/crosswalk.json` (1,496 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins
   mark rows verified.
 - `timeline.py`, `graph.py`, `evidence.py`, `documents.py`: dated provision history, predecessor links, and
   the status and source-authority enums.

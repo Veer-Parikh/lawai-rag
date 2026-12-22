@@ -91,7 +91,7 @@ src/bharat_law/
                 fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
                 fusion, rerank, evidence with legal status, trim, gate), filters.py (as_of dates), types.py
-  benchmarks/   smoke.py (76 questions against the live index)
+  benchmarks/   smoke.py (86 questions against the live index)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/

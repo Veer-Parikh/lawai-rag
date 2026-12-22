@@ -80,7 +80,7 @@ stop it with Ctrl-C at any time.
 python -I -m bharat_law.benchmarks.smoke [--only ID ...] [--repeat N] [--out report.json]   # needs the compose stack
 ```
 
-It prints the intent, the route, the evidence, the verdict and the timings for 76 questions, and exits 1 when one is not as expected. Two
+It prints the intent, the route, the evidence, the verdict and the timings for 86 questions, and exits 1 when one is not as expected. Two
 of them (`talk-*`) are follow-ups and call Gemini. Run it before and after a change in `query/` or `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
 
 ## Everyday workflow

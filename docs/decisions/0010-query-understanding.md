@@ -18,11 +18,15 @@ an LLM cannot read every question.
 1. **The fast path reads the chunk store,** not the legal catalog. The catalog is empty until an admin builds it; the chunk store has
    the Gazette and India Code copies with their dates. Its sentences are templates filled from records. No LLM and no vector
    search takes part.
-2. **When it is not sure, the fast path steps aside.** It answers only if every other word of the question occurs in the section shown.
+2. **When it is not sure, the fast path steps aside.** It answers only if every part of the question is accounted for. Every other word has to occur in
+   the section shown. A number that was not read, or an Act the answer does not speak of, stops it. If a number can belong to two Acts
+   ("BNS section 354 IPC equivalent"), the user is asked.
    "s. 438 CrPC anticipatory bail" is searched, because the section never says "anticipatory". The same holds for a missing clause
    ("BNS 103(7)"), for old offences ("does IPC 302 still apply to…", where the savings clause matters) and for whole Acts: "is adultery still
    an offence under the BNS?" is not about the BNS as a whole.
-3. **Mapping answers are at most MEDIUM** until an admin has verified the crosswalk rows: the table is explanatory (R1, R11). A row
+3. **An answer that rests on a mapping is at most MEDIUM** until an admin has verified the crosswalk rows: the table is explanatory (R1, R11). This holds for
+   a lookup of an old section that also names the new one, and for a mapping question that goes to the search. Misprints of the source table are
+   corrected in code (`MISPRINTS`), each with its reason, never in the seed. A row
    that says "new" or "deleted" is never an instant answer, because the drafters rearranged much. Where the table puts several old and new
    sections in one row, the answer names the group and does not pick a pair.
 4. **A date in the question becomes a filter only if it names one legal position.** "In 2024" spans 1 July 2024, and "amended in 2018" is
@@ -37,9 +41,9 @@ an LLM cannot read every question.
 7. **Intent: rules, then the nearest centroid** of example questions (`query/intent_examples.yaml`), with the embedding model already
    loaded for the search. No LLM.
 8. **A rewrite may not add or lose facts.** Follow-ups are rewritten by Gemini. If the result has a number, an Act, a case or a name that
-   nobody typed, or lacks a number the follow-up had, it is refused and the user is asked back. Sections are checked as pairs of number and
+   nobody typed, another date, or lacks a number the follow-up had, it is refused and the user is asked back. Sections are checked as pairs of number and
    Act: "302 IPC, and under the BNS?" must not become "section 302 BNS", which is not about murder. The Act that replaced a named Act is
-   allowed ("and under the new law?").
+   allowed if the wording asks for it ("and under the new law?").
    A rewrite that lost the subject ("What does the corresponding section say?") is refused as well: a search would find something,
    and it would look like an answer.
 9. **Sessions are kept in memory only:** the last three questions, for 30 minutes. The client chooses the id; it must be long and

@@ -167,7 +167,7 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `search_filters` | Narrower filters (court, years) for the main search of a question about judgments |
 | `variants`, `passage` | Multi-query and HyDE; search keys, never evidence |
 | `steps`, `warnings` | What was changed or read, and what the user must know |
-| `doubts` | What the question says and the answer does not take into account: an unclear date, words in another script, a follow-up that was not linked. They become the first reasons of the verdict, which is then at most `MEDIUM` |
+| `doubts` | What the question says and the answer does not take into account: an unclear date, a number that was not understood, how a range was read, words in another script, a follow-up that was not linked. They become the first reasons of the verdict, which is then at most `MEDIUM` |
 
 Earlier questions of a session (`query/sessions.py`) are held in memory only and end with the process.
 
@@ -186,6 +186,8 @@ What an answer may cite. `status` is worked out for the day asked about (`as_of`
 | `judgment`, `explanatory` | Not legislation |
 
 `wording_known` is false when the text is a copy newer than the date asked about: later amendments are not marked in it.
+`court_note` is true when a note in a T1 copy says that a court struck something down. It may be about this text or about an amendment, so the verdict is
+at most `MEDIUM` and the note is quoted in `notes`.
 
 `notes` hold what a reader must know: repeal date, clauses not in force, corresponding sections and whether that mapping was
 verified, and that a section was shortened.

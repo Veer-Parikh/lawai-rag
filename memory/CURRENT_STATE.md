@@ -1,6 +1,6 @@
 # Current state
 
-_Last updated: 2026-12-22 15:20 IST by Claude Opus 5.6_
+_Last updated: 2026-12-22 20:40 IST by Claude Opus 5.6_
 
 ## Summary
 
@@ -37,14 +37,17 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - Audit: [`docs/audits/2026-12-22-phase-4.md`](../docs/audits/2026-12-22-phase-4.md); learn notes `docs/learn/hybrid-search.md`,
     `docs/learn/reranking.md`.
 
-- **Phase 5 (query understanding)** is built and reviewed on the branch **`phase-5`** (on top of `t4-delhi`; not merged yet):
+- **Phase 5 (query understanding)** is complete on the branch **`phase-5`**, after two reviews (on top of `t4-delhi`; not merged yet):
   - `POST /search` first decides what a question wants (nine intents) and takes one of four routes: `fast` (answered from our records in
     milliseconds, no search, no LLM), `search`, `clarify` (asks back) or `refuse`;
   - dates, courts and years in the question become filters; follow-ups in a session are rewritten by Gemini;
   - multi-query and HyDE are built but off until Phase 11 measures them;
-  - the crosswalk seed was wrong in two ways, both our parser: 34 rows from a table of time limits, and 57 false "new" or "omitted" rows
-    ("436-A" and "383-389" were not read). It now has 1,497 rows; the owner's 20 sample rows did not change;
-  - 71 of 76 smoke questions as expected; instant answers p95 31 ms on a quieter machine, 78 ms right after an index step;
+  - an instant answer only if every word, number, date and Act of the question is accounted for; what was not understood caps the verdict at MEDIUM;
+  - **lookups of old sections are MEDIUM** until an admin verifies the mapping rows they name;
+  - the crosswalk seed was wrong in three ways. Our parser: 34 rows from a table of time limits, and 57 false "new" or "omitted" rows
+    ("436-A" and "383-389" were not read). The source table: three misprints, corrected in
+    `sources/crosswalk_tables.py`. It now has 1,496 rows; the owner's 20 sample rows did not change;
+  - 81 of 86 smoke questions as expected; instant answers p95 31 to 78 ms, always on a busy machine (budget 50 ms);
   - Audit: [`docs/audits/2026-12-22-phase-5.md`](../docs/audits/2026-12-22-phase-5.md); learn note `docs/learn/query-understanding.md`.
 
 The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
@@ -60,14 +63,16 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 - Gemini, free tier: `gemini-2.5-flash` works; `gemini-2.5-flash-lite` is not offered to new keys; `gemini-3.5-flash` did not answer within 20 s.
 - Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
 
-## Verified (2026-12-22, Phase 4)
+## Verified (2026-12-22)
 
-- `pytest`: 619 passed. `pytest -m infra`: 31 passed. `ruff` and `mypy` clean.
-- Fresh reviews of Phases 2 and 4 found serious defects; all fixed test-first except the limitations listed in the audits.
+- `revamp` (Phase 4): `pytest` 619 passed, `pytest -m infra` 31 passed.
+- `phase-5`: 1,194 unit, 40 integration, 31 infra and 2 network tests pass; `ruff` and `mypy` clean.
+- Fresh reviews of Phases 2, 4 and 5 found serious defects; all fixed test-first except the limitations listed in the audits. The last fixes of Phase 5
+  had no fresh review.
 
 ## Blockers
 
-1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h **plugged in**: 24 to 27 chunks/s, but under 10 on battery). Log:
+1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, 438,532 of 1,387,139 vectors at 20:20. **Plugged in** 19 to 27 chunks/s, under 10 on battery: 12 to 14 h more). Log:
    `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on D:
    (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
@@ -92,7 +97,9 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
    thousand judgment vectors to be meaningful.
 5. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
-6. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+6. With the chunk run of step 3, on `phase-5`: read the "As on" day the official copies print (`text_as_of` is the download day today), and keep
+   sections that one State added (IPC 379A) apart from the central ones. Do not raise `VERSION` in `chunking/statute.py`: all judgments would be chunked again.
+7. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
 
 ## Open decisions
 

@@ -41,13 +41,17 @@ refusal needs a second sign: no legal word anywhere in the question.
 "Is IPC 302 still in force?" has one correct answer, and we have it on record. The fast path fills templates from the chunk store, the
 crosswalk and the dates in `legal/acts.py`, in milliseconds. A search could only rank texts that look similar.
 
-Its rule is: **certain, or not at all.** If any word of the question is not explained by the section shown, there is more to it than
-a lookup, and the normal search takes over.
+Its rule is: **certain, or not at all.** Every part of the question has to be accounted for. If a word is not explained by the section shown, or a
+number was not read, there is more to it than a lookup, and the normal search takes over. The numbers matter most. "Is IPC no. 497 in force?" once
+lost its number on the way, and got a correct answer to another question: whether the IPC is in force.
 
 A template is only as true as its records, and that is where this phase went wrong first. A review asked for the old section behind BNS 308,
 extortion. We answered "none: it is new". Our parser had read the table's "383-389" as an empty cell. The answer was instant, fluent and
 false. Two habits follow. A parser must stop at what it cannot read, instead of skipping it. And a sentence should say what the record
-says ("the mapping table names no…"), not what we conclude from it ("there is no…").
+says ("the mapping table has no row for…"), not what we conclude from it ("there is no…").
+
+The source can be wrong too. The official-looking table prints section 288 beside a heading that belongs to 228. We found it by comparing the texts of every
+pair: two sections that correspond should share words. Such a correction is written down in code with its reason, so that anyone can check it.
 
 ## Follow-ups
 
