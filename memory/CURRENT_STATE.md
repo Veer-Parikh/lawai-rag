@@ -1,6 +1,6 @@
 # Current state
 
-_Last updated: 2026-12-22 11:47 IST by Claude Opus 5.6_
+_Last updated: 2026-12-22 12:17 IST by Claude Opus 5.6_
 
 ## Summary
 
@@ -37,7 +37,8 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 
 - `.venv` with Python 3.12, the package installed editable with dev extras.
 - Docker Desktop; the compose stack (Qdrant, Redis, Jaeger, Prometheus, Grafana) listens on `127.0.0.1` only.
-- **Disk:** C: about 7 GB free, D: about 165 GB. Docker keeps its disk image (Qdrant's data) on C:. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
+- **Disk:** C: about 73 GB free, D: about 98 GB. Docker's disk image (Qdrant's data) is in `D:/DockerDesktop` since
+  2026-12-22 (Docker Desktop setting "Disk image location"); the owner has no administrator rights to compact it. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
   stores stay in the repo's `data/state` (gitignored). Logs of the Phase 1 runs are in `D:/bharat-law/logs/`.
 - `.env` has `BL_AUTH__SECRET` and `BL_CORS_ORIGINS`. **`BL_GEMINI__API_KEY` and `BL_AUTH__ADMIN_PASSWORD` are not set.**
 - Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
@@ -51,8 +52,8 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 ## Blockers
 
 1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h, low priority). Log:
-   `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on C:, which
-   has 6 GB free; the script stops extending the index below 4 GB free and keeps the vectors on D:.
+   `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on D:
+   (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
    [`docs/audits/2026-12-21-crosswalk-spot-check.md`](../docs/audits/2026-12-21-crosswalk-spot-check.md).
 3. **Gemini free-tier key:** needed from Phase 5 onward.
