@@ -14,7 +14,7 @@ from qdrant_client import QdrantClient, models
 
 from bharat_law.core.config import Settings
 from bharat_law.ingest.embedder import model_spec
-from bharat_law.ingest.legal_text import normalize_legal
+from bharat_law.ingest.legal_text import bm25_text
 from bharat_law.ingest.models import Chunk
 
 DENSE = "dense"
@@ -42,8 +42,9 @@ def collection_name(settings: Settings, corpus_version: str | None = None) -> st
     return f"{settings.index.alias}_{corpus_version or settings.index.corpus_version}"
 
 
-def bm25_document(text: str) -> models.Document:
-    return models.Document(text=normalize_legal(text), model=_BM25_MODEL, options=dict(_BM25_OPTIONS))
+def bm25_document(text: str, anchor: str | None = None) -> models.Document:
+    """``anchor`` only for a stored chunk, never for a query."""
+    return models.Document(text=bm25_text(text, anchor), model=_BM25_MODEL, options=dict(_BM25_OPTIONS))
 
 
 def payload_schema() -> dict[str, Any]:
@@ -95,7 +96,7 @@ def to_point(chunk: Chunk, vector: np.ndarray) -> models.PointStruct:
     payload = {**chunk.payload, "doc_id": chunk.doc_id, "parent_id": chunk.parent_id, "anchor": chunk.anchor,
                "kind": chunk.kind, "chunker": chunk.chunker}
     return models.PointStruct(id=chunk.chunk_id, payload=payload,
-                              vector={DENSE: vector.tolist(), BM25: bm25_document(chunk.embed_text)})
+                              vector={DENSE: vector.tolist(), BM25: bm25_document(chunk.embed_text, chunk.anchor)})
 
 
 def delete_documents(client: QdrantClient, name: str, doc_ids: Sequence[str]) -> None:

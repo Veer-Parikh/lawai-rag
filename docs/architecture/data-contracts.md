@@ -125,7 +125,7 @@ Anchors ([ADR-0007](../decisions/0007-indexing-contracts.md)):
 
 Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metadata holds `embedder` and
 `embedder_revision`. Named vectors: `dense` (384, cosine) and `bm25` (sparse, computed by Qdrant with the IDF modifier from
-`normalize_legal(header + text)`). The point id is the `chunk_id`. A field that does not apply is absent, not null.
+`bm25_text(header + text, anchor)`). The point id is the `chunk_id`. A field that does not apply is absent, not null.
 
 | Payload field | Index | Meaning |
 | --- | --- | --- |

@@ -51,6 +51,11 @@ A general tokenizer splits at punctuation, which breaks legal references. So
 | `65-B` | `65B` | Otherwise it becomes `65` and `b` |
 | `103(2)` | `103 103x2` | Finds the section, and prefers the sub-section |
 
+One more step was needed. To BM25, "304" and "ipc" are two unrelated words, so the CrPC's table of offences, full of both,
+outranked section 304 itself. `bm25_text` therefore adds one token per provision that is named with its Act (`ipcx304`), and
+a section repeats its own token, because it is *about* the reference while other texts only mention it. A bare "section 65B"
+gets no token: guessing the Act would be worse than missing it.
+
 Phase 4 joins the two result lists. Phase 2 only makes sure both exist on every point.
 
 ## HNSW: finding neighbours without looking at everything
@@ -75,6 +80,10 @@ Two choices in `create_collection`:
 - **Verify, then publish.** Readers use the *alias* `chunks`. It moves to the new collection in one atomic step, and only
   after the checks pass: number of points, payload indexes, vectors that find themselves, and exact references such as
   "Section 302 IPC". If a check fails, the old collection keeps serving.
+- **Suspect silence.** The first real upload crashed inside the Qdrant client: two upload threads shared a buffer that is not
+  thread-safe. The crash was luck, since the same race could give a point another section's words without any error. The
+  tests had passed because their documents fitted in one batch. `test_parallel_uploads_keep_each_text_with_its_own_point`
+  now checks 400 sections one by one.
 - **Order by usefulness.** Statutes first, then judgments citing the criminal Acts from newest to oldest, then the rest. A run
   stopped after three hours leaves the most useful part done.
 

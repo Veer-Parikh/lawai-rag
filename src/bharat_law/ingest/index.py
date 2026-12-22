@@ -59,6 +59,11 @@ ACCEPTANCE = (
 )
 
 
+def is_part_of(found: str, wanted: str) -> bool:
+    """Whether an anchor is the wanted provision or a clause of it (``act:IEA:s65B(5)`` for ``act:IEA:s65B``)."""
+    return found == wanted or found.startswith((f"{wanted}(", f"{wanted}:"))
+
+
 class VerificationFailed(RuntimeError):
     """The collection is not fit to serve; the alias was left alone."""
 
@@ -234,7 +239,7 @@ class Indexer:
         hits = self.client.query_points(self.collection, query=bm25_document(query), using=BM25, limit=1,
                                         query_filter=statutes, with_payload=["anchor"]).points
         found = str((hits[0].payload or {}).get("anchor")) if hits else "nothing"
-        return [] if found.split(":", 3)[:3] == anchor.split(":", 3)[:3] else [f"{query!r} finds {found}, not {anchor}"]
+        return [] if is_part_of(found, anchor) else [f"{query!r} finds {found}, not {anchor}"]
 
     def swap_alias(self) -> list[str]:
         """Publish the collection behind the alias. Returns the problems (and changes nothing) if it fails verification."""

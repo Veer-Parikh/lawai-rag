@@ -26,7 +26,9 @@ match exactly, and BM25 has to treat documents and queries alike. The spec left 
 
 ## Decision
 
-1. Documents and queries both pass through `bm25_document()`: `normalize_legal`, then `qdrant/bm25` with the same options.
+1. Documents and queries both pass through `bm25_document()`: `bm25_text`, then `qdrant/bm25` with the same options.
+   `bm25_text` is `normalize_legal` plus one joined token per provision named with its Act (`ipcx304`, `bnsx103x2`). A
+   chunk repeats its own provision's token three times, so the provision outranks texts that mention it.
    The dense side embeds the original text; only queries get the BGE instruction prefix.
 2. The embedding model is a file with a pinned Hugging Face revision. The collection's metadata names the model, and the
    indexer refuses to add vectors from another model.
@@ -44,10 +46,12 @@ match exactly, and BM25 has to treat documents and queries alike. The spec left 
 
 ## Consequences
 
+- The sync client is created with `cloud_inference=True` ("the server does the inference"). Without it, `qdrant-client`
+  passes texts through a buffer that is not thread-safe, and parallel uploads crash or swap texts between points.
 - Phase 3 can rebuild collections with other settings from the stored vectors in minutes instead of hours.
 - Changing chunking code after a run needs a new version constant (`VERSION`, `PROSE_VERSION`), or finished documents are
   skipped. Changing the embedding model needs a new `corpus_version`.
 - BM25 depends on Qdrant ≥ 1.15.2 (server-side inference). Moving to another store would need a client-side BM25.
 - The first verification of an incremental update happens after the write: `index` adds to the live collection. A change
   that touches many documents should build a new `corpus_version` instead.
-- Text normalisation is part of the index. Changing `normalize_legal` means upserting every point again.
+- Text normalisation is part of the index. Changing `bm25_text` means upserting every point again.
