@@ -32,6 +32,8 @@ class EvidenceModel(BaseModel):
     matched: list[str]
     notes: list[str]
     relation: str | None
+    successor_of: str | None
+    wording_known: bool
     also_in: list[str]
     trimmed: bool
 

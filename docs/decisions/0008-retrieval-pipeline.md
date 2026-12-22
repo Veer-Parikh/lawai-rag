@@ -21,19 +21,23 @@ than no answer.
 2. **`POST /search`,** not `GET`. A question in a URL ends up in access logs and browser history (R5).
 3. **Sections a question names are looked up** in the chunk store, whatever the searches find (`flags.retrieval.exact`). The reranker
    scores "u/s 304 I.P.C." against section 304 at 0.003. A named section that does not exist, or is excluded by the filters,
-   makes the verdict LOW. `extract_query_sections` also reads "498A IPC" and "BNS 103(2)"; the stricter extractor for
-   judgments is unchanged.
+   makes the verdict LOW, or MEDIUM when its successor or a text about it is shown, always with the reason. `query/citations.py` reads
+   "498a ipc", "BNS 103 (2)" and the names of the T1 Acts; the stricter extractor for judgments is unchanged.
 4. **Acts keep places** (`flags.retrieval.statute_places`): a second search over T0 and T1 gives them 10 of the 30 candidates, and the
    best relevant section gets one of the five places in the evidence. Judgments outnumber sections by far and would otherwise
    push the law out (R1). At most two passages come from one judgment or report.
 5. **Undated insertions.** Sections such as IPC 498A have no curated insertion date. A dated search returns them as `undated`,
    and the gate caps them at MEDIUM. Hiding them would lose the most-searched sections; calling them in force would break R2.
+   The same cap holds for any dated question answered from a consolidated copy newer than that date: amendments in
+   between are not marked in the text.
 6. **Sections are never cut inside a clause.** A lost proviso can reverse a rule. A section too long for the budget is reduced to whole
    clauses, with a note. Evidence that does not fit at all is reported as a warning.
 7. **Even when reranking is skipped, the top three are scored.** Dense and BM25 can agree on something irrelevant, and the gate
    needs a relevance score to notice.
 8. **Weighted fusion runs in the client only;** the settings refuse it with `fusion_location=server`.
-9. **Phase 4 before Phase 3.** Phase 3 measures speed and needs the finished T3 vectors and an idle CPU.
+9. **Court rulings are curated data** (`legal.acts.RULINGS`): sections the Supreme Court struck down or narrowed, each checked against
+   the judgment in our corpus. The list is short and not complete.
+10. **Phase 4 before Phase 3.** Phase 3 measures speed and needs the finished T3 vectors and an idle CPU.
 
 ## Consequences
 

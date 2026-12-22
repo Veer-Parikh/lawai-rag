@@ -54,6 +54,10 @@ def library(tmp_path):
     lib.add("indiacode:IPC", "act:IPC:s498A", "Cruelty by husband.",
             {**ACT, "authority": "india_code", "effective_to": "2024-07-01", "inserted_later": True, "act_code": "IPC",
              "section": "498A"})
+    lib.add("indiacode:IPC", "act:IPC:s497", "Adultery.",
+            {**OLD, "act_code": "IPC", "section": "497", "text_as_of": "2026-12-22"})
+    lib.add("gazette:so-850e", "doc:gazette:so-850e:p1", "Commencement on the 1st July, 2024.",
+            {"tier": "t0", "authority": "gazette", "doc_type": "notification"})
     lib.add("indiacode:constitution", "act:COI:a21", "No person shall be deprived of his life.",
             {"tier": "t1", "authority": "india_code", "act_code": "COI", "section": "21", "text_as_of": "2026-12-22"})
     lib.add("sc:1", "sc:1:p4", "The accused was charged under Section 302 IPC. The appeal is allowed.",

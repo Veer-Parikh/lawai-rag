@@ -62,7 +62,7 @@ Do not edit the spec to match code; if reality diverges, write an ADR and update
 | R8 | **Scope is bounded:** central law in tiers T0–T4 (criminal core with full temporal model; other central Acts without "in force on date" answers; explanatory material; Supreme Court; a bounded High Court subset), ≤ 3M chunks. State law, case prediction and personalised advice are out of scope without an ADR. | [ADR-0002](docs/decisions/0002-corpus-and-scope-expansion.md) |
 | R9 | **Providers behind interfaces.** Qdrant (dense + BM25 sparse), Redis and Gemini sit behind `bharat_law` interfaces (`retrieval/`, `cache/`, `generation/llm.py`); handlers never touch vendor response objects. | [ADR-0003](docs/decisions/0003-qdrant-replaces-pinecone.md) |
 | R10 | **UI lives only in `frontend-next/`** (Next.js). Streamlit is retired (`legacy/frontend/`). Follow the "Marked-up Bare Act" design system. | [ADR-0004](docs/decisions/0004-library-based-revamp-src-layout-eval-at-end.md) |
-| R11 | **Legal reference data is curated, not inferred.** `legal/acts.py` dates are kept in sync with the Gazette by hand; the crosswalk seed is regenerated from its source table (`python -m bharat_law.sources.crosswalk_tables`), never hand-edited, and each row is verified by an admin. | `src/bharat_law/legal/` |
+| R11 | **Legal reference data is curated, not inferred.** `legal/acts.py` dates and court rulings are kept in sync with the Gazette by hand; the crosswalk seed is regenerated from its source table (`python -m bharat_law.sources.crosswalk_tables`), never hand-edited, and each row is verified by an admin. | `src/bharat_law/legal/` |
 | R12 | **Eval cases are append-only.** Never edit a published case; add a new one or a new dataset version. Never tune on the frozen test split. | Revamp spec §5.12 |
 | R13 | **Respect source terms.** A host whose terms forbid automated extraction, or that refuses automated clients (403, bot checks), is `manual` in `sources/manifests/access.yaml`: no request ever reaches it; the owner downloads single copies by hand. Never work around a refusal, a CAPTCHA or a TLS error. User-Agent carries no project or personal identifier. | [ADR-0005](docs/decisions/0005-acquisition-contracts.md) |
 
@@ -86,10 +86,10 @@ src/bharat_law/
                 chunking/ (statute hierarchy, judgment and report windows), models + parent_store (chunks and parents, SQLite),
                 legal_text (BM25 normalisation), embedder (ONNX int8), vector_store (vectors by text hash), and the
                 resumable stages chunk, embed, index (CLIs; index verifies, then moves the alias)
-  query/        types.py (QueryPlan: text, cited sections, filters; intent and rewriting arrive in Phase 5)
+  query/        types.py (QueryPlan: text, cited sections, filters), citations.py (sections a question names; intent and rewriting arrive in Phase 5)
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
                 fusion, rerank, evidence with legal status, trim, gate), filters.py (as_of dates), types.py
-  benchmarks/   smoke.py (40 questions against the live index)
+  benchmarks/   smoke.py (51 questions against the live index)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/

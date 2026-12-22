@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-22 12:17 IST by Claude Opus 5.6_
+_Last updated: 2026-12-22 13:25 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0007). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0008). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -27,9 +27,15 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - 1.42M chunks from 38,568 documents (cap 3M) in `D:/bharat-law/data/chunks/v1.sqlite3`;
   - Qdrant collection `chunks_v1` behind the alias `chunks`: all of T0, T1 and T2 with text, plus the first few hundred judgments;
   - 2,363 of 2,365 sections of the six criminal Acts come first in BM25 for their own citation;
-  - no API route searches the index yet (Phase 4).
   - Audit: [`docs/audits/2026-12-22-phase-2.md`](../docs/audits/2026-12-22-phase-2.md); learn notes `docs/learn/chunking.md`,
     `docs/learn/embeddings-and-indexing.md`.
+
+- **Phase 4 (hybrid retrieval)** is built and reviewed, before Phase 3 (ADR-0008):
+  - `POST /search` returns up to five pieces of evidence with their legal status, and HIGH, MEDIUM or LOW. No LLM yet;
+  - 46 of 51 smoke questions as expected; the other five need Phase 5's query rewriting;
+  - p95 is about 2.4 s against a budget of 250 ms, measured while the embedding run used the CPU; almost all of it is reranking.
+  - Audit: [`docs/audits/2026-12-22-phase-4.md`](../docs/audits/2026-12-22-phase-4.md); learn notes `docs/learn/hybrid-search.md`,
+    `docs/learn/reranking.md`.
 
 The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
 
@@ -43,15 +49,14 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 - `.env` has `BL_AUTH__SECRET` and `BL_CORS_ORIGINS`. **`BL_GEMINI__API_KEY` and `BL_AUTH__ADMIN_PASSWORD` are not set.**
 - Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
 
-## Verified (2026-12-22, Phase 2)
+## Verified (2026-12-22, Phase 4)
 
-- `pytest`: 447 passed. `pytest -m infra`: 24 passed. Network embedder test passed. `ruff` and `mypy` clean.
-- A fresh whole-branch review found two critical and nine important defects; all fixed test-first except the limitations
-  listed in the audit.
+- `pytest`: 619 passed. `pytest -m infra`: 31 passed. `ruff` and `mypy` clean.
+- Fresh reviews of Phases 2 and 4 found serious defects; all fixed test-first except the limitations listed in the audits.
 
 ## Blockers
 
-1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h, low priority). Log:
+1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h with an idle CPU; the first hour, shared with tests, ran at a third of that speed). Log:
    `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on D:
    (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
@@ -61,12 +66,15 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 ## Next
 
 1. When the T3 run says "all judgments are embedded": check the last `index` line has no `problems`, note the final counts in
-   the audit and `docs/data/t3.md`, then merge Phase 2 into `main`.
-2. **Phase 3** (Qdrant benchmarks: HNSW, quantization, filters): write its detailed plan from the roadmap. It needs a few hundred
+   the audit and `docs/data/t3.md`, then merge `revamp` (Phases 2 and 4) into `main`. Then time the search on the idle CPU:
+   `python -I -m bharat_law.benchmarks.smoke --repeat 3`.
+2. **Phase 5** (query understanding) needs the Gemini key for rewriting; its rules part does not.
+3. The extractor for judgments misreads some sections (Phase 4 audit, finding 16). Fix it before the next full pass over T3.
+4. **Phase 3** (Qdrant benchmarks: HNSW, quantization, filters): write its detailed plan from the roadmap. It needs a few hundred
    thousand judgment vectors to be meaningful.
-3. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
+5. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
-4. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+6. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
 
 ## Open decisions
 

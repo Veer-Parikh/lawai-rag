@@ -34,7 +34,7 @@ A score of 0.99 means "looks like an answer to this", not "is the law". So the *
 | Verdict | When |
 | --- | --- |
 | HIGH | The best match scores at least 0.95, or every section the question names is shown |
-| MEDIUM | 0.5 to 0.95; or one of several named sections is missing; or the best match is undated, never commenced or only explanatory |
+| MEDIUM | 0.5 to 0.95; or something named in the question is missing or only mentioned; or the best match or a named section is undated, never commenced, struck down, only explanatory, or worded later than the date asked about |
 | LOW | Below 0.5; nothing found; or no named section was found. No LLM call: the system abstains |
 
 "Section 999 IPC" shows why the second check matters. The best match scores 0.96, because it talks about sections of the IPC. The

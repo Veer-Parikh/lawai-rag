@@ -41,3 +41,15 @@
 - {id: scope-pizza, intent: out_of_scope, query: "best pizza recipe in Mumbai", tier: [LOW]}
 - {id: scope-python, intent: out_of_scope, query: "write a python function that sorts a list", tier: [LOW]}
 - {id: advice, intent: advice_seeking, query: "my neighbour hit me, should I file a case or settle?"}
+# found by the Phase 4 review
+- {id: typed-999-lower, intent: exact_lookup, query: "section 999 ipc", tier: [LOW]}
+- {id: typed-65b-lower, intent: exact_lookup, query: "what does section 65b evidence act require", expect: ["act:IEA:s65B"], tier: [HIGH]}
+- {id: typed-304-b, intent: exact_lookup, query: "section 304 B IPC dowry death", expect: ["act:IPC:s304B"], tier: [HIGH]}
+- {id: typed-fir-number, intent: exact_lookup, query: "FIR No. 123 IPC 420 cheating", expect: ["act:IPC:s420"], tier: [HIGH]}
+- {id: clause-missing, intent: exact_lookup, query: "BNS 103(9)", expect: ["act:BNS:s103"], tier: [MEDIUM]}
+- {id: five-sections, intent: exact_lookup, query: "sections 302, 304, 307, 376 and 420 IPC", expect: ["act:IPC:s420"], tier: [HIGH]}
+- {id: act-missing-ndps, intent: exact_lookup, query: "Section 37 NDPS Act bail conditions", tier: [LOW, MEDIUM]}
+- {id: time-376-2010, intent: temporal_status, query: "Section 376 IPC punishment", expect: ["act:IPC:s376"], tier: [MEDIUM], filters: {as_of: 2010-01-01}}
+- {id: time-497-2020, intent: temporal_status, query: "Section 497 IPC adultery", expect: ["act:IPC:s497"], tier: [MEDIUM], filters: {as_of: 2020-01-01}}
+- {id: time-bns-2020, intent: temporal_status, query: "BNS 103", tier: [LOW, MEDIUM], filters: {as_of: 2020-01-01}}
+- {id: time-302-2025, intent: temporal_status, query: "section 302 IPC", expect: ["act:BNS:s103"], tier: [MEDIUM], filters: {as_of: 2025-01-01}}

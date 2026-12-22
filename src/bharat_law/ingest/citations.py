@@ -136,48 +136,6 @@ def extract_cited_sections(text: str) -> list[str]:
     return list(seen)
 
 
-_YEAR = r"(?:18|19|20)\d\d(?!\d)"
-_ARTICLE_KEYWORD = r"articles?\s+|arts?\.\s*"
-_BARE_GROUP = _NUM + r"(?:\s*(?:/|,|&|\band\b|\bor\b|\br/w\b)\s*" + _NUM + r")*(?![\w(])"
-_QUERY_GROUP_RE = re.compile(
-    rf"(?<![\w.])(?P<keyword>{_ARTICLE_KEYWORD}|{_SEC_KEYWORD}\s*)?(?!{_YEAR})(?P<group>{_BARE_GROUP})", re.IGNORECASE)
-_GAP_TO_ACT_RE = re.compile(r"\s*,?\s*(?:of\s+)?(?:the\s+)?", re.IGNORECASE)
-_GAP_FROM_ACT_RE = re.compile(rf"[\s,]*(?:{_YEAR}[\s,]*)?")
-
-
-def extract_query_sections(question: str) -> list[str]:
-    """Like ``extract_cited_sections``, for questions: people type "498A IPC" and "BNS 103(2)" without "section".
-
-    Too loose for judgments, whose text is full of numbers. A number between two Acts is ambiguous and skipped.
-    """
-    found: list[tuple[int, str]] = []
-    acts = list(_ALIAS_RE.finditer(question))
-    used: set[int] = set()  # each naming of an Act belongs to one group of numbers
-    unclear: list[tuple[int, int]] = []
-    for match in _QUERY_GROUP_RE.finditer(question):
-        after = next((i for i, a in enumerate(acts) if _GAP_TO_ACT_RE.fullmatch(question, match.end(), a.start())), None)
-        before = next((i for i, a in enumerate(acts) if i not in used
-                       and _GAP_FROM_ACT_RE.fullmatch(question, a.end(), match.start())), None)
-        if after is not None and before is not None and len(_numbers(match["group"])) > 1:
-            unclear.append(match.span())
-            continue
-        act = before if before is not None else after
-        if act is None:
-            continue
-        used.add(act)
-        unclear.append(match.span())  # settled here: not read a second time below
-        code = _alias_code(acts[act])
-        if (code == "COI") != bool(re.match(_ARTICLE_KEYWORD, match["keyword"] or "", re.IGNORECASE)) and match["keyword"]:
-            continue
-        kind = "a" if code == "COI" else "s"
-        found += [(match.start(), f"act:{code}:{kind}{n}") for n in _numbers(match["group"])]
-    rest = list(question)
-    for start, end in unclear:
-        rest[start:end] = " " * (end - start)
-    anchors = [anchor for _, anchor in sorted(found, key=lambda pair: pair[0])]
-    return list(dict.fromkeys([*anchors, *extract_cited_sections("".join(rest))]))
-
-
 def extract_case_citations(text: str) -> list[str]:
     """Reported-case citations (AIR, SCC, INSC neutral citations, SCR), normalised, in first-seen order."""
     found: list[tuple[int, str]] = []

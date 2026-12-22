@@ -79,7 +79,7 @@ stop it with Ctrl-C at any time.
 python -I -m bharat_law.benchmarks.smoke [--only ID ...] [--repeat N] [--out report.json]   # needs the compose stack
 ```
 
-It prints the evidence, the verdict and the timings for 40 questions, and exits 1 when an expected section is missing. Run it before
+It prints the evidence, the verdict and the timings for 51 questions, and exits 1 when an expected section is missing. Run it before
 and after a change in `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
 
 ## Everyday workflow

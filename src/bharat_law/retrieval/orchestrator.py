@@ -31,7 +31,7 @@ from bharat_law.ingest.embedder import CountTokens
 from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.crosswalk import CrosswalkRow
 from bharat_law.query.types import QueryPlan
-from bharat_law.retrieval.evidence import CrosswalkIndex, build_evidence
+from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
 from bharat_law.retrieval.gate import assess
 from bharat_law.retrieval.qdrant_store import embedder_id
@@ -151,7 +151,8 @@ class Retriever:
                     inner.set_attribute("candidates", len(pool))
                     candidates = await self._rerank(plan.text, pool, [chunks[c.chunk_id].embed_text for c in pool])
             with timed("expand"):
-                evidence = await self._run(self._expand, candidates, index.store, plan)
+                collected: Collected = await self._run(self._expand, candidates, index.store, plan)
+                evidence = collected.evidence
             with timed("trim"):
                 if self._flags.trim:
                     kept = await self._run(self._trim, evidence, plan.text)
@@ -159,7 +160,8 @@ class Retriever:
                         warnings.append(f"{len(evidence) - len(kept)} piece(s) of evidence did not fit the size limit.")
                     evidence = kept
             with timed("gate"):
-                gate = assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of)
+                gate = assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of,
+                              absent=collected.absent, unknown_act=plan.unknown_act)
             span.set_attribute("tier", gate.tier)
             span.set_attribute("evidence", len(evidence))
         timings["total"] = round((time.perf_counter() - started) * 1000, 2)
@@ -205,18 +207,26 @@ class Retriever:
             self._index = _Index(collection, version, store, time.monotonic())
             return self._index
 
+    async def _load(self, name: str, make: Callable[[], Any]) -> Any:
+        """The first search may have to download a model; whatever goes wrong there is an outage, not a bug in the request."""
+        try:
+            return await self._run(make)
+        except Exception as exc:
+            logger.exception("loading the %s failed", name)
+            raise RetrievalUnavailable(f"The {name} could not be loaded ({type(exc).__name__}).") from exc
+
     async def _load_models(self) -> None:
         async with self._lock:
             if self._embedder is None and self._flags.mode != "bm25":
                 from bharat_law.ingest.embedder import make_embedder
 
-                self._embedder = await self._run(lambda: make_embedder(self._settings, threads=self._limits.threads))
+                self._embedder = await self._load("embedding model", lambda: make_embedder(self._settings, threads=self._limits.threads))
             if self._reranker is None and self._flags.rerank != "never":
-                self._reranker = await self._run(make_reranker, self._settings)
+                self._reranker = await self._load("reranker", lambda: make_reranker(self._settings))
             if self._count_tokens is None and self._flags.trim:
                 from bharat_law.ingest.embedder import token_counter
 
-                self._count_tokens = await self._run(token_counter, self._settings)
+                self._count_tokens = await self._load("tokenizer", lambda: token_counter(self._settings))
 
     async def _search(self, plan: QueryPlan, index: _Index,
                       timed: Callable[[str], Any]) -> tuple[dict[str, list[Candidate]], list[Candidate]]:
@@ -273,13 +283,15 @@ class Retriever:
         scored = [replace(c, score=s, stage="reranked") for c, s in zip(pool, scores, strict=True)]
         return sorted(scored, key=lambda c: -c.score)
 
-    def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan) -> list[Evidence]:
+    def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan) -> Collected:
         scored = self._flags.rerank != "never"
-        evidence = build_evidence(candidates, store, self._crosswalk_index(), plan.filters, self._limits, cited=plan.cited,
+        collected = build_evidence(candidates, store, self._crosswalk_index(), plan.filters, self._limits, cited=plan.cited,
                                   today=self._today(), min_score=self._spec.medium if scored else 0.0,
                                   small_to_big=self._flags.small_to_big, expand=self._flags.expansion,
                                   exact=self._flags.exact, statute_places=self._flags.statute_places)
-        return evidence if scored else [replace(e, score=None) for e in evidence]  # a fused score is not a relevance
+        if scored:
+            return collected
+        return replace(collected, evidence=[replace(e, score=None) for e in collected.evidence])  # fused is not relevant
 
     def _crosswalk_index(self) -> CrosswalkIndex:
         if self._mapping is None or time.monotonic() - self._mapping[1] >= _TTL_S:

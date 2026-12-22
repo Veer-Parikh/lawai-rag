@@ -61,9 +61,8 @@ def _prose(evidence: Evidence, wanted: set[str], budget: int, count_tokens: Coun
 
 def _statute(evidence: Evidence, budget: int, count_tokens: CountTokens) -> tuple[str, int]:
     if evidence.passages:
-        order = sorted(range(len(evidence.passages)), key=lambda i: evidence.text.find(evidence.passages[i]))
-        return _select([evidence.passages[i] for i in order], [order.index(i) for i in range(len(order))], budget,
-                       count_tokens)
+        clauses = evidence.clauses or sorted(evidence.passages, key=evidence.text.find)
+        return _select(clauses, [clauses.index(p) for p in evidence.passages if p in clauses], budget, count_tokens)
     lines = [line for line in evidence.text.splitlines() if line.strip()]
     return _select(lines, range(len(lines)), budget, count_tokens)
 

@@ -144,6 +144,32 @@ def get_act(code: str) -> Act:
     raise KeyError(f"unknown act code: {code}")
 
 
+@dataclass(frozen=True)
+class CourtRuling:
+    """A Supreme Court judgment that took a section out of force. ``document_id`` is the judgment in our own corpus."""
+
+    code: str
+    section: str
+    effect: str  # "struck_down", or "narrowed" when the rest of the section stands
+    decided_on: date
+    case: str
+    document_id: str
+    note: str = ""
+
+
+# Curated by hand (rule R11), each checked against the judgment's text in the corpus. Not a complete list.
+RULINGS: tuple[CourtRuling, ...] = (
+    CourtRuling("IPC", "303", "struck_down", date(1983, 4, 7), "Mithu v. State of Punjab", "sc:1983_2_690_713"),
+    CourtRuling("IPC", "497", "struck_down", date(2018, 9, 27), "Joseph Shine v. Union of India", "sc:2018_11_765_950"),
+    CourtRuling("IPC", "377", "narrowed", date(2018, 9, 6), "Navtej Singh Johar v. Union of India", "sc:2018_7_379_746",
+                "It no longer covers consensual sexual acts of adults in private."),
+)
+
+
+def ruling_on(code: str, section: str, *, on: date) -> CourtRuling | None:
+    return next((r for r in RULINGS if (r.code, r.section) == (code, section.split("(")[0]) and r.decided_on <= on), None)
+
+
 def provision_status(code: str, section: str, *, on: date | None = None) -> str:
     """'in_force', 'not_in_force', 'repealed' or 'not_yet_in_force' for a section on a date."""
     act = get_act(code)

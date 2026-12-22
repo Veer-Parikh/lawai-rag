@@ -13,7 +13,11 @@ TODAY = date(2026, 12, 22)
 
 @pytest.fixture
 def build(library, crosswalk):
-    def run(*candidates, filters=None, cited=(), min_score=0.0, **options):
+    def run(*candidates, whole=False, **options):
+        collected = collect(*candidates, **options)
+        return collected if whole else collected.evidence
+
+    def collect(*candidates, filters=None, cited=(), min_score=0.0, **options):
         return build_evidence(list(candidates), library.store, crosswalk, filters or SearchFilters(), RetrievalSettings(),
                               cited=cited, today=TODAY, min_score=min_score, **options)
     return run
@@ -91,7 +95,7 @@ def test_weak_matches_are_left_out_when_there_is_a_strong_one(build, library):
 def test_expansion_stays_within_the_evidence_limit(library, crosswalk):
     candidates = [library.found(f"indiacode:IPC|act:IPC:s{n}", s) for n, s in (("302", .9), ("304", .8), ("498A", .7))]
     evidence = build_evidence(candidates, library.store, crosswalk, SearchFilters(), RetrievalSettings(max_evidence=3),
-                              cited=(), today=TODAY, min_score=0)
+                              cited=(), today=TODAY, min_score=0).evidence
     assert len(evidence) == 3 and evidence[0].anchor == "act:IPC:s302"
 
 
@@ -120,8 +124,63 @@ def test_weak_matches_do_not_accompany_a_named_section(build, library):
     assert "doc:lci:1:p1" not in [e.anchor for e in items]
 
 
-def test_a_named_section_must_pass_the_filters(build):
-    assert build(filters=SearchFilters(as_of=date(2025, 1, 1)), cited=("act:IPC:s302",)) == []
+def test_a_named_section_repealed_by_then_is_explained_and_its_successor_shown(build):
+    found = build(filters=SearchFilters(as_of=date(2025, 1, 1)), cited=("act:IPC:s302",), whole=True)
+    assert [(e.anchor, e.relation, e.successor_of) for e in found.evidence] == [
+        ("act:BNS:s103", "successor", "act:IPC:s302")]
+    assert "repealed on 2024-07-01" in found.absent["act:IPC:s302"]
+
+
+def test_a_named_section_that_other_filters_exclude_is_explained(build):
+    found = build(filters=SearchFilters(as_of=date(2020, 1, 1)), cited=("act:BNS:s103",), whole=True)
+    assert found.evidence == [] and "not in force before 2024-07-01" in found.absent["act:BNS:s103"]
+    found = build(filters=SearchFilters(tiers=("t3",)), cited=("act:BNS:s103",), whole=True)
+    assert "filters" in found.absent["act:BNS:s103"]
+    assert build(cited=("act:IPC:s999",), whole=True).absent == {}
+
+
+def test_every_named_section_comes_before_any_successor(build):
+    cited = ("act:IPC:s302", "act:IPC:s304", "act:IPC:s497", "act:BNS:s103", "act:BNS:s106")
+    assert [e.anchor for e in build(cited=cited)] == list(cited)
+    more = build(cited=(*cited, "act:COI:a21"), whole=True)
+    assert len(more.evidence) == 5 and "at most 5" in more.absent["act:COI:a21"]
+
+
+def test_a_clause_that_does_not_exist_is_reported(build):
+    found = build(cited=("act:BNS:s103(9)",), whole=True)
+    assert found.evidence[0].anchor == "act:BNS:s103" and found.evidence[0].matched == ()
+    assert found.absent["act:BNS:s103(9)"] == "BNS s. 103 has no clause (9)."
+    assert build(cited=("act:BNS:s103(2)",), whole=True).absent == {}
+
+
+def test_old_wording_is_not_vouched_for(build, library):
+    hit = library.found("indiacode:IPC|act:IPC:s497")
+    then = build(hit, filters=SearchFilters(as_of=date(2010, 1, 1)))[0]
+    assert then.status == "in_force" and not then.wording_known and any("wording" in n for n in then.notes)
+    assert build(hit)[0].wording_known  # the last wording of a repealed Act
+
+
+def test_a_section_struck_down_by_the_supreme_court(build, library):
+    hit = library.found("indiacode:IPC|act:IPC:s497")
+    status = {year: build(hit, filters=SearchFilters(as_of=date(year, 1, 1)))[0] for year in (2018, 2020)}
+    assert status[2018].status == "in_force" and status[2020].status == "struck_down"
+    assert any("Joseph Shine" in n and "2018-09-27" in n for n in status[2020].notes)
+    assert any("Joseph Shine" in n for n in build(hit)[0].notes)  # repealed since, still worth knowing
+
+
+def test_a_gazette_notification_is_not_called_explanatory(build, library):
+    assert build(library.found("gazette:so-850e|doc:gazette:so-850e:p1"))[0].status == "notification"
+
+
+def test_each_mapping_carries_its_own_verification():
+    from dataclasses import replace
+
+    from bharat_law.legal.crosswalk import CrosswalkStore
+    from bharat_law.retrieval.evidence import CrosswalkIndex
+
+    rows = [r for r in CrosswalkStore(":memory:").all() if (r.from_code, r.from_section) == ("IPC", "498A")]
+    note = CrosswalkIndex([replace(rows[0], verified=True), *rows[1:]]).case_note("act:IPC:s498A")
+    assert note.count("mapping not verified") == 1 and note.index(", verified") < note.index("not verified")
 
 
 def test_the_status_of_a_named_clause_is_its_own(build, library):

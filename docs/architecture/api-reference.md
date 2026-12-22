@@ -49,12 +49,12 @@ search returned).
 | Field | Meaning |
 | --- | --- |
 | `gate` | `tier` (`HIGH`, `MEDIUM`, `LOW`), `reasons`, `top_score`. `LOW` means: do not answer from this |
-| `evidence` | Up to 5 items: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `also_in`, `trimmed` |
+| `evidence` | Up to 5 items: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `also_in`, `trimmed` |
 | `candidates` | The 8 best chunks after reranking: `anchor`, `doc_id`, `score`, `stage` |
 | `reranked`, `warnings`, `timings_ms`, `config_hash`, `corpus_version` | How the result was made. Show `warnings`: something was left out |
 
-`status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `consolidated_text`,
-`judgment`, `explanatory`; see [data contracts](data-contracts.md).
+`status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `struck_down`, `consolidated_text`,
+`notification`, `judgment`, `explanatory`; see [data contracts](data-contracts.md).
 
 **Not served yet** (legacy routes the frontend still calls): `/chat` (Phase 7),
 `/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,

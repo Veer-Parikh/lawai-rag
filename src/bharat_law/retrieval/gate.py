@@ -5,56 +5,69 @@ other checks are about law: the section the user named must be there, and its st
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from bharat_law.ingest.citations import extract_cited_sections
+from bharat_law.query.citations import read_citations
 from bharat_law.retrieval.evidence import cite
 from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import Evidence, Gate, Tier, provision_of
 
 _DOUBTS = {
-    "undated": "When the best match took effect is not established.",
-    "not_in_force": "The best match has not been brought into force.",
+    "undated": "{} was inserted later, on a date that is not established.",
+    "not_in_force": "{} has not been brought into force.",
+    "struck_down": "{} was struck down by the Supreme Court.",
     "explanatory": "The best match is explanatory material, not the law itself.",
 }
 
 
-def _covered(evidence: Sequence[Evidence]) -> set[str | None]:
-    """Provisions the evidence shows, or names in a passage."""
-    covered = {provision_of(e.anchor) for e in evidence}
-    for item in evidence:
-        if not item.anchor.startswith("act:"):
-            covered |= {provision_of(a) for a in extract_cited_sections(item.text)}
-    return covered
+def _doubt(item: Evidence, as_of: date | None) -> str | None:
+    if item.status in _DOUBTS:
+        return _DOUBTS[item.status].format(cite(item.anchor))
+    if as_of is not None and item.status == "consolidated_text":
+        return f"Whether {cite(item.anchor)} was in force on {as_of} is not known: the Act has no dated versions here."
+    if not item.wording_known:
+        return f"The wording of {cite(item.anchor)} on {as_of} is not established."
+    return None
 
 
-def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: RerankerSpec, as_of: date | None) -> Gate:
-    found = [e for e in evidence if e.relation is None]
-    if not found:
-        return Gate("LOW", ("Nothing relevant was found.",), None)
-    named = {p for a in cited if (p := provision_of(a))}
-    shown = {provision_of(e.anchor) for e in found}
-    looked_up = bool(named) and named <= shown  # the right sections for sure: no relevance score is needed
-    scores = [e.score for e in found if e.score is not None]
+def _mentioned(evidence: Sequence[Evidence]) -> set[str | None]:
+    """Provisions that judgments and reports in the evidence name."""
+    texts = [e.text for e in evidence if not e.anchor.startswith("act:")]
+    return {provision_of(a) for t in texts
+            for a in (*extract_cited_sections(t), *read_citations(t, adjacent_only=True).anchors)}
+
+
+def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: RerankerSpec, as_of: date | None,
+           absent: Mapping[str, str] | None = None, unknown_act: bool = False) -> Gate:
+    """``absent`` explains why a named section or clause is not shown; ``unknown_act``: the question names a section of an
+    Act that is not covered here."""
+    absent = absent or {}
+    wanted = list(dict.fromkeys(p for a in cited if (p := provision_of(a))))
+    shown = {provision_of(e.anchor) for e in evidence}
+    replaced = {e.successor_of for e in evidence}
+    missing = [p for p in wanted if p not in shown]
+    reasons = [absent.get(p, f"No text was found for {cite(p)}.") for p in missing]
+    scores = [e.score for e in evidence if e.score is not None]
     top = max(scores) if scores else None
-    tier: Tier = "MEDIUM" if top is None or spec.medium <= top < spec.high else "HIGH" if top >= spec.high else "LOW"
-    if looked_up:
-        tier = "HIGH"
-    if tier == "LOW":
-        return Gate("LOW", ("Nothing found is relevant enough to the question.",), top)
-    reasons = [] if tier == "HIGH" else ["The best match is only partly relevant." if top is not None else
-                                         "The matches were not checked for relevance."]
 
-    wanted = {p: a for a in cited if (p := provision_of(a))}
-    covered = _covered(evidence)
-    missing = [cite(p) for p in wanted if p not in covered]
-    if missing and len(missing) == len(wanted):
-        return Gate("LOW", (f"No text was found for {', '.join(missing)}.",), top)
-    if missing:
-        reasons.append(f"No text was found for {', '.join(missing)}.")
-    if doubt := _DOUBTS.get(found[0].status):
-        reasons.append(doubt)
-    if as_of is not None and found[0].status == "consolidated_text":
-        reasons.append(f"Whether this text was in force on {as_of} is not known: the Act has no dated versions here.")
-    return Gate("MEDIUM" if reasons else "HIGH", tuple(reasons), top)
+    if missing and len(missing) == len(wanted) and not set(missing) & (replaced | _mentioned(evidence)):
+        return Gate("LOW", tuple(reasons), top)  # nothing here is about what was asked
+    if not evidence:
+        return Gate("LOW", ("Nothing relevant was found.",), None)
+    if not (wanted and all(p in shown or p in replaced for p in wanted)):  # else the lookup found the right sections
+        if top is not None and top < spec.medium:
+            return Gate("LOW", (*reasons, "Nothing found is relevant enough to the question."), top)
+        if top is None:
+            reasons.append("The matches were not checked for relevance.")
+        elif top < spec.high:
+            reasons.append("The best match is only partly relevant.")
+
+    reasons += [absent[a] for a in dict.fromkeys(cited) if a in absent and a not in missing]
+    if unknown_act:
+        reasons.append("The question names a section of an Act that is not covered here.")
+    judged = [e for i, e in enumerate(evidence) if i == 0 or provision_of(e.anchor) in wanted]
+    reasons += [d for e in judged if (d := _doubt(e, as_of))]
+    tier: Tier = "MEDIUM" if reasons else "HIGH"
+    return Gate(tier, tuple(dict.fromkeys(reasons)), top)

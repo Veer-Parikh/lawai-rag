@@ -6,7 +6,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from bharat_law.legal.acts import ACTS
 
 Tier = Literal["HIGH", "MEDIUM", "LOW"]
 
@@ -35,6 +37,12 @@ class SearchFilters(BaseModel):
     year_from: int | None = None
     year_to: int | None = None
     as_of: date | None = None  # only the criminal Acts (T0) have dated versions
+
+    @field_validator("act_codes")
+    @classmethod
+    def _known_codes_in_any_case(cls, codes: tuple[str, ...]) -> tuple[str, ...]:
+        known = {code.lower(): code for code in (*ACTS, "COI")}
+        return tuple(known.get(code.lower(), code) for code in codes)
 
 
 @dataclass(frozen=True)
@@ -68,7 +76,10 @@ class Evidence:
     matched: tuple[str, ...] = ()  # anchors of the chunks that were found
     notes: tuple[str, ...] = ()
     passages: tuple[str, ...] = field(default=(), repr=False)  # the text of those chunks, best first
+    clauses: tuple[str, ...] = field(default=(), repr=False)  # a section's text in whole clauses, in order
     relation: str | None = None  # "successor" for the section that replaced a repealed one
+    successor_of: str | None = None  # anchor of that repealed section
+    wording_known: bool = True  # False: the text is newer than the date asked about and may have been amended since
     also_in: tuple[str, ...] = ()  # other sources of the same provision
     trimmed: bool = False
 

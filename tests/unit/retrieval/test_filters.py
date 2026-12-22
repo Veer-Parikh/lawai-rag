@@ -105,3 +105,7 @@ def test_plan_from_text_finds_the_cited_provisions_and_hides_the_question():
 ])
 def test_provision_of(anchor, provision):
     assert provision_of(anchor) == provision
+
+
+def test_act_codes_are_read_in_any_case():
+    assert SearchFilters(act_codes=("ipc", "crpc", "coi", "it-act-2000")).act_codes == ("IPC", "CrPC", "COI", "it-act-2000")

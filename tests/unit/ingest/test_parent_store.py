@@ -92,3 +92,25 @@ def test_read_only_never_creates_an_empty_store(tmp_path):
     with pytest.raises(FileNotFoundError):
         ParentStore(tmp_path / "missing.sqlite3", read_only=True)
     assert not (tmp_path / "missing.sqlite3").exists()
+
+
+def test_threads_can_read_at_the_same_time(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from bharat_law.ingest.models import Chunk, Parent
+
+    writer = ParentStore(tmp_path / "many.sqlite3")
+    parents = [Parent(f"p{n}", "d", f"act:X:s{n}", "t", f"text {n}", 1) for n in range(20)]
+    writer.replace_document("d", parents, [Chunk(f"c{n}", f"p{n}", "d", f"act:X:s{n}", "x", n, "", f"text {n}", 1, "t", "v1",
+                                                 {"n": n}) for n in range(20)])
+    writer.close()
+    store = ParentStore(tmp_path / "many.sqlite3", read_only=True)
+
+    def read(turn: int) -> bool:
+        n = turn % 20
+        parent, = store.get_parents([f"p{n}"])
+        return (parent.text, store.parent_payload(parent), [c.text for c in store.chunks_of(parent)]) == (
+            f"text {n}", {"n": n}, [f"text {n}"])
+    with ThreadPoolExecutor(4) as pool:
+        assert all(pool.map(read, range(4000)))
+    store.close()

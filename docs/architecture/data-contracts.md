@@ -158,8 +158,12 @@ What an answer may cite. `status` is worked out for the day asked about (`as_of`
 | `in_force`, `partly_in_force`, `repealed`, `not_yet_in_force` | A section of one of the six dated Acts (T0) |
 | `not_in_force` | The matched clauses were never commenced (BNS s. 106(2)) |
 | `undated` | Inserted by an amendment whose date is not curated (IPC 498A); shown, but never as certain |
+| `struck_down` | Declared void by the Supreme Court before that day (`legal.acts.RULINGS`, not complete) |
 | `consolidated_text` | An Act without dated versions (T1); the note gives the date of the copy |
+| `notification` | A Gazette notification, such as a commencement order |
 | `judgment`, `explanatory` | Not legislation |
+
+`wording_known` is false when the text is a copy newer than the date asked about: later amendments are not marked in it.
 
 `notes` hold what a reader must know: repeal date, clauses not in force, corresponding sections and whether that mapping was
 verified, and that a section was shortened.

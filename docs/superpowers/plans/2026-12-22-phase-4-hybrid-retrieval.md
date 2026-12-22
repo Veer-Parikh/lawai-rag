@@ -124,4 +124,4 @@ API reference, data contracts, overview, development guide, `skills/rag.md`, `AG
 
 - [x] ~40 queries over all intents with an optional `expect` anchor; `python -I -m bharat_law.benchmarks.smoke` prints top results, tier, timings (p50/p95) and exits 1 when an expected anchor is missing.
 - [x] Set gate bands from the smoke scores (they are provisional until Phase 11), measure latency, record that the embedding run was active.
-- [ ] Full tests, fresh review of the branch diff, fixes, commit.
+- [x] Full tests, fresh review of the branch diff, fixes, commit.

@@ -45,3 +45,10 @@ def test_the_total_never_exceeds_the_budget():
     evidence = [item(FILLER, passages=("Filler sentence number 3 says nothing useful.",)) for _ in range(5)]
     result = trim(evidence, "filler", words, budget=200)
     assert sum(e.tokens for e in result) <= 200 and len(result) == 5
+
+
+def test_a_gap_between_clauses_is_marked():
+    clauses = tuple(f"({n}) Clause {n} has a rule about something." for n in range(1, 30))
+    evidence = item("\n".join(clauses), anchor="act:BNSS:s2", passages=(clauses[2], clauses[4]), clauses=clauses)
+    text = trim([evidence], "rule", words, budget=40)[0].text
+    assert text == f"… {clauses[2]} … {clauses[4]} …"

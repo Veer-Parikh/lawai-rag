@@ -263,3 +263,20 @@ async def test_the_question_never_reaches_spans_or_logs(make, span_exporter, cap
     spans = span_exporter.get_finished_spans()
     assert {"retrieve", "retrieve.dense", "retrieve.rerank"} <= {s.name for s in spans}
     assert "zanzibar" not in " ".join(str(dict(s.attributes or {})) for s in spans) + caplog.text
+
+
+async def test_a_model_that_cannot_be_loaded_is_an_outage(make, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise ConnectionError("https://example.org/model")
+    monkeypatch.setattr("bharat_law.retrieval.orchestrator.make_reranker", broken)
+    retriever, _ = make(dense=[(IPC302, .8)])
+    retriever._reranker = None
+    with pytest.raises(RetrievalUnavailable, match="reranker could not be loaded"):
+        await retriever.retrieve(plan_from_text("murder"))
+
+
+async def test_a_question_for_a_later_date_gets_the_new_section(make):
+    retriever, _ = make()
+    result = await retriever.retrieve(plan_from_text("section 302 ipc", SearchFilters(as_of=date(2025, 1, 1))))
+    assert [e.anchor for e in result.evidence] == ["act:BNS:s103"]
+    assert result.gate.tier == "MEDIUM" and "repealed" in result.gate.reasons[0]

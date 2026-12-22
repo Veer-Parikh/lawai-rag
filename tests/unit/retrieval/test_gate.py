@@ -16,8 +16,8 @@ def item(anchor="act:BNS:s103", score: float | None = .99, status="in_force", te
                     **extra)
 
 
-def tier(evidence, cited=(), as_of=None):
-    return assess(evidence, cited, spec=SPEC, as_of=as_of).tier
+def tier(evidence, cited=(), as_of=None, **options):
+    return assess(evidence, cited, spec=SPEC, as_of=as_of, **options).tier
 
 
 def test_nothing_found_is_low():
@@ -45,7 +45,7 @@ def test_one_of_two_cited_sections_missing_is_medium_at_most():
 
 def test_a_clause_or_a_passage_about_the_section_counts():
     assert tier([item("act:BNS:s103")], ("act:BNS:s103(2)",)) == "HIGH"
-    assert tier([item("sc:1:p4", status="judgment", text="convicted under Section 302 IPC")], ("act:IPC:s302",)) == "HIGH"
+    assert tier([item("sc:1:p4", status="judgment", text="convicted under Section 302 IPC")], ("act:IPC:s302",)) == "MEDIUM"
     assert tier([item("sc:1:p4", status="judgment", text="convicted under Section 304 IPC")], ("act:IPC:s302",)) == "LOW"
 
 
@@ -66,3 +66,35 @@ def test_a_named_section_that_is_shown_needs_no_relevance_score():
         assert tier([item("act:IPC:s304", score=score, status="repealed")], ("act:IPC:s304",)) == "HIGH"
     assert tier([item("act:IPC:s498A", score=None, status="undated")], ("act:IPC:s498A",)) == "MEDIUM"
     assert tier([item("sc:1:p4", score=.003, status="judgment", text="Section 304 IPC")], ("act:IPC:s304",)) == "LOW"
+
+
+def test_the_status_of_every_named_section_counts():
+    good, undated = item("act:IPC:s302"), item("act:IPC:s498A", status="undated")
+    assert tier([good, undated], ("act:IPC:s302", "act:IPC:s498A")) == "MEDIUM"
+    assert tier([good, undated]) == "HIGH"  # nobody asked about the second one
+    assert tier([good, item("act:BNS:s106", status="not_in_force")], ("act:IPC:s302", "act:BNS:s106(2)")) == "MEDIUM"
+
+
+def test_a_successor_stands_in_for_a_section_repealed_by_then():
+    new = item("act:BNS:s103", score=None, relation="successor", successor_of="act:IPC:s302")
+    gate = assess([new], ("act:IPC:s302",), spec=SPEC, as_of=date(2025, 1, 1), absent={"act:IPC:s302": "It was repealed."})
+    assert gate.tier == "MEDIUM" and gate.reasons == ("It was repealed.",)
+
+
+def test_an_explained_absence_is_low_with_the_explanation():
+    gate = assess([item()], ("act:BNS:s1",), spec=SPEC, as_of=None, absent={"act:BNS:s1": "Not in force before 2024."})
+    assert gate.tier == "LOW" and gate.reasons == ("Not in force before 2024.",)
+
+
+def test_doubts_from_the_question_cap_the_verdict():
+    assert tier([item()], ("act:BNS:s103(9)",), absent={"act:BNS:s103(9)": "no such clause"}) == "MEDIUM"
+    assert tier([item()], unknown_act=True) == "MEDIUM"
+    assert tier([item(wording_known=False)]) == "MEDIUM"
+    assert tier([item(status="struck_down")]) == "MEDIUM"
+
+
+def test_a_passage_about_a_section_of_another_act_counts_as_a_mention():
+    case = item("sc:1:p4", status="judgment", text="Bail under Section 37 of the NDPS Act is restricted.")
+    assert tier([case], ("act:ndps-act-1985:s37",)) == "MEDIUM"
+    gate = assess([case], ("act:ndps-act-1985:s20",), spec=SPEC, as_of=None)
+    assert gate.tier == "LOW" and gate.reasons == ("No text was found for NDPS ACT 1985 s. 20.",)
