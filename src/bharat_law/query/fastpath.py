@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from bharat_law.core.config import RetrievalSettings
@@ -71,6 +71,7 @@ class Fast:
     answer: Answer
     evidence: list[Evidence]
     gate: Gate
+    proofs: dict[str, Evidence] = field(default_factory=dict)  # by source: what a statement rests on and the evidence does not show
 
 
 def fast_answer(plan: QueryPlan, store: ParentStore, crosswalk: CrosswalkIndex, settings: RetrievalSettings, *,
@@ -237,7 +238,23 @@ class _FastPath:
     # -- pieces ------------------------------------------------------------------------------------------------------------------
 
     def _result(self, statements: Sequence[Statement], evidence: list[Evidence], gate: Gate, parts: tuple[DiffPart, ...] = ()) -> Fast:
-        return Fast(Answer(self._plan.intent, tuple(dict.fromkeys(statements)), parts), evidence, gate)
+        answer = Answer(self._plan.intent, tuple(dict.fromkeys(statements)), parts)
+        return Fast(answer, evidence, gate, self._proofs(answer, {provision_of(e.anchor) for e in evidence}))
+
+    def _proofs(self, answer: Answer, shown: set[str | None]) -> dict[str, Evidence]:
+        """The repealing section, the notification: the text of every source that we have, so that it can be quoted."""
+        proofs: dict[str, Evidence] = {}
+        notifications = {_proof(act, repealed=False): act.commencement.document_id for act in ACTS.values() if act.commencement}
+        for source in dict.fromkeys(s for statement in answer.statements for s in statement.sources):
+            if source.startswith("act:") and provision_of(source) not in shown:
+                found = self._look_up([source], SearchFilters(), expand=False)[0]
+            elif document_id := notifications.get(source):
+                found = document_evidence(document_id, self._store, self._crosswalk, today=self._today)
+            else:
+                continue
+            if found:
+                proofs[source] = found[0]
+        return proofs
 
     def _look_up(self, anchors: Sequence[str], filters: SearchFilters, *, expand: bool) -> tuple[list[Evidence], dict[str, str], Gate]:
         found = build_evidence([], self._store, self._crosswalk, filters, self._settings, cited=anchors, today=self._today,

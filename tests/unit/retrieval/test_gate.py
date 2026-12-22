@@ -103,3 +103,10 @@ def test_a_passage_about_a_section_of_another_act_counts_as_a_mention():
 def test_a_note_about_a_court_in_the_copy_is_a_doubt():
     gate = assess([item("act:COI:a124A", status="consolidated_text", court_note=True)], ("act:COI:a124A",), spec=SPEC, as_of=None)
     assert gate.tier == "MEDIUM" and "court" in " ".join(gate.reasons)
+
+
+def test_the_best_match_is_judged_wherever_it_stands():
+    law, report = item("act:IPC:s309", .6, status="undated"), item("doc:lci:1:p1", .99, status="explanatory")
+    reasons = assess([law, report], (), spec=SPEC, as_of=None).reasons
+    assert len(reasons) == 1 and "explanatory" in reasons[0]
+    assert tier([law, item("sc:1:p1", .99, status="judgment")]) == "HIGH"

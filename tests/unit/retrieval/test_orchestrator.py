@@ -17,7 +17,7 @@ from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
 from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import RERANKERS
 from bharat_law.retrieval.types import SearchFilters
-from tests.unit.retrieval.conftest import Library, words
+from tests.unit.retrieval.conftest import OLD, Library, words
 
 IPC302 = "indiacode:IPC|act:IPC:s302"
 IPC304 = "indiacode:IPC|act:IPC:s304"
@@ -127,6 +127,37 @@ async def test_acts_keep_reserved_places_among_the_candidates(make, library):
     assert {"act:IPC:s302", "act:IPC:s304"} < pool and len(pool) == 6 and "act:BNS:s103(1)" not in pool
 
 
+async def test_a_section_is_judged_by_the_best_chunk_of_each_search(make, library):
+    """BM25 found the exception that answers the question, the vectors only an illustration of the same section."""
+    for n in range(2, 12):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"judgment {n}", {"tier": "t3", "authority": "judgment"})
+    library.add("indiacode:IPC", "act:IPC:s300", {":ill2": "A, on provocation, kills Z.", ":exc4": "sudden fight"},
+                {**OLD, "act_code": "IPC", "section": "300"})
+    cases = [(f"sc:{n}|sc:{n}:p1", 1 - n / 100) for n in range(2, 12)]
+    retriever, client = make(dense=cases, retrieval={"candidates": 6, "statute_candidates": 1}, reranker=FakeReranker({"sudden": .99}))
+    client.statutes = {"dense": [("indiacode:IPC|act:IPC:s300:ill2", .3), (IPC304, .2)],
+                       "bm25": [("indiacode:IPC|act:IPC:s300:exc4", 9.0), (IPC302, 8.0)]}
+    result = await retriever.retrieve(planned("killed in a sudden fight", intent="conceptual"))
+    assert (result.evidence[0].anchor, result.evidence[0].score) == ("act:IPC:s300", .99)
+
+
+async def test_the_law_that_relevant_judgments_name_is_shown(make, library):
+    for n in (2, 3):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"A dying declaration {n} is relevant under Section 304 IPC.", {"tier": "t3", "authority": "judgment"})
+    cases = [(f"sc:{n}|sc:{n}:p1", .9) for n in (2, 3)]
+    for score, flags, shown in ((.99, {}, True), (.1, {}, False), (.99, {"cited_law": False}, False), (.99, {"statute_places": False}, False)):
+        retriever, _ = make(dense=cases, reranker=FakeReranker({"dying": score}), flags=flags)
+        evidence = (await retriever.retrieve(planned("dying declaration", intent="conceptual"))).evidence
+        assert ("act:IPC:s304" in [e.anchor for e in evidence]) is shown, (score, flags)
+
+
+async def test_agreement_on_a_judgment_does_not_skip_the_law(make):
+    dense, bm25 = [(CASE, .9), (IPC304, .5)], [(CASE, 20.0), (IPC304, 5.0)]
+    for intent, reranked in (("conceptual", True), ("case_law", False)):
+        retriever, _ = make(dense=dense, bm25=bm25, reranker=FakeReranker({"accused": .99}), retrieval={"skip_check": 1})
+        assert (await retriever.retrieve(planned("charged with murder", intent=intent))).reranked is reranked
+
+
 async def test_no_second_search_when_the_filters_leave_only_one_kind(make):
     for filters in (SearchFilters(tiers=("t3",)), SearchFilters(act_codes=("IPC",)), SearchFilters(tiers=("t0",)),
                     SearchFilters(cited_sections=("act:IPC:s302",)), SearchFilters(year_from=2020)):
@@ -149,7 +180,7 @@ async def test_a_named_section_is_looked_up_when_no_search_finds_it(make):
 async def test_evidence_that_does_not_fit_is_reported(make, library):
     library.add("sc:9", "sc:9:p1", "murder " * 300, {"tier": "t3", "authority": "judgment"})  # one endless sentence
     retriever, _ = make(dense=[("sc:9|sc:9:p1", .9), (CASE, .8)], reranker=FakeReranker({"murder": .99, "accused": .9}),
-                        retrieval={"context_tokens": 100})
+                        retrieval={"context_tokens": 100}, flags={"cited_law": False})
     result = await retriever.retrieve(plan_from_text("murder"))
     assert [e.anchor for e in result.evidence] == ["sc:1:p4"]
     assert "did not fit" in result.warnings[0]
@@ -160,7 +191,7 @@ async def test_two_copies_of_a_section_are_reranked_once(make):
     retriever, _ = make(reranker=reranker, dense=[(BNS103_COPY, .8), (IPC304, .7)], bm25=[(IPC304, 9.0), (BNS103, 8.9)])
     result = await retriever.retrieve(plan_from_text("murder"))
     assert reranker.seen == [2]
-    assert [e.anchor for e in result.evidence] == ["act:BNS:s103"]
+    assert [e.anchor for e in result.evidence if e.score == .99] == ["act:BNS:s103"]
 
 
 async def test_when_the_searches_agree_only_the_top_is_scored(make):
@@ -298,7 +329,7 @@ async def test_a_lookup_needs_no_search_and_no_model(make):
     result = await retriever.retrieve(planned("Section 302 IPC", intent="exact_lookup", route="fast"))
     assert result.route == "fast" and result.answer.kind == "exact_lookup"
     assert [e.anchor for e in result.evidence] == ["act:IPC:s302", "act:BNS:s103"]
-    assert client.calls == [] and set(result.timings_ms) == {"index", "fast", "total"}
+    assert client.calls == [] and set(result.timings_ms) == {"index", "fast", "cite", "total"}
 
 
 async def test_an_unsure_lookup_is_searched(make):
@@ -342,7 +373,7 @@ async def test_no_judgment_of_that_court_is_said(make):
 async def test_a_judgment_found_by_the_server_side_search_counts(make):
     retriever, _ = make(fused=[(CASE, .9)], flags={"fusion_location": "server"}, reranker=FakeReranker({"accused": .98}))
     result = await retriever.retrieve(planned("murder", intent="case_law", search_filters=SearchFilters(tiers=("t3",))))
-    assert result.warnings == ()
+    assert not any("No judgment matches" in w for w in result.warnings)
 
 
 async def test_other_wordings_and_the_invented_passage_are_searched_too(make):
@@ -369,7 +400,7 @@ async def test_a_question_about_the_law_shows_more_of_it_than_one_about_judgment
     for n in range(2, 8):
         library.add(f"sc:{n}", f"sc:{n}:p1", f"murder judgment {n}", {"tier": "t3", "authority": "judgment"})
     cases = [(f"sc:{n}|sc:{n}:p1", 1 - n / 100) for n in range(2, 8)]
-    for intent, count in (("conceptual", 2), ("case_law", 1)):
+    for intent, count in (("conceptual", 2), ("case_law", 1)):  # only two sections are found
         retriever, client = make(dense=cases, reranker=FakeReranker({"judgment": .99, "murder": .9, "Culpable": .8}))
         client.statutes = {"dense": [(BNS103, .3), (IPC304, .2)], "bm25": []}
         result = await retriever.retrieve(planned("when is killing murder", intent=intent))
@@ -388,3 +419,18 @@ async def test_a_searched_mapping_is_no_more_certain_than_an_instant_one(make, q
     retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)])
     result = await retriever.retrieve(planned(question, intent="crosswalk", route="search"))
     assert result.route == "search" and result.gate.tier != "HIGH" and reason in " ".join(result.gate.reasons)
+
+
+async def test_every_piece_of_evidence_has_its_citation(make):
+    retriever, _ = make(dense=[(IPC302, .9), (CASE, .8)], bm25=[(IPC302, 9.)], reranker=FakeReranker({"murder": .99, "accused": .9}))
+    result = await retriever.retrieve(planned("punishment for murder"))
+    assert result.evidence and [e.citation for e in result.evidence] == [c.number for c in result.citations] == list(range(1, len(result.evidence) + 1))
+    assert all(c.anchor == e.anchor and c.quote and c.quote.removesuffix(" \u2026") in e.text for c, e in zip(result.citations, result.evidence, strict=True))
+    assert "cite" in result.timings_ms and "No source record for IPC s. 302" in " ".join(result.warnings)  # this test has no registry
+
+
+async def test_an_instant_answer_is_cited_too(make):
+    retriever, _ = make()
+    result = await retriever.retrieve(planned("s. 302 IPC", route="fast", intent="exact_lookup"))
+    assert result.route == "fast" and all(s.citations for s in result.answer.statements if s.sources)
+    assert {n for s in result.answer.statements for n in s.citations} <= {c.number for c in result.citations}

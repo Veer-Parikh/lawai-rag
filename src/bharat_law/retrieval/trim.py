@@ -26,7 +26,8 @@ _COMMON = frozenset((
 _SHORTENED = "Shortened: the matched clauses come first, other parts of the section are missing."
 
 
-def _words(text: str) -> set[str]:
+def content_words(text: str) -> set[str]:
+    """The words that carry meaning, normalised like the BM25 index."""
     return set(_WORD.findall(normalize_legal(text).lower())) - _COMMON
 
 
@@ -54,7 +55,7 @@ def _prose(evidence: Evidence, wanted: set[str], budget: int, count_tokens: Coun
     sentences = split_sentences(evidence.text)
     found = " ".join(split_sentences(" ".join(evidence.passages)))
     # a shared word counts once; being part of the passage the search found is worth one and a half
-    scores = [len(_words(s) & wanted) + 1.5 * (s in found) for s in sentences]
+    scores = [len(content_words(s) & wanted) + 1.5 * (s in found) for s in sentences]
     ranking = sorted(range(len(sentences)), key=lambda i: -scores[i])
     return _select(sentences, [i for i in ranking if scores[i] > 0] or ranking, budget, count_tokens)
 
@@ -69,7 +70,7 @@ def _statute(evidence: Evidence, budget: int, count_tokens: CountTokens) -> tupl
 
 def trim(evidence: Sequence[Evidence], query: str, count_tokens: CountTokens, *, budget: int) -> list[Evidence]:
     """Best evidence first: what one item does not use passes on to the next. An item with no room at all is left out."""
-    wanted = _words(query)
+    wanted = content_words(query)
     result: list[Evidence] = []
     left = budget
     for position, item in enumerate(evidence):

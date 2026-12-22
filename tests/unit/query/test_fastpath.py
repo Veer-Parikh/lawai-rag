@@ -114,6 +114,14 @@ def test_a_section_in_force(ask):
     assert all(s.sources for s in fast.answer.statements)
 
 
+def test_the_proofs_that_are_not_shown_come_along(ask):
+    fast = ask("Section 302 IPC")
+    assert "The Indian Penal Code is hereby repealed." in fast.proofs["act:BNS:s358"].text and "act:BNS:s358" not in shown(fast)
+    assert "act:IPC:s302" not in fast.proofs  # it is shown
+    notice = ask("What does BNS 103 say?").proofs["Notification S.O. 850(E), 23 February 2024"]
+    assert notice.doc_id == "gazette:so-850e-bns-commencement" and "1st day of July, 2024" in notice.text
+
+
 def test_a_repealed_section_comes_with_its_successor(ask):
     fast = ask("Section 302 IPC")
     assert shown(fast) == ["act:IPC:s302", "act:BNS:s103"]

@@ -22,6 +22,7 @@ _NOISE = re.compile(
 )
 _BODY_START = re.compile(r"\b[A-Z]+\s+JURISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
 _PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")
+_NUMBERED_LINE = re.compile(_PARAGRAPH.pattern, re.MULTILINE)
 _MAX_TITLE = 160
 _EDGE_LINES = 2
 
@@ -45,6 +46,30 @@ def clean_pages(pages: list[str]) -> list[str]:
     return result
 
 
+def _begins(number: int, paragraph: int) -> bool:
+    """Whether a line with this number begins the next paragraph. One or two heads may be lost in a scan."""
+    return 1 <= number - paragraph <= 3
+
+
+def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[int]]:
+    """Every line of the body that starts with a number, as (page index, offset in the page, number), and which of them begin a
+    paragraph; the others belong to lists and to quotations from other judgments."""
+    start = _BODY_START.search("\n".join(pages))
+    body_from, offset, paragraph = start.start() if start else 0, 0, 0
+    lines: list[tuple[int, int, int]] = []
+    begins: list[int] = []
+    for index, page in enumerate(pages):
+        for head in _NUMBERED_LINE.finditer(page):
+            if offset + head.end() < body_from:
+                continue
+            if _begins(number := int(head[1]), paragraph):
+                paragraph = number
+                begins.append(len(lines))
+            lines.append((index, head.start(1), number))
+        offset += len(page) + 1
+    return lines, begins
+
+
 def _segments(judgment_id: str, pages: list[str], *, headnotes: bool) -> list[Segment]:
     """Lines grouped by anchor: the page in the headnote and before paragraph 1, then the paragraph."""
     start = _BODY_START.search("\n".join(pages))
@@ -56,7 +81,7 @@ def _segments(judgment_id: str, pages: list[str], *, headnotes: bool) -> list[Se
             in_body = offset + len(line) >= body_from
             offset += len(line) + 1
             numbered = _PARAGRAPH.match(line) if in_body else None
-            if numbered and 1 <= int(numbered.group(1)) - paragraph <= 3:
+            if numbered and _begins(int(numbered.group(1)), paragraph):
                 paragraph = int(numbered.group(1))
             anchor = f"{judgment_id}:p{paragraph}" if paragraph else f"{judgment_id}:pg{page_number}"
             kind = "body" if in_body or not headnotes else "headnote"

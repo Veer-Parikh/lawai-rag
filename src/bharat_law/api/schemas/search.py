@@ -7,7 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, StringConstraints
 
 from bharat_law.query.types import MAX_QUESTION, QueryPlan
-from bharat_law.retrieval.types import Answer, Candidate, Evidence, RetrievalResult, SearchFilters
+from bharat_law.retrieval.types import Answer, Candidate, Citation, Evidence, RetrievalResult, SearchFilters
 
 
 class SearchRequest(BaseModel):
@@ -40,11 +40,35 @@ class EvidenceModel(BaseModel):
     wording_known: bool
     court_note: bool
     also_in: list[str]
+    cited_by: int  # documents found for this question that name this section
     trimmed: bool
+    citation: int | None  # its number in ``citations``
 
     @classmethod
     def of(cls, evidence: Evidence) -> EvidenceModel:
         return cls(**{name: getattr(evidence, name) for name in cls.model_fields})
+
+
+class CitationModel(BaseModel):
+    """A numbered source. ``quote`` is copied word for word from the evidence; ``page`` is the page of the PDF it is on."""
+
+    number: int
+    kind: str  # "statute", "judgment", "notification", "explanatory", "instrument" or "mapping_table"
+    label: str
+    text: str
+    anchor: str | None
+    quote: str
+    page: int | None
+    source: str
+    url: str | None
+    file: str | None  # the PDF inside the archive at ``url``
+    issued_on: date | None
+    retrieved_on: date | None
+    licence: str
+
+    @classmethod
+    def of(cls, citation: Citation) -> CitationModel:
+        return cls(**{name: getattr(citation, name) for name in cls.model_fields})
 
 
 class CandidateModel(BaseModel):
@@ -61,6 +85,7 @@ class CandidateModel(BaseModel):
 class StatementModel(BaseModel):
     text: str
     sources: list[str]
+    citations: list[int]  # the same sources as numbers in ``citations``
 
 
 class DiffPartModel(BaseModel):
@@ -77,7 +102,7 @@ class AnswerModel(BaseModel):
 
     @classmethod
     def of(cls, answer: Answer) -> AnswerModel:
-        return cls(kind=answer.kind, statements=[StatementModel(text=s.text, sources=list(s.sources)) for s in answer.statements],
+        return cls(kind=answer.kind, statements=[StatementModel(text=s.text, sources=list(s.sources), citations=list(s.citations)) for s in answer.statements],
                    diff=[DiffPartModel(op=p.op, text=p.text) for p in answer.diff])
 
 
@@ -115,6 +140,7 @@ class SearchResponse(BaseModel):
     answer: AnswerModel | None
     gate: GateModel
     evidence: list[EvidenceModel]
+    citations: list[CitationModel]
     candidates: list[CandidateModel]
     lists: dict[str, list[CandidateModel]] | None
     reranked: bool
@@ -129,6 +155,7 @@ class SearchResponse(BaseModel):
             route=result.route, plan=PlanModel.of(plan), answer=AnswerModel.of(result.answer) if result.answer else None,
             gate=GateModel(tier=result.gate.tier, reasons=list(result.gate.reasons), top_score=result.gate.top_score),
             evidence=[EvidenceModel.of(e) for e in result.evidence],
+            citations=[CitationModel.of(c) for c in result.citations],
             candidates=[CandidateModel.of(c) for c in result.candidates],
             lists={name: [CandidateModel.of(c) for c in found] for name, found in result.lists.items()} if debug else None,
             reranked=result.reranked, warnings=list(result.warnings), timings_ms=result.timings_ms,

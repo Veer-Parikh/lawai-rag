@@ -90,7 +90,8 @@ def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: Reranker
     reasons += [absent[a] for a in dict.fromkeys(cited) if a in absent and a not in missing]
     if unknown_act:
         reasons.append("The question names a section of an Act that is not covered here.")
-    judged = [e for i, e in enumerate(evidence) if i == 0 or provision_of(e.anchor) in wanted]
+    best = max(evidence, key=lambda e: -1.0 if e.score is None else e.score)  # the first one if nothing was scored
+    judged = [e for e in evidence if e is best or provision_of(e.anchor) in wanted]
     reasons += [d for e in judged if (d := _doubt(e, as_of))]
     tier: Tier = "MEDIUM" if reasons else "HIGH"
     return Gate(tier, tuple(dict.fromkeys(reasons)), top)

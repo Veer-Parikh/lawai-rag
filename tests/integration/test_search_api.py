@@ -3,8 +3,18 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import date
 
-from bharat_law.retrieval.types import Answer, Candidate, DiffPart, Evidence, Gate, RetrievalResult, Statement
+from bharat_law.retrieval.types import (
+    Answer,
+    Candidate,
+    Citation,
+    DiffPart,
+    Evidence,
+    Gate,
+    RetrievalResult,
+    Statement,
+)
 
 RESULT = RetrievalResult(
     candidates=[Candidate("c1", "p1", "act:IPC:s302", .99, "reranked", {"doc_id": "indiacode:IPC", "tier": "t0"})],
@@ -59,12 +69,13 @@ def test_the_plan_shows_how_the_question_was_understood(client):
 
 
 def test_a_template_answer_with_its_sources(client):
-    answer = Answer("compare", (Statement("IPC s. 302 corresponds to BNS s. 103(1).", ("crosswalk:x",)),), (DiffPart("added", "fine"),))
+    answer = Answer("compare", (Statement("IPC s. 302 corresponds to BNS s. 103(1).", ("crosswalk:x",), (2,)),), (DiffPart("added", "fine"),))
     client.app.state.retriever = FakeRetriever(replace(RESULT, route="fast", answer=answer))
     data = client.post("/search", json={"query": "IPC 302 vs BNS 103"}).json()
     assert data["route"] == "fast"
     assert data["answer"] == {"kind": "compare", "diff": [{"op": "added", "text": "fine"}],
-                              "statements": [{"text": "IPC s. 302 corresponds to BNS s. 103(1).", "sources": ["crosswalk:x"]}]}
+                              "statements": [{"text": "IPC s. 302 corresponds to BNS s. 103(1).", "sources": ["crosswalk:x"], "citations": [2]}]}
+
 
 
 def test_a_question_without_an_act_is_asked_back_even_without_qdrant(client):
@@ -108,3 +119,14 @@ def test_bad_text_is_a_422_and_is_not_repeated(client):
         response = client.post("/search", content=json.dumps(body), headers={"content-type": "application/json"})
         assert response.status_code == 422, body["query"][:20]
         assert "secret" not in response.text
+
+
+def test_citations_can_be_printed_and_checked(client):
+    cited = Citation(1, "statute", "IPC s. 302", "Indian Penal Code, 1860 (Act No. 45 of 1860), s. 302", anchor="act:IPC:s302", quote="Whoever commits murder",
+                     page=71, source="India Code", url="https://indiacode.gov.in/", retrieved_on=date(2026, 12, 22), licence="personal use")
+    client.app.state.retriever = FakeRetriever(replace(RESULT, evidence=[replace(RESULT.evidence[0], citation=1, cited_by=3)], citations=(cited,)))
+    data = client.post("/search", json={"query": "section 302 IPC"}).json()
+    assert data["evidence"][0]["citation"] == 1 and data["evidence"][0]["cited_by"] == 3
+    assert data["citations"] == [{"number": 1, "kind": "statute", "label": "IPC s. 302", "text": "Indian Penal Code, 1860 (Act No. 45 of 1860), s. 302",
+                                  "anchor": "act:IPC:s302", "quote": "Whoever commits murder", "page": 71, "source": "India Code", "url": "https://indiacode.gov.in/",
+                                  "file": None, "issued_on": None, "retrieved_on": "2026-12-22", "licence": "personal use"}]

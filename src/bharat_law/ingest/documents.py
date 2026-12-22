@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
@@ -186,6 +186,15 @@ class DocumentRegistry:
         finally:
             connection.close()
         return None if row is None else DocumentRecord.model_validate_json(row[0])
+
+    def get_many(self, doc_ids: Sequence[str]) -> dict[str, DocumentRecord]:
+        """Records by id; unknown ids are left out."""
+        connection = self._connect()
+        try:
+            rows = connection.execute(f"SELECT record_json FROM documents WHERE doc_id IN ({', '.join('?' * len(doc_ids))})", list(doc_ids)).fetchall()
+        finally:
+            connection.close()
+        return {record.doc_id: record for (payload,) in rows if (record := DocumentRecord.model_validate_json(payload))}
 
     def iter(self, *, tier: Tier | None = None, status: ExtractionStatus | None = None) -> Iterator[DocumentRecord]:
         clauses: list[str] = []

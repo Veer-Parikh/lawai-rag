@@ -112,7 +112,8 @@ def make_reranker(settings: Settings) -> Reranker:
                     batch_size=settings.retrieval.rerank_batch)
 
 
-def _place(candidate: Candidate) -> str:
+def place_of(candidate: Candidate) -> str:
+    """The section, or else the page or passage, a chunk belongs to."""
     return provision_of(candidate.anchor) or candidate.parent_id
 
 
@@ -121,7 +122,7 @@ def can_skip(dense: Sequence[Candidate], bm25: Sequence[Candidate], *, margin: f
 
     Only BM25's lead counts: cosine scores of this embedder lie so close together that their gaps say little.
     """
-    if not dense or not bm25 or _place(dense[0]) != _place(bm25[0]):
+    if not dense or not bm25 or place_of(dense[0]) != place_of(bm25[0]):
         return False
-    rival = next((c.score for c in bm25 if _place(c) != _place(bm25[0])), 0.0)
+    rival = next((c.score for c in bm25 if place_of(c) != place_of(bm25[0])), 0.0)
     return bm25[0].score > 0 and (bm25[0].score - rival) / bm25[0].score >= margin

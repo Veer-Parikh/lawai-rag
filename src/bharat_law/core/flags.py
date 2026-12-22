@@ -16,6 +16,7 @@ class RetrievalFlags(BaseModel):
     prefilter: bool = True
     exact: bool = True  # look up the sections a question names, whatever the searches find
     statute_places: bool = True  # keep places for Acts among the candidates and the evidence
+    cited_law: bool = True  # one of them for the section that the found judgments name most often
     rerank: Literal["policy", "always", "never"] = "policy"
     small_to_big: bool = True
     expansion: bool = True

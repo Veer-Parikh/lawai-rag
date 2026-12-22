@@ -6,6 +6,7 @@ import pytest
 
 from bharat_law.core.config import RetrievalSettings
 from bharat_law.retrieval.evidence import build_evidence
+from bharat_law.retrieval.law_places import CitedLaw, LawSignals
 from bharat_law.retrieval.types import SearchFilters
 from tests.unit.retrieval.conftest import NEW
 
@@ -93,11 +94,11 @@ def test_weak_matches_are_left_out_when_there_is_a_strong_one(build, library):
     assert [e.anchor for e in build(weak, min_score=.5)] == ["doc:lci:1:p1"]  # the gate decides about this one
 
 
-def test_expansion_stays_within_the_evidence_limit(library, crosswalk):
-    candidates = [library.found(f"indiacode:IPC|act:IPC:s{n}", s) for n, s in (("302", .9), ("304", .8), ("498A", .7))]
-    evidence = build_evidence(candidates, library.store, crosswalk, SearchFilters(), RetrievalSettings(max_evidence=3),
+def test_successors_do_not_push_out_other_matches(library, crosswalk):
+    candidates = [library.found(f"indiacode:IPC|act:IPC:s{n}", s) for n, s in (("302", .9), ("304", .8), ("498A", .7), ("497", .6))]
+    evidence = build_evidence(candidates, library.store, crosswalk, SearchFilters(), RetrievalSettings(max_evidence=3, max_expansions=1),
                               cited=(), today=TODAY, min_score=0).evidence
-    assert len(evidence) == 3 and evidence[0].anchor == "act:IPC:s302"
+    assert [e.anchor for e in evidence] == ["act:IPC:s302", "act:BNS:s103", "act:IPC:s304", "act:IPC:s498A"]
 
 
 def test_switches(build, library):
@@ -202,7 +203,7 @@ def test_the_law_keeps_a_place_among_many_judgments(build, library):
     hits = [library.found(f"sc:{n}|sc:{n}:p1", .99) for n in range(2, 9)]
     law, weak = (library.found("gazette:bns|act:BNS:s103(1)", score) for score in (.8, .1))
     with_law = [e.anchor for e in build(*hits, law, min_score=.5)]
-    assert len(with_law) == 5 and with_law[-1] == "act:BNS:s103"
+    assert len(with_law) == 5 and with_law[0] == "act:BNS:s103"  # the law stands before what interprets it
     assert "act:BNS:s103" not in [e.anchor for e in build(*hits, weak, min_score=.5)]
     assert "act:BNS:s103" not in [e.anchor for e in build(*hits, law, min_score=.5, statute_places=0)]
 
@@ -214,7 +215,7 @@ def test_two_sections_keep_their_places_among_many_judgments(build, library):
     laws = [library.found("indiacode:COI|act:COI:a21".replace("COI|", "constitution|"), .9), library.found("gazette:bns|act:BNS:s106(1)", .8),
             library.found("gazette:bns|act:BNS:s103(1)", .7)]
     shown = [e.anchor for e in build(*cases, *laws, min_score=.5, statute_places=2)]
-    assert shown == ["sc:2:p1", "sc:3:p1", "sc:4:p1", "act:COI:a21", "act:BNS:s106"]
+    assert shown == ["act:COI:a21", "act:BNS:s106", "sc:2:p1", "sc:3:p1", "sc:4:p1"]
     assert [e.anchor for e in build(*laws, *cases, min_score=.5, statute_places=2)][:3] == ["act:COI:a21", "act:BNS:s106", "act:BNS:s103"]
 
 
@@ -282,3 +283,52 @@ def test_a_footnote_mark_does_not_hide_a_sub_section(build, library):
                 {"tier": "t1", "authority": "india_code", "act_code": "COI", "article": "22", "text_as_of": "2026-12-22"})
     for clause, there in {"(3)(a)": True, "(2)(b)": True, "(3)(b)": False, "(1)(a)": False}.items():
         assert (build(cited=(f"act:COI:a22{clause}",), whole=True).absent == {}) is there, clause
+
+
+def law(*searched, **named):
+    return LawSignals(tuple(tuple(s) for s in searched), {f"act:{k.replace('_', ':s')}": CitedLaw(n) for k, n in named.items()})
+
+
+def test_a_section_the_found_judgments_name_gets_a_place(build, library):
+    items = build(library.found("sc:1|sc:1:p4"), min_score=.5, statute_places=2, law=law(IPC_302=3))
+    assert [(e.anchor, e.relation) for e in items] == [("act:IPC:s302", None), ("act:BNS:s103", "successor"), ("sc:1:p4", None)]
+    assert items[0].score is None and items[0].cited_by == 3
+    assert "3 of the documents found for this question name this section." in items[0].notes
+
+
+def test_both_searches_together_outweigh_a_low_score(build, library):
+    both = ("act:IPC:s302",)
+    weak = library.found("indiacode:IPC|act:IPC:s302", .45)
+    assert build(library.found("sc:1|sc:1:p4"), weak, min_score=.5, statute_places=2)[0].anchor == "sc:1:p4"
+    first = build(library.found("sc:1|sc:1:p4"), weak, min_score=.5, statute_places=2, law=law(both, both))[0]
+    assert (first.anchor, first.score) == ("act:IPC:s302", .45)
+    assert any("rated low" in n for n in first.notes)
+    sure = library.found("indiacode:IPC|act:IPC:s302", .95)
+    assert not any("rated low" in n for n in build(sure, min_score=.5, statute_places=2, law=law(both, both))[0].notes)
+
+
+def test_the_old_and_the_new_section_share_one_place(build, library):
+    old, new = library.found("indiacode:IPC|act:IPC:s302", .98), library.found("gazette:bns|act:BNS:s103(1)", .97)
+    other = library.found("gazette:bns|act:BNS:s106(1)", .8)
+    for first, second in ((old, new), (new, old)):
+        shown = [e.anchor for e in build(first, second, other, min_score=.5, statute_places=2)]
+        assert shown[-1] == "act:BNS:s106" and shown.count("act:BNS:s103") == 1
+    assert "act:IPC:s302" not in shown  # the new section names the old one in its notes
+
+
+def test_a_section_outside_the_filters_gets_no_place(build, library):
+    items = build(library.found("sc:1|sc:1:p4"), min_score=.5, filters=SearchFilters(tiers=("t3",)), law=law(IPC_302=3))
+    assert [e.anchor for e in items] == ["sc:1:p4"]
+    assert build(library.found("sc:1|sc:1:p4"), min_score=.5, law=law(IPC_999=3))[0].anchor == "sc:1:p4"  # misread number
+
+
+def test_for_a_question_about_judgments_they_come_first(build, library):
+    items = build(library.found("sc:1|sc:1:p4"), min_score=.5, statute_places=1, law=law(IPC_302=3), law_first=False)
+    assert [e.anchor for e in items] == ["sc:1:p4", "act:IPC:s302", "act:BNS:s103"]
+
+
+def test_a_successor_that_was_found_itself_shows_the_part_the_search_liked(build, library):
+    """Otherwise a long section is shortened from its beginning, and the exception that answers the question is lost."""
+    _old, new = build(library.found("indiacode:IPC|act:IPC:s302"), library.found("gazette:bns|act:BNS:s103(2)", .97))
+    assert (new.anchor, new.relation, new.matched, new.score) == ("act:BNS:s103", "successor", ("act:BNS:s103(2)",), .97)
+    assert new.passages[0] == "When a group acts!" and len(new.passages) == 2 and new.places[0] == "act:BNS:s103(2)"

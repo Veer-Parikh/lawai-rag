@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from bharat_law.retrieval.law_places import CitedLaw, LawSignals, cited_law, law_order, sections_of
+
+SEARCHED = (("act:BNS:s1", "act:BNS:s2", "act:BNS:s3"), ("act:BNS:s2", "act:BNS:s4"))
+
+
+def signals(searched=(), **named):
+    return LawSignals(tuple(searched), {f"act:IPC:s{n[1:]}": CitedLaw(count) for n, count in named.items()})
+
+
+def test_what_the_found_documents_name_is_counted_once_per_document(crosswalk):
+    found = cited_law([("sc:1", "Section 302 IPC. Again: section 302 of the Indian Penal Code."), ("sc:1", "s. 302 IPC"),
+                       ("sc:2", "Section 302 IPC and Section 34 IPC")], crosswalk)
+    assert found["act:IPC:s302"].documents == 2 and found["act:IPC:s34"].documents == 1
+    assert next(iter(found)) == "act:IPC:s302"  # most often named first
+
+
+def test_a_new_section_inherits_what_its_predecessor_is_named_for(crosswalk):
+    found = cited_law([("sc:1", "Section 302 IPC"), ("sc:2", "Section 103 of the Bharatiya Nyaya Sanhita")], crosswalk)
+    assert found["act:BNS:s103"].documents == 2 and found["act:IPC:s302"].documents == 1
+
+
+def test_the_clause_that_was_named_is_remembered(crosswalk):
+    found = cited_law([("sc:1", "Section 32(1) of the Evidence Act"), ("sc:2", "Section 32 of the Evidence Act")], crosswalk)
+    assert found["act:IEA:s32"] == CitedLaw(2, ("act:IEA:s32(1)",))
+
+
+def test_the_first_place_is_the_rerankers_the_second_the_courts_the_third_the_searches():
+    order = law_order({"act:BNS:s9": .97, "act:BNS:s8": .96}, signals(SEARCHED, s302=4, s34=2), strong=.5, cited_min=2, agreement=10)
+    assert order[:3] == ["act:BNS:s9", "act:IPC:s302", "act:BNS:s2"]
+    assert order.index("act:IPC:s34") < order.index("act:BNS:s8")
+
+
+def test_a_low_score_alone_earns_no_place():
+    assert law_order({"act:BNS:s9": .3}, signals(), strong=.5, cited_min=2, agreement=10) == []
+
+
+def test_what_only_one_search_found_earns_no_place():
+    order = law_order({}, signals(SEARCHED), strong=.5, cited_min=2, agreement=10)
+    assert order == ["act:BNS:s2"]
+    assert law_order({}, signals(SEARCHED), strong=.5, cited_min=2, agreement=1) == []
+    assert law_order({}, signals(SEARCHED[:1]), strong=.5, cited_min=2, agreement=2) == ["act:BNS:s1", "act:BNS:s2"]  # only one search ran
+
+
+def test_one_mention_does_not_count_as_often_named():
+    order = law_order({"act:BNS:s9": .9}, signals(SEARCHED, s302=1), strong=.5, cited_min=2, agreement=10)
+    assert order[0] == "act:BNS:s9" and set(order[1:]) == {"act:BNS:s2", "act:IPC:s302"}
+
+
+def test_sections_are_listed_once(library):
+    hits = [library.found(i) for i in ("gazette:bns|act:BNS:s103(1)", "sc:1|sc:1:p4", "indiacode:BNS|act:BNS:s103(2)", "indiacode:IPC|act:IPC:s302")]
+    assert sections_of(hits) == ("act:BNS:s103", "act:IPC:s302")

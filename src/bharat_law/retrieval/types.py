@@ -76,12 +76,15 @@ class Evidence:
     matched: tuple[str, ...] = ()  # anchors of the chunks that were found
     notes: tuple[str, ...] = ()
     passages: tuple[str, ...] = field(default=(), repr=False)  # the text of those chunks, best first
+    places: tuple[str, ...] = field(default=(), repr=False)  # the anchor of each passage
     clauses: tuple[str, ...] = field(default=(), repr=False)  # a section's text in whole clauses, in order
     relation: str | None = None  # "successor" for the section that replaced a repealed one
     successor_of: str | None = None  # anchor of that repealed section
     wording_known: bool = True  # False: the text is newer than the date asked about and may have been amended since
     court_note: bool = False  # a note in the copy says that a court struck something down; it may be this very text
     also_in: tuple[str, ...] = ()  # other sources of the same provision
+    cited_by: int = 0  # found documents that name this section (retrieval/law_places.py)
+    citation: int | None = None  # the number of its entry in ``RetrievalResult.citations``
     trimmed: bool = False
 
 
@@ -100,6 +103,7 @@ class Statement:
 
     text: str
     sources: tuple[str, ...]
+    citations: tuple[int, ...] = ()  # the same sources as numbers in ``RetrievalResult.citations``
 
 
 @dataclass(frozen=True)
@@ -115,6 +119,28 @@ class Answer:
     kind: str  # the intent it answers
     statements: tuple[Statement, ...]
     diff: tuple[DiffPart, ...] = ()  # old wording against new, only for sections that correspond
+
+
+CitationKind = Literal["statute", "notification", "judgment", "explanatory", "instrument", "mapping_table"]
+
+
+@dataclass(frozen=True)
+class Citation:
+    """One numbered source, ready to print and to check (retrieval/references.py)."""
+
+    number: int
+    kind: CitationKind
+    label: str  # short: "BNS s. 101, Exception 4"
+    text: str  # in full: "Bharatiya Nyaya Sanhita, 2023 (Act No. 45 of 2023), s. 101, Exception 4"
+    anchor: str | None = None
+    quote: str = field(default="", repr=False)  # copied from the evidence, with "…" at the end if it was cut
+    page: int | None = None  # page of the PDF with the quoted words
+    source: str = ""  # who published it
+    url: str | None = None  # where it was downloaded; for judgments an archive with ``file`` in it
+    file: str | None = None
+    issued_on: date | None = None  # published, or decided
+    retrieved_on: date | None = None
+    licence: str = ""
 
 
 Route = Literal["fast", "search", "clarify", "refuse"]
@@ -133,3 +159,4 @@ class RetrievalResult:
     lists: dict[str, list[Candidate]] = field(default_factory=dict)  # per search, for the inspector
     route: Route = "search"  # what was done; the plan's route is what was intended
     answer: Answer | None = None
+    citations: tuple[Citation, ...] = ()  # one for each piece of evidence, in its order, then the other sources of the answer
