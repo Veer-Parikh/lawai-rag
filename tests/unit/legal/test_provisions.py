@@ -55,9 +55,9 @@ def test_text_without_sections_returns_nothing():
 
 def test_bracketed_section_start_is_found():
     # The amendment footnote number sits on its own line: "6\n[4. Penalty for demanding dowry.—..."
-    pages = ["1. Short title.—This Act may be called the Example Act.\n2. Definition.—In this Act dowry means property.\n"
+    pages = [("1. Short title.—This Act may be called the Example Act.\n2. Definition.—In this Act dowry means property.\n"
              "3. Penalty for giving.—Whoever gives dowry shall be punished.\n6\n[4. Penalty for demanding.—Whoever demands "
-             "dowry shall be punished.]\n5. Agreement to be void.—Any agreement shall be void.\n"]
+             "dowry shall be punished.]\n5. Agreement to be void.—Any agreement shall be void.\n")]
     assert [s.number for s in parse_sections(pages)] == ["1", "2", "3", "4", "5"]
 
 
@@ -89,12 +89,12 @@ def test_act_without_schedules_is_unchanged():
 
 def test_awkward_section_starts_are_found():
     # Real cases: BNS 255, IEA 145 (footnote mark glued on), Constitution 368, JJ 61 and 86, CrPC 352, BNSS 237.
-    pages = ["142. Leading questions.—They must not be asked.\n143. When asked.—They may be asked.\n"
+    pages = [("142. Leading questions.—They must not be asked.\n143. When asked.—They may be asked.\n"
              "144. Evidence in writing.—Any witness may be asked.\n1145. Cross-examination in writing.––A witness may be.\n"
              "146.—Public servant disobeying direction.—Whoever disobeys.\n147. 1[Power of Parliament to amend].—2[Parliament may.]\n"
              "148.\n2\n[Procedure for disposal].—(1) Before issuing an order.\n[149 Classification of offences.—(1) Where an act.\n"
              "150. Certain Judges not to try.—No Judge shall try.\n151. Words in charge taken in sense of law.—In every charge.\n"
-             "1. Certain words omitted by Act 3 of 1951.\n152. Words “of India” omitted.\n"]
+             "1. Certain words omitted by Act 3 of 1951.\n152. Words “of India” omitted.\n")]
     sections = parse_sections(pages)
     assert [s.number for s in sections] == [str(n) for n in range(142, 152)]
     headings = {s.number: s.heading for s in sections}

@@ -79,7 +79,8 @@ class ParentStore:
 
     def _chunks(self, where: str, value: str) -> list[Chunk]:
         rows = self._db.execute(f"SELECT {_CHUNK_COLUMNS} FROM chunks WHERE {where}", (value,))
-        return [Chunk(*row[:-1], payload=json.loads(row[-1])) for row in rows]
+        names = _CHUNK_COLUMNS.split(", ")
+        return [Chunk(**{**dict(zip(names, row, strict=True)), "payload": json.loads(row[-1])}) for row in rows]
 
     def counts(self) -> dict[str, int]:
         row = self._db.execute(

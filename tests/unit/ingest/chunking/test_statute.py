@@ -8,17 +8,17 @@ from bharat_law.ingest.chunking.statute import act_code_for, chunk_statute, spli
 from tests.unit.ingest.conftest import make_record
 
 PAGES = [
-    "CHAPTER I\nPRELIMINARY\n1. Short title.—(1) This Act may be called the Example Sanhita.\n(2) It shall come into force "
+    ("CHAPTER I\nPRELIMINARY\n1. Short title.—(1) This Act may be called the Example Sanhita.\n(2) It shall come into force "
     "on such date as the Government may appoint.\n"
     "2. Fine.—(1) Where no sum is expressed the fine is unlimited, subject to sub-section (2) of section 4, and to\n"
     "sub-sections (2),\n(3) and (4) of section 5.\n(2) In every case of an offence—\n(a) punishable with fine; or\n(b) with "
     "imprisonment,\nthe Court may direct.\n(2A) An inserted rule applies.\n(3) The term shall not exceed one year.\n"
-    "CHAPTER II\nOF OFFENCES AGAINST THE BODY\nOf murder\n",
-    "3. Murder.—Except in the cases hereinafter excepted, culpable homicide is murder.\nException 1.—Culpable homicide is "
+    "CHAPTER II\nOF OFFENCES AGAINST THE BODY\nOf murder\n"),
+    ("3. Murder.—Except in the cases hereinafter excepted, culpable homicide is murder.\nException 1.—Culpable homicide is "
     "not murder if provoked:\nProvided that the provocation is not sought.\nExplanation.—Whether it was grave is a question "
     "of fact.\nIllustrations.\n(a) A shoots Z. A commits murder.\n(b) B hits Y.\n"
     "103. Not reached.—Ignored, out of sequence.\n4. Theft.—Whoever takes property commits theft.\n"
-    "5. Robbery.—In all robbery there is theft.\n6. Extortion.—Whoever puts any person in fear commits extortion.\n",
+    "5. Robbery.—In all robbery there is theft.\n6. Extortion.—Whoever puts any person in fear commits extortion.\n"),
 ]
 
 
@@ -69,7 +69,9 @@ def test_context_header_flag(bns, make_settings, count_tokens):
 
 
 def test_no_text_is_lost(result):
-    squash = lambda s: re.sub(r"\W+", "", s)  # noqa: E731
+    def squash(s):
+        return re.sub(r"\W+", "", s)
+
     for parent in result.parents:
         joined = "".join(c.text for c in result.chunks if c.parent_id == parent.parent_id)
         assert squash(joined) == squash(parent.text)

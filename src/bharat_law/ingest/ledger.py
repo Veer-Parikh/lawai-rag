@@ -79,6 +79,16 @@ class StageLedger:
             connection.close()
         return {key: sha for key, sha in rows}
 
+    def forget(self, stage: Stage, key_suffix: str) -> None:
+        """Drop a stage's rows whose key ends with ``key_suffix`` (e.g. those of a deleted collection)."""
+        connection = self._connect()
+        try:
+            with connection:
+                connection.execute("DELETE FROM stage_ledger WHERE stage = ? AND substr(key, -length(?)) = ?",
+                                   (stage, key_suffix, key_suffix))
+        finally:
+            connection.close()
+
     def failures(self, stage: Stage) -> list[tuple[str, str]]:
         connection = self._connect()
         try:

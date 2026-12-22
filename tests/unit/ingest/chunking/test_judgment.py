@@ -8,9 +8,9 @@ HEAD = ("D\nE\n102 SUPREME COURT REPORTS [2022] 10 S.C.R.\nA\nv.\nB\nMurder – 
         "HELD: 1. The charge is proved. 2. The sentence stands.\n102D")
 NUMBERED = [
     HEAD,
-    "CRIMINAL APPELLATE JURISDICTION: Criminal Appeal No. 1 of 2022.\nThe Judgment of the Court was delivered by\n"
-    "KRISHNA, J. Leave granted.\n1. This appeal arises from a judgment of the High Court.\n2. The facts are short.\n"
-    "2005. That year the deceased left home.\nA B v. C D 103",
+    ("CRIMINAL APPELLATE JURISDICTION: Criminal Appeal No. 1 of 2022.\nThe Judgment of the Court was delivered by\n"
+     "KRISHNA, J. Leave granted.\n1. This appeal arises from a judgment of the High Court.\n2. The facts are short.\n"
+     "2005. That year the deceased left home.\nA B v. C D 103"),
     "3. " + " ".join(f"Sentence number {n} says something about the case." for n in range(20)) + "\n4. The appeal is dismissed.\n"
     "A B v. C D 104",
     "Order accordingly.\nA B v. C D 105",

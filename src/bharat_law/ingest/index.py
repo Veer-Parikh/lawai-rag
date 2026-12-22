@@ -1,0 +1,271 @@
+"""Indexing stage: chunks and vectors -> a Qdrant collection, verified, then published behind the alias ``chunks``.
+
+    python -I -m bharat_law.ingest.index [--tier t0] [--limit N] [--no-publish]
+
+The first run creates ``chunks_<corpus version>`` with HNSW construction deferred, uploads, and builds the graph once at
+the end. Later runs upsert only what is new or changed into the live collection.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+
+from qdrant_client import QdrantClient, models
+
+from bharat_law.core.config import Settings, get_settings
+from bharat_law.core.logging import configure_logging, get_logger
+from bharat_law.core.metrics import INDEX_POINTS, INDEX_SECONDS, INGEST_DOCUMENTS
+from bharat_law.core.tracing import stage
+from bharat_law.ingest.chunk import versioned_key
+from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry, document_registry
+from bharat_law.ingest.embed import priority
+from bharat_law.ingest.ledger import StageLedger, stage_ledger
+from bharat_law.ingest.models import Chunk
+from bharat_law.ingest.parent_store import ParentStore, parent_store
+from bharat_law.ingest.vector_store import VectorStore, vector_store
+from bharat_law.retrieval.qdrant_store import (
+    BM25,
+    DENSE,
+    bm25_document,
+    collection_embedder,
+    collection_name,
+    create_collection,
+    delete_documents,
+    enable_indexing,
+    make_sync_client,
+    payload_schema,
+    point_alias,
+    to_point,
+)
+from bharat_law.sources.raw import Tier
+
+logger = get_logger(__name__)
+
+_GROUP_POINTS = 2048
+_SAMPLE = 5  # documents whose own vector must find them again
+# Exact references that must come back first when their section is in the index: (query, expected anchor).
+ACCEPTANCE = (
+    ("Section 302 IPC", "act:IPC:s302"),
+    ("u/s 304 I.P.C.", "act:IPC:s304"),
+    ("section 65B Evidence Act", "act:IEA:s65B"),
+    ("BNS 103(2)", "act:BNS:s103(2)"),
+)
+
+
+class VerificationFailed(RuntimeError):
+    """The collection is not fit to serve; the alias was left alone."""
+
+
+@dataclass
+class IndexReport:
+    collection: str
+    documents: int = 0
+    points: int = 0
+    unchanged: int = 0
+    waiting_for_vectors: int = 0
+    seconds: dict[str, float] = field(default_factory=dict)
+    points_per_s: float = 0.0
+    problems: list[str] = field(default_factory=list)
+    published: bool = False
+
+
+@contextmanager
+def _timed(report: IndexReport, step: str) -> Iterator[None]:
+    started = time.perf_counter()
+    with stage(f"index.{step}", collection=report.collection):
+        yield
+    elapsed = time.perf_counter() - started
+    report.seconds[step] = round(report.seconds.get(step, 0.0) + elapsed, 1)
+    INDEX_SECONDS.labels(step=step).observe(elapsed)
+
+
+class Indexer:
+    def __init__(self, client: QdrantClient, registry: DocumentRegistry, ledger: StageLedger, store: ParentStore,
+                 vectors: VectorStore, settings: Settings) -> None:
+        self.client = client
+        self.registry = registry
+        self.ledger = ledger
+        self.store = store
+        self.vectors = vectors
+        self.settings = settings
+        self.collection = collection_name(settings)
+        self.poll_s = 1.0  # between checks of the optimizer
+
+    # -- which documents ----------------------------------------------------------------------------------
+    def _mark(self, chunk_mark: str | None) -> str:
+        """What a document's points depend on: its chunks and the model behind its vectors."""
+        return hashlib.sha256(f"{chunk_mark}|{self.settings.flags.embedder.model}".encode()).hexdigest()
+
+    def _pending(self, records: Iterable[DocumentRecord], report: IndexReport) -> list[tuple[DocumentRecord, str]]:
+        version, model = self.settings.index.corpus_version, self.settings.flags.embedder.model
+        chunked, embedded = self.ledger.done_keys("chunk"), self.ledger.done_keys("embed")
+        upserted = self.ledger.done_keys("upsert")
+        pending: list[tuple[DocumentRecord, str]] = []
+        for record in records:
+            key = versioned_key(record.doc_id, version)
+            if key not in chunked:
+                continue
+            if embedded.get(versioned_key(key, model), "") != chunked[key]:
+                report.waiting_for_vectors += 1
+                continue
+            mark = self._mark(chunked[key])
+            if upserted.get(versioned_key(record.doc_id, self.collection)) == mark:
+                report.unchanged += 1
+                continue
+            pending.append((record, mark))
+        return sorted(pending, key=lambda item: priority(item[0]))
+
+    # -- steps ----------------------------------------------------------------------------------------------
+    def _ensure_collection(self) -> bool:
+        """Create the collection if needed; returns whether it is new. Refuses to mix embedding models."""
+        if not self.client.collection_exists(self.collection):
+            self.ledger.forget("upsert", f"@{self.collection}")  # rows about a collection that no longer exists
+            create_collection(self.client, self.collection, self.settings)
+            return True
+        model = collection_embedder(self.client, self.collection)
+        if model != self.settings.flags.embedder.model:
+            raise ValueError(f"{self.collection} holds {model} vectors, not {self.settings.flags.embedder.model}; "
+                             "use a new corpus version")
+        return False
+
+    def _upsert_group(self, group: list[tuple[DocumentRecord, str]], chunks: list[Chunk], *, replace: bool) -> None:
+        found = self.vectors.get([c.text_hash for c in chunks])
+        if replace:  # the documents may have points from an older text, or from a run that was cut short
+            delete_documents(self.client, self.collection, [record.doc_id for record, _ in group])
+        size = self.settings.index.upsert_batch
+        batches = [chunks[i:i + size] for i in range(0, len(chunks), size)]
+
+        def send(batch: list[Chunk]) -> None:
+            self.client.upsert(self.collection, [to_point(c, found[c.text_hash]) for c in batch], wait=True)
+
+        with ThreadPoolExecutor(self.settings.index.upsert_workers) as pool:
+            list(pool.map(send, batches))
+        for record, mark in group:
+            self.ledger.mark(versioned_key(record.doc_id, self.collection), "upsert", "ok", sha256=mark)
+            INGEST_DOCUMENTS.labels(tier=record.tier, stage="upsert", status="ok").inc()
+
+    def _upsert(self, pending: list[tuple[DocumentRecord, str]], report: IndexReport, *, replace: bool) -> None:
+        group: list[tuple[DocumentRecord, str]] = []
+        chunks: list[Chunk] = []
+        for position, (record, mark) in enumerate(pending, start=1):
+            group.append((record, mark))
+            own = self.store.chunks_for(record.doc_id)
+            chunks += own
+            INDEX_POINTS.labels(tier=record.tier).inc(len(own))
+            if len(chunks) >= _GROUP_POINTS or position == len(pending):
+                self._upsert_group(group, chunks, replace=replace)
+                report.documents += len(group)
+                report.points += len(chunks)
+                logger.info("%s: %d points from %d of %d documents", self.collection, report.points, position, len(pending))
+                group, chunks = [], []
+
+    def _wait_until_indexed(self) -> None:
+        """Wait for the optimizer: green on several polls in a row, because it starts a moment after the config change."""
+        green = 0
+        while green < 3:
+            info = self.client.get_collection(self.collection)
+            if info.status == models.CollectionStatus.RED:
+                raise VerificationFailed(f"{self.collection} is red: {info.optimizer_status}")
+            green = green + 1 if info.status == models.CollectionStatus.GREEN else 0
+            time.sleep(self.poll_s)
+
+    def build(self, *, tier: Tier | None = None, limit: int | None = None) -> IndexReport:
+        """Bring the collection up to date with every document that has vectors."""
+        report = IndexReport(self.collection)
+        new = self._ensure_collection()
+        pending = self._pending(self.registry.iter(tier=tier), report)[:limit]
+        with _timed(report, "upsert"):
+            self._upsert(pending, report, replace=not new)
+        if report.seconds["upsert"]:
+            report.points_per_s = round(report.points / report.seconds["upsert"], 1)
+        with _timed(report, "hnsw"):
+            enable_indexing(self.client, self.collection)  # also after a run that was killed before this line
+            self._wait_until_indexed()
+        return report
+
+    def upsert_incremental(self, doc_ids: Iterable[str]) -> IndexReport:
+        """Add or replace a few documents in the live collection."""
+        report = IndexReport(self.collection)
+        records = [r for r in map(self.registry.get, doc_ids) if r is not None]
+        with _timed(report, "upsert"):
+            self._upsert(self._pending(records, report), report, replace=True)
+        return report
+
+    # -- verify and publish -----------------------------------------------------------------------------------
+    def verify(self) -> list[str]:
+        """Reasons this collection must not be published; empty when it is fit to serve."""
+        suffix = f"@{self.collection}"
+        documents = [k.removesuffix(suffix) for k in self.ledger.done_keys("upsert") if k.endswith(suffix)]
+        if not documents:
+            return ["no documents were indexed"]
+        problems: list[str] = []
+        expected = sum(map(self.store.chunk_count, documents))
+        actual = self.client.count(self.collection, exact=True).count
+        if actual != expected:
+            problems.append(f"{actual} points, expected {expected}")
+        missing = set(payload_schema()) - set(self.client.get_collection(self.collection).payload_schema)
+        if missing:
+            problems.append(f"payload indexes missing: {', '.join(sorted(missing))}")
+        for doc_id in sorted(documents)[:: max(1, len(documents) // _SAMPLE)]:
+            problems += self._check_dense(doc_id)
+        for query, anchor in ACCEPTANCE:
+            problems += self._check_reference(query, anchor)
+        return problems
+
+    def _check_dense(self, doc_id: str) -> list[str]:
+        chunk = self.store.chunks_for(doc_id)[0]
+        vector = self.vectors.get([chunk.text_hash])[chunk.text_hash]
+        hits = self.client.query_points(self.collection, query=vector.tolist(), using=DENSE, limit=1).points
+        return [] if hits and hits[0].score > 0.99 else [f"{doc_id}: its own vector does not find it"]
+
+    def _check_reference(self, query: str, anchor: str) -> list[str]:
+        """BM25 over the statutes must put an exact reference first (only when that provision is indexed)."""
+        here = models.Filter(must=[models.FieldCondition(key="act_code", match=models.MatchValue(value=anchor.split(":")[1]))])
+        if not self.client.count(self.collection, count_filter=here).count:
+            return []
+        statutes = models.Filter(must=[models.FieldCondition(key="tier", match=models.MatchAny(any=["t0", "t1"]))])
+        hits = self.client.query_points(self.collection, query=bm25_document(query), using=BM25, limit=1,
+                                        query_filter=statutes, with_payload=["anchor"]).points
+        found = str((hits[0].payload or {}).get("anchor")) if hits else "nothing"
+        return [] if found.split(":", 3)[:3] == anchor.split(":", 3)[:3] else [f"{query!r} finds {found}, not {anchor}"]
+
+    def swap_alias(self) -> list[str]:
+        """Publish the collection behind the alias. Returns the problems (and changes nothing) if it fails verification."""
+        problems = self.verify()
+        if not problems:
+            point_alias(self.client, self.settings.index.alias, self.collection)
+        return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -I -m bharat_law.ingest.index")
+    parser.add_argument("--tier", choices=["t0", "t1", "t2", "t3", "t4"], default=None)
+    parser.add_argument("--limit", type=int, default=None, help="index at most N documents")
+    parser.add_argument("--no-publish", action="store_true", help="build and verify, but leave the alias alone")
+    args = parser.parse_args(argv)
+    configure_logging()
+    settings = get_settings()
+    store, vectors, client = parent_store(settings), vector_store(settings), make_sync_client(settings)
+    try:
+        indexer = Indexer(client, document_registry(settings), stage_ledger(settings), store, vectors, settings)
+        report = indexer.build(tier=args.tier, limit=args.limit)
+        with _timed(report, "verify"):
+            report.problems = indexer.verify() if args.no_publish else indexer.swap_alias()
+        report.published = not args.no_publish and not report.problems
+    finally:
+        client.close()
+        store.close()
+        vectors.close()
+    print(json.dumps(asdict(report)))
+    return 1 if report.problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
