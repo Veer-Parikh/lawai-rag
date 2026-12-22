@@ -82,7 +82,11 @@ src/bharat_law/
                 RawStore), base (adapter protocol), manifests (+ manifests/*.yaml: T0-T2 lists, watch list), t0/t1/t2,
                 sc_aws/hc_aws (AWS Open Data judgments), domains, watch (change watch), crosswalk_tables (crosswalk seed)
   ingest/       documents (DocumentRecord + versioned DocumentRegistry), ledger (resumable stages), acquire (CLI),
-                inbox (imports manual downloads), normalize (page-mapped text), citations, report (counts, provenance)
+                inbox (imports manual downloads), normalize (page-mapped text), citations, report (counts, provenance),
+                chunking/ (statute hierarchy, judgment and report windows), models + parent_store (chunks and parents, SQLite),
+                legal_text (BM25 normalisation), embedder (ONNX int8), vector_store (vectors by text hash), and the
+                resumable stages chunk, embed, index (CLIs; index verifies, then moves the alias)
+  retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias); search arrives in Phase 4
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
@@ -93,7 +97,7 @@ tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```
 
-Planned packages (roadmap): chunking + embedding + indexing in `ingest/` (Phase 2), `retrieval/` (Phase 4),
+Planned packages (roadmap): search in `retrieval/` (Phase 4),
 `query/` (Phase 5), `cache/` (Phase 6), `guardrails/` (Phase 7), `evals/` (Phase 10).
 Request flow and stores: [`docs/architecture/overview.md`](docs/architecture/overview.md),
 [`docs/architecture/data-contracts.md`](docs/architecture/data-contracts.md),
@@ -114,6 +118,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Lint / types | `.\scripts\dev.ps1 lint` (`ruff check src tests`) / `.\scripts\dev.ps1 typecheck` (`mypy`) |
 | Manual downloads (India Code, Gazette, …) | `python -I -m bharat_law.ingest.inbox --checklist`, then save PDFs in the inbox and run `python -I -m bharat_law.ingest.inbox` |
 | Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3]` · `python -I -m bharat_law.ingest.report --check-provenance` |
+| Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |
 | Rebuild crosswalk seed | `python -m bharat_law.sources.crosswalk_tables --out src/bharat_law/legal/data/crosswalk.json` |
 | Web app | `cd frontend-next; npm run dev` → http://localhost:3000 |

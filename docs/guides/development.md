@@ -9,7 +9,8 @@
 | Node.js / npm | 22+ / 10+ | `frontend-next/` |
 | Tesseract | optional | OCR of scanned PDFs: `pip install -e ".[ocr]"` plus the binary on PATH; without it scanned pages are marked `needs_ocr`/`partial` and retried on a later run |
 
-Embedding and reranking models arrive in Phases 2 and 4; Phase 0 downloads none.
+The embedding model (about 34 MB, pinned revision) is downloaded from Hugging Face into `data_dir/models` on the first
+`embed` run. The reranker arrives in Phase 4.
 
 ## Setup (PowerShell)
 
@@ -56,6 +57,19 @@ python -I -m bharat_law.ingest.report --markdown          # counts per tier for 
 (`FAILED key: reason` lines). A source answering 403 to automated clients, or whose terms forbid scraping, is
 `manual` in `sources/manifests/access.yaml`; never work around it.
 
+## Chunking and indexing (Phase 2)
+
+Needs the compose stack for `index` only. Every command resumes where it stopped; `--tier` and `--limit N` narrow it.
+
+```powershell
+python -I -m bharat_law.ingest.chunk --tier t0 [--workers N]        # normalised text -> parents and chunks
+python -I -m bharat_law.ingest.embed --tier t3 --max-minutes 60     # slow on a CPU; stops cleanly after about an hour
+python -I -m bharat_law.ingest.index [--no-publish]                 # upsert, build HNSW, verify, move the alias
+```
+
+`index` exits 1 and leaves the alias alone when verification fails; the problems are in the JSON it prints. Background:
+[embeddings and indexing](../learn/embeddings-and-indexing.md).
+
 ## Everyday workflow
 
 1. Follow the start-of-session protocol (AGENTS.md §2) and read the current phase plan.
@@ -96,6 +110,8 @@ python -I -m bharat_law.ingest.report --markdown          # counts per tier for 
 - **"OCR unavailable" warnings**: `pytesseract`/Pillow are not installed or the Tesseract binary is not on PATH.
 - **`ManualOnlySource: indiacode.gov.in allows only single copies downloaded by hand`**: by design. Download
   the file in a browser into the inbox and run the inbox importer.
+- **`index` reports `waiting_for_vectors`**: those documents are chunked but not embedded yet. Run `embed`.
+- **`chunks_v1 holds <model> vectors, not <model>`**: the embedding model changed. Set a new `BL_INDEX__CORPUS_VERSION`.
 - **`InsufficientDiskSpace`**: the data disk is below `BL_SOURCES__MIN_FREE_GB`; free space or move
   `BL_PATHS__DATA_DIR`. Re-running resumes.
 - **A source fails with `CERTIFICATE_VERIFY_FAILED`**: the site sends an incomplete certificate chain

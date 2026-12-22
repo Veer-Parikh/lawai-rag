@@ -6,7 +6,7 @@ citation checks and storage. The frontend consumes typed JSON and holds no legal
 
 The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-layout-eval-at-end.md),
 [roadmap](../superpowers/plans/2026-12-21-revamp-roadmap.md)). This page describes what runs **today**
-(end of Phase 1) and, at the end, the target pipeline the later phases build.
+(Phase 2: the index exists, no route searches it yet) and, at the end, the target pipeline the later phases build.
 
 ```text
  Browser (frontend-next, :3000) ──HTTP/JSON + Bearer token──► FastAPI  bharat_law.api.app:app (:8000)
@@ -17,7 +17,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
    /metrics       /provisions /timeline  (catalog versions,  (workspace,        (HMAC tokens)     /admin/catalog/build
    /changes       (legal/)               compare)            SQLite)                              /admin/sources[/check]
       │
-      ├─► Qdrant :6333/:6334 (vector store; no collection until Phase 2)   ┐
+      ├─► Qdrant :6333/:6334 (vector store; alias `chunks`)                ┐
       ├─► Redis :6379 (caches; used from Phase 6)                           │ infra/docker-compose.yml
       ├─► Jaeger :4317 OTLP / :16686 UI (traces)                            │
       └─◄ Prometheus :9090 scrapes /metrics → Grafana :3001                 ┘
@@ -31,7 +31,8 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `generation/` | The `LLM` protocol (`generate`, `stream`), `GeminiLLM` on `google-genai` with retries on 429/5xx, a free-tier `RateLimiter` (requests per minute + daily budget), a batch-only SQLite prompt cache, and `StubLLM` for tests and load tests. Not called by any route yet. |
 | `legal/` | The reference layer that makes this a change monitor rather than a chatbot (below). |
 | `sources/` | Where documents come from (Phase 1): `registry.py` (host allowlist + per-host access policy from `manifests/access.yaml`; manual-only hosts are refused before any request), `http.py` (`PoliteClient`: per-host spacing, retries with Retry-After, Range resume, redirect checks, magic-byte checks), `raw.py` (immutable `RawStore`, disk floor), `manifests.py` + `manifests/*.yaml` (curated T0–T2 lists), adapters `t0.py`, `t1.py`, `t2.py` (Law Commission crawler), `sc_aws.py` / `hc_aws.py` (AWS Open Data judgments), `domains.py`, `watch.py` (change watch), and `crosswalk_tables.py` (rebuilds the crosswalk seed). |
-| `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2 adds chunking, embedding and indexing. |
+| `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2: `chunking/` (one strategy per kind of text), `chunk.py`, `embed.py`, `index.py` (the three stages), `parent_store.py`, `vector_store.py`, `embedder.py` (ONNX), `legal_text.py` (normalisation for BM25). |
+| `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. Search arrives in Phase 4. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -61,6 +62,16 @@ owner's browser downloads ─► inbox ─► inbox importer ──────�
 Tiers: T0 the six criminal Acts and their Gazette instruments, T1 curated central Acts and the Constitution
 (both manual: India Code forbids automated extraction), T2 explanatory (Law Commission reports, committee
 reports), T3 Supreme Court judgments, T4 a configured High Court subset. Cards: [docs/data/](../data/README.md).
+
+## Chunking and indexing (Phase 2)
+
+```text
+normalised text ─► chunk ─► ParentStore ─► embed ─► VectorStore ─► index ─► Qdrant chunks_v1 ─► verify ─► alias "chunks"
+                   (by structure or window)  (int8 ONNX, CPU)       (dense + server-side BM25)
+```
+
+Each stage resumes from the ledger. Contracts: [ADR-0007](../decisions/0007-indexing-contracts.md). Walkthroughs:
+[chunking](../learn/chunking.md), [embeddings and indexing](../learn/embeddings-and-indexing.md).
 
 ## Observability
 

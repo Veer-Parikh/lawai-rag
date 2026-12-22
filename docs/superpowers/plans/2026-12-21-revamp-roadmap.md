@@ -83,9 +83,10 @@ generates answers. OpenTelemetry sends traces to Jaeger, and Prometheus feeds Gr
 | `Clients`, `open_clients()`, `check_health()` | Phase 0 `core/clients.py` | pooled `AsyncQdrantClient` + `redis.asyncio.Redis` |
 | `LLM`, `LLMRequest`, `LLMResult`, `make_llm(settings, purpose)` | Phase 0 `generation/llm.py` | Gemini or stub; disk cache only for `purpose="batch"` |
 | `SourceItem`, `SourceAdapter`, `DocumentRecord`, `DocumentRegistry` | Phase 1 `sources/base.py`, `ingest/documents.py` | Adapter: `discover(ctx) -> Iterable[SourceItem \| Unavailable]`, `fetch(ctx, item) -> RawFile`, `records(item, raw, retrieved_at) -> list[DocumentRecord]`. `DocumentRecord(doc_id, tier, authority, doc_type, domain, title, source_url, publisher, licence, retrieved_at, sha256, raw_path, raw_member, dates…, court, case_id, citation, cited_sections, text_path, extraction_status, page_count, extra)`; `DocumentRegistry.iter(tier=, status=)` feeds Phase 2 chunking (text at `normalized_dir / text_path`, pages split by `\f`) |
-| `Parent`, `Chunk`, `ParentStore` | Phase 2 `ingest/models.py`, `ingest/parent_store.py` | `Chunk(chunk_id, parent_id, doc_id, anchor, text, embed_text, token_count, chunker, corpus_version, payload)` |
+| `Parent`, `Chunk`, `ParentStore` | Phase 2 `ingest/models.py`, `ingest/parent_store.py` | `Chunk(chunk_id, parent_id, doc_id, anchor, kind, seq, header, text, token_count, chunker, corpus_version, payload)`, with `embed_text` and `text_hash` derived; `ParentStore.get_parents(ids)`, `chunks_for(doc_id)`, `by_anchor(anchor)` |
 | `Embedder` | Phase 2 `ingest/embedder.py` | `embed_documents(texts) -> np.ndarray`, `embed_query(text) -> np.ndarray` |
-| `Indexer` | Phase 2 `ingest/indexer.py` | `build(corpus_version)`, `swap_alias()`, `upsert_incremental(chunks)` |
+| `Indexer` | Phase 2 `ingest/index.py` | `build(tier=, limit=)`, `verify()`, `swap_alias()`, `upsert_incremental(doc_ids)`; the corpus version comes from `Settings.index` |
+| `bm25_document`, `DENSE`, `BM25` | Phase 2 `retrieval/qdrant_store.py` | The only way to build a sparse query or document; vector names in the collection |
 | `Candidate`, `RetrievalResult` | Phase 4 `retrieval/types.py` | `Candidate(chunk_id, parent_id, anchor, score, stage, payload)` |
 | `QueryPlan`, `Entities`, `Intent` | Phase 5 `query/types.py` | `QueryPlan(raw_hash, normalized, entities, intent, transforms, filters, as_of)` |
 | `AnswerEvent` | Phase 7 `generation/stream.py` | SSE events `meta`, `token`, `final`, `error` |
