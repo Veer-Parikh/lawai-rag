@@ -1,6 +1,6 @@
 # Current state
 
-_Last updated: 2026-12-22 13:25 IST by Claude Opus 5.6_
+_Last updated: 2026-12-22 15:20 IST by Claude Opus 5.6_
 
 ## Summary
 
@@ -56,7 +56,7 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 
 ## Blockers
 
-1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h with an idle CPU; the first hour, shared with tests, ran at a third of that speed). Log:
+1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h **plugged in**: 24 to 27 chunks/s, but under 10 on battery). Log:
    `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on D:
    (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
