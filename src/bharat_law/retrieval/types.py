@@ -1,6 +1,7 @@
 """What goes into retrieval and what comes out. No Qdrant types here (rule R9)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
@@ -8,6 +9,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 Tier = Literal["HIGH", "MEDIUM", "LOW"]
+
+_PROVISION = re.compile(r"act:[\w-]+:[as]\d+[A-Z]*")
+
+
+def provision_of(anchor: str) -> str | None:
+    """The whole section or article: "act:BNS:s103(2):prov1" -> "act:BNS:s103"; None for anything else."""
+    match = _PROVISION.match(anchor)
+    return match[0] if match else None
 
 
 class SearchFilters(BaseModel):
@@ -58,7 +67,8 @@ class Evidence:
     tokens: int
     matched: tuple[str, ...] = ()  # anchors of the chunks that were found
     notes: tuple[str, ...] = ()
-    relation: str | None = None  # "replaced_by" or "replaces" for a counterpart in the other law
+    passages: tuple[str, ...] = field(default=(), repr=False)  # the text of those chunks, best first
+    relation: str | None = None  # "successor" for the section that replaced a repealed one
     also_in: tuple[str, ...] = ()  # other sources of the same provision
     trimmed: bool = False
 

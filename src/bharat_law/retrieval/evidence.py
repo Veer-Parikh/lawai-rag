@@ -1,0 +1,223 @@
+"""From found chunks to evidence: whole sections, their legal status on the day asked about, and their successors.
+
+Search finds small chunks because they match precisely; an answer needs the whole section, or it may miss a proviso
+("small to big"). Every piece of evidence carries a ``status``:
+
+- ``in_force``, ``partly_in_force``, ``not_in_force`` (never commenced), ``not_yet_in_force``, ``repealed``;
+- ``undated``: inserted by an amendment whose date is not curated, so its status on the day asked about is unknown;
+- ``consolidated_text``: an Act without dated versions (T1); ``judgment``; ``explanatory`` (not law).
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from bharat_law.core.config import RetrievalSettings
+from bharat_law.ingest.models import Parent
+from bharat_law.ingest.parent_store import ParentStore
+from bharat_law.legal.acts import ACTS, provision_status
+from bharat_law.legal.crosswalk import CrosswalkRow, base_section
+from bharat_law.retrieval.filters import matches
+from bharat_law.retrieval.types import Candidate, Evidence, SearchFilters, provision_of
+
+_ACT_ANCHOR = re.compile(r"act:([\w-]+):([as])(\d+[A-Z]*(?:\(\w+\))*)")
+_AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
+_MAX_CASE_NOTES = 3
+
+
+def cite(anchor: str) -> str:
+    """'act:BNS:s103(1):prov1' -> 'BNS s. 103(1)'; other anchors are returned as they are."""
+    match = _ACT_ANCHOR.match(anchor)
+    return f"{match[1]} {'art.' if match[2] == 'a' else 's.'} {match[3]}" if match else anchor
+
+
+def _section(anchor: str) -> tuple[str, str]:
+    """Act code and section label of an ``act:`` anchor; the label is "" outside the sections (schedules, preamble)."""
+    match = _ACT_ANCHOR.match(anchor)
+    return (match[1], match[3]) if match else (anchor.split(":")[1], "")
+
+
+def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *, as_of: date | None,
+                 today: date) -> tuple[str, list[str]]:
+    tier = payload.get("tier")
+    if payload.get("authority") == "judgment" or tier in ("t3", "t4"):
+        return "judgment", []
+    if tier == "t2" or not anchor.startswith("act:"):
+        return "explanatory", []
+    if ":sor:" in anchor:
+        return "explanatory", ["Statement of Objects and Reasons of the Bill: not part of the law."]
+    code, section = _section(anchor)
+    if code not in ACTS:
+        published = payload.get("text_as_of", "an unknown date")
+        return "consolidated_text", [f"Text as published on {published}; what was in force on another date is not known."]
+    act = ACTS[code]
+    clauses = {provision_status(code, _section(a)[1], on=as_of or today) for a in matched}
+    status = "not_in_force" if clauses == {"not_in_force"} else provision_status(code, section, on=as_of or today)
+    if status == "in_force" and payload.get("inserted_later"):
+        return "undated", [f"Inserted into the {code} later, on a date not recorded here: its status on {as_of} is unknown."]
+    notes: list[str] = []
+    if status in ("partly_in_force", "not_in_force"):
+        notes = [f"{code} s. {item} has not been brought into force." for item in act.not_in_force
+                 if base_section(item) == base_section(section)]
+    elif status == "repealed":
+        notes = [f"Repealed on {act.repealed_on} by {act.repealed_by}."]
+    elif status == "not_yet_in_force":
+        notes = [f"The {code} came into force on {act.in_force_from}."]
+    return status, notes
+
+
+class _Crosswalk:
+    def __init__(self, rows: Iterable[CrosswalkRow]) -> None:
+        self._old: dict[tuple[str, str], list[CrosswalkRow]] = {}
+        self._new: dict[tuple[str, str], list[CrosswalkRow]] = {}
+        for row in rows:
+            if row.from_code and row.from_section:
+                self._old.setdefault((row.from_code, base_section(row.from_section)), []).append(row)
+            if row.to_code and row.to_section:
+                self._new.setdefault((row.to_code, base_section(row.to_section)), []).append(row)
+
+    def _after(self, anchor: str) -> list[CrosswalkRow]:
+        code, section = _section(anchor)
+        return self._old.get((code, base_section(section)), []) if section else []
+
+    def successors(self, anchor: str) -> list[str]:
+        """Anchors of the whole sections that took over a repealed one."""
+        return list(dict.fromkeys(f"act:{r.to_code}:s{base_section(r.to_section)}" for r in self._after(anchor)
+                                  if r.to_code and r.to_section))
+
+    def notes(self, anchor: str) -> list[str]:
+        code, section = _section(anchor)
+        if not section:
+            return []
+        notes = []
+        for row in self._after(anchor):
+            if row.to_code and row.to_section:
+                notes.append(f"Corresponds to {row.to_code} s. {row.to_section} ({_quality(row)}).")
+            elif row.relation == "omitted":
+                notes.append(f"No corresponding provision in the new law ({_quality(row)}).")
+        for row in self._new.get((code, base_section(section)), []):
+            if row.from_code and row.from_section:
+                notes.append(f"Corresponds to {row.from_code} s. {row.from_section} ({_quality(row)}).")
+        return list(dict.fromkeys(notes))
+
+    def case_note(self, anchor: str) -> str | None:
+        """For a judgment on a section that has been replaced since."""
+        rows = [r for r in self._after(anchor) if r.to_code and r.to_section]
+        if not rows:
+            return None
+        now = ", ".join(dict.fromkeys(f"{r.to_code} s. {r.to_section}" for r in rows))
+        return f"Cites {cite(anchor)}, now {now} ({_quality(rows[0])})."
+
+
+def _quality(row: CrosswalkRow) -> str:
+    return f"{row.relation}, {'verified' if row.verified else 'mapping not verified'}"
+
+
+@dataclass
+class _Group:
+    """The candidates that belong to one section or passage."""
+
+    best: Candidate
+    members: list[Candidate] = field(default_factory=list)
+
+
+def _groups(candidates: Sequence[Candidate], *, small_to_big: bool) -> list[_Group]:
+    groups: dict[str, _Group] = {}
+    for candidate in candidates:  # best first
+        place = (provision_of(candidate.anchor) or candidate.parent_id) if small_to_big else candidate.chunk_id
+        groups.setdefault(place, _Group(candidate)).members.append(candidate)
+    return list(groups.values())
+
+
+class _Builder:
+    def __init__(self, store: ParentStore, crosswalk: _Crosswalk, filters: SearchFilters, *, cited: Sequence[str],
+                 today: date) -> None:
+        self._store, self._crosswalk, self._filters = store, crosswalk, filters
+        self._cited, self._today = cited, today
+
+    def _choose(self, parents: Sequence[Parent]) -> tuple[Parent, dict[str, Any], tuple[str, ...]] | None:
+        """The most authoritative copy that passes the user's filters, its payload, and the other copies' documents."""
+        allowed = [(p, payload) for p in parents if matches(payload := self._store.parent_payload(p), self._filters)]
+        if not allowed:
+            return None
+        allowed.sort(key=lambda item: _AUTHORITY_RANK.get(str(item[1].get("authority")), len(_AUTHORITY_RANK)))
+        parent, payload = allowed[0]
+        return parent, payload, tuple(dict.fromkeys(p.doc_id for p, _ in allowed if p.doc_id != parent.doc_id))
+
+    def _notes(self, anchor: str, payload: dict[str, Any], status: str) -> list[str]:
+        if status == "judgment":
+            cited = [a for a in payload.get("cited_sections", []) if isinstance(a, str)]
+            asked = {provision_of(a) for a in self._cited}
+            ordered = sorted(cited, key=lambda a: provision_of(a) not in asked)
+            return list(dict.fromkeys(n for a in ordered if (n := self._crosswalk.case_note(a))))[:_MAX_CASE_NOTES]
+        return self._crosswalk.notes(anchor) if anchor.startswith("act:") else []
+
+    def _evidence(self, parent: Parent, payload: dict[str, Any], **values: Any) -> Evidence:
+        matched = values.get("matched", ())
+        status, notes = legal_status(payload, parent.anchor, matched, as_of=self._filters.as_of, today=self._today)
+        return Evidence(anchor=parent.anchor, title=parent.title, text=parent.text, doc_id=parent.doc_id,
+                        authority=str(payload.get("authority", "")), status=status, tokens=parent.token_count,
+                        notes=(*notes, *self._notes(parent.anchor, payload, status)), **values)
+
+    def section(self, group: _Group) -> Evidence | None:
+        """The whole parent of the found chunks; None if the store no longer has it."""
+        parents = self._store.get_parents([group.best.parent_id])
+        if not parents:
+            return None
+        if provision_of(parents[0].anchor):
+            parents = self._store.parents_by_anchor([parents[0].anchor]).get(parents[0].anchor, parents)
+        chosen = self._choose(parents)
+        if chosen is None:
+            return None
+        parent, payload, also_in = chosen
+        chunks = self._store.get_chunks([c.chunk_id for c in group.members])
+        return self._evidence(parent, payload, score=group.best.score, also_in=also_in,
+                              matched=tuple(dict.fromkeys(c.anchor for c in group.members)),
+                              passages=tuple(chunks[c.chunk_id].text for c in group.members if c.chunk_id in chunks))
+
+    def chunk(self, candidate: Candidate) -> Evidence | None:
+        """The found chunk alone (``small_to_big`` off)."""
+        chunk = self._store.get_chunks([candidate.chunk_id]).get(candidate.chunk_id)
+        if chunk is None:
+            return None
+        alone = Parent(chunk.parent_id, chunk.doc_id, chunk.anchor, chunk.header, chunk.text, chunk.token_count)
+        return self._evidence(alone, candidate.payload, score=candidate.score, matched=(chunk.anchor,),
+                              passages=(chunk.text,))
+
+    def successors(self, evidence: Evidence, known: set[str]) -> list[Evidence]:
+        wanted = [a for a in self._crosswalk.successors(evidence.anchor) if a not in known]
+        found = self._store.parents_by_anchor(wanted)
+        chosen = [c for a in wanted if a in found and (c := self._choose(found[a]))]
+        return [self._evidence(parent, payload, score=None, also_in=also_in, relation="successor")
+                for parent, payload, also_in in chosen]
+
+
+def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswalk: Iterable[CrosswalkRow],
+                   filters: SearchFilters, settings: RetrievalSettings, *, cited: Sequence[str], today: date,
+                   min_score: float, small_to_big: bool = True, expand: bool = True) -> list[Evidence]:
+    """At most ``max_evidence`` items, best first, each repealed section followed by its successor.
+
+    Matches below ``min_score`` are left out when something better exists: weak context distracts more than it helps.
+    """
+    strong = [c for c in candidates if c.score >= min_score]
+    builder = _Builder(store, _Crosswalk(crosswalk), filters, cited=cited, today=today)
+    found: list[Evidence] = []
+    for group in _groups(strong or candidates, small_to_big=small_to_big)[:settings.max_evidence]:
+        item = builder.section(group) if small_to_big else builder.chunk(group.best)
+        if item is not None:
+            found.append(item)
+
+    known = {provision_of(e.anchor) or e.anchor for e in found}
+    result: list[Evidence] = []
+    added = 0
+    for item in found:
+        result.append(item)
+        if expand and item.status == "repealed":
+            for extra in builder.successors(item, known)[:settings.max_expansions - added]:
+                result.append(extra)
+                known.add(extra.anchor)
+                added += 1
+    return result[:settings.max_evidence]

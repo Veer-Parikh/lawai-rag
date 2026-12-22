@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from bharat_law.core.config import Settings
 from bharat_law.query.types import plan_from_text
 from bharat_law.retrieval.filters import build_filter, matches
-from bharat_law.retrieval.types import SearchFilters
+from bharat_law.retrieval.types import SearchFilters, provision_of
 
 BNS = {"tier": "t0", "act_code": "BNS", "section": "103", "authority": "gazette", "doc_type": "act",
        "domain": "criminal", "effective_from": "2024-07-01"}
@@ -97,3 +97,11 @@ def test_plan_from_text_finds_the_cited_provisions_and_hides_the_question():
     assert "bailable" not in repr(plan) and "IPC" not in repr(plan)
     with pytest.raises(ValueError):
         plan_from_text("   ")
+
+
+@pytest.mark.parametrize(("anchor", "provision"), [
+    ("act:BNS:s103(2):prov1", "act:BNS:s103"), ("act:IEA:s65B(4)", "act:IEA:s65B"), ("act:COI:a21", "act:COI:a21"),
+    ("act:CrPC:sch:pg244", None), ("sc:2025_9_1239_1254:p9", None), ("act:BNS:preamble", None),
+])
+def test_provision_of(anchor, provision):
+    assert provision_of(anchor) == provision

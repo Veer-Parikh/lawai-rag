@@ -52,9 +52,21 @@ def model_spec(name: str) -> ModelSpec:
         raise ValueError(f"unknown embedding model {name!r}; known: {', '.join(sorted(MODELS))}") from None
 
 
-def ensure_model(settings: Settings) -> Path:
-    """The local folder of the configured model, downloading the pinned files once."""
-    spec = model_spec(settings.flags.embedder.model)
+class ModelFiles(Protocol):
+    """A model on Hugging Face, pinned to a commit."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def repo(self) -> str: ...
+    @property
+    def revision(self) -> str: ...
+    @property
+    def onnx_file(self) -> str: ...
+
+
+def fetch_model(settings: Settings, spec: ModelFiles) -> Path:
+    """The local folder of a model, downloading the pinned files once."""
     folder = settings.paths.models_dir / f"{spec.name}@{spec.revision[:12]}"
     missing = [name for name in (spec.onnx_file, "tokenizer.json") if not (folder / name).exists()]
     if missing:
@@ -64,6 +76,10 @@ def ensure_model(settings: Settings) -> Path:
         for name in missing:
             hf_hub_download(spec.repo, name, revision=spec.revision, local_dir=folder)
     return folder
+
+
+def ensure_model(settings: Settings) -> Path:
+    return fetch_model(settings, model_spec(settings.flags.embedder.model))
 
 
 class BatchTokenizer(Protocol):

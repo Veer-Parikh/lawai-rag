@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from bharat_law.core.config import Settings
 from bharat_law.ingest.models import Chunk, Parent
@@ -86,6 +87,12 @@ class ParentStore:
             for row in rows:
                 found.setdefault(row[2], []).append(Parent(*row))
         return found
+
+    def parent_payload(self, parent: Parent) -> dict[str, Any]:
+        """The filterable metadata of a parent, taken from its first chunk; {} if it has none."""
+        row = self._db.execute("SELECT payload FROM chunks WHERE doc_id = ? AND parent_id = ? ORDER BY seq LIMIT 1",
+                               (parent.doc_id, parent.parent_id)).fetchone()
+        return json.loads(row[0]) if row else {}
 
     def get_chunks(self, chunk_ids: list[str]) -> dict[str, Chunk]:
         """Chunks by id; unknown ids are left out."""

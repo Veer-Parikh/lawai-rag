@@ -138,6 +138,7 @@ class RetrievalSettings(BaseModel):
     rerank_max_tokens: int = Field(default=256, ge=16, le=512)
     rerank_batch: int = Field(default=8, ge=1)
     skip_margin: float = Field(default=0.2, ge=0, le=1)  # lead of BM25's first result over its second
+    skip_check: int = Field(default=3, ge=1)  # scored for the evidence gate even when reranking is skipped
     max_expansions: int = Field(default=2, ge=0)
     max_evidence: int = Field(default=5, ge=1)
     context_tokens: int = Field(default=2500, ge=100)
