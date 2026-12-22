@@ -1,7 +1,8 @@
 import json
+import re
 
 from bharat_law.legal.crosswalk import SEED_PATH, CrosswalkStore
-from bharat_law.sources.crosswalk_tables import SeedRow, parse_table_rows, relation_for
+from bharat_law.sources.crosswalk_tables import SeedRow, is_mapping_table, parse_table_rows, relation_for
 
 
 def test_parses_equivalent_row():
@@ -80,3 +81,15 @@ def test_fetch_goes_through_the_guarded_client(tmp_path):
                        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"%PDF-1.7 primer")))
     path = crosswalk_tables.fetch(tmp_path, client=pdf)
     assert path.read_bytes() == b"%PDF-1.7 primer" and crosswalk_tables.fetch(tmp_path, client=pdf) == path
+
+
+def test_a_numbered_table_of_time_limits_is_not_a_mapping():
+    """Pages 87-89 of the source list new BNSS time limits: "1. | 19(3) | ..." was read as "BNS section 1 is new"."""
+    assert not is_mapping_table([["Sl No.", "Section", "Description", "Timeline"], ["1.", "19(3)", "Appointment", "14 days"]])
+    assert is_mapping_table([["The Bharatiya Nagarik\nSuraksha Sanhita", "", "Code of Criminal\nProcedure, 1973", "", "Changes"]])
+    assert is_mapping_table([["103(1)", "Punishment for murder", "302", "Punishment for murder", "No change"]])  # continued page
+
+
+def test_no_heading_of_the_seed_is_a_section_number():
+    rows = json.loads(SEED_PATH.read_text(encoding="utf-8"))["rows"]
+    assert not [r for r in rows if re.fullmatch(r"\d+(\(\w+\))*", (r["from_heading"] or r["to_heading"] or "").strip())]

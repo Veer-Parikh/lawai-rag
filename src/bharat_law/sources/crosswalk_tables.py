@@ -137,6 +137,13 @@ def parse_table_rows(rows: Sequence[Sequence[str | None]], *, new_code: str, old
     return seed
 
 
+def is_mapping_table(table: Sequence[Sequence[str | None]]) -> bool:
+    """Four or five columns, and not a numbered list ("Sl No. | Section | Description | Timeline")."""
+    if not table or max(len(row) for row in table) < 4:
+        return False
+    return not re.match(r"s(?:l|r|erial)\b", clean_text(table[0][0] if table[0] else ""), re.IGNORECASE)
+
+
 def fetch(raw_dir: Path, *, client: PoliteClient | None = None) -> Path:
     """Download the source PDF once into ``raw_dir``; later runs reuse the cached file.
 
@@ -164,7 +171,7 @@ def extract(pdf_path: Path) -> dict[tuple[str, str], list[tuple[int, SeedRow]]]:
     with pdfplumber.open(pdf_path) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
             for table in page.extract_tables():
-                if not table or max(len(row) for row in table) < 4:
+                if not is_mapping_table(table):
                     continue
                 header = clean_text(table[0][0] if table[0] else "")
                 current = next((pair for word, pair in PAIRS.items() if word in header), current)
