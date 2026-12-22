@@ -25,6 +25,9 @@ from bharat_law.retrieval.filters import matches
 from bharat_law.retrieval.types import Candidate, Evidence, SearchFilters, provision_of
 
 _ACT_ANCHOR = re.compile(r"act:([\w-]+):([as])(\d+[A-Z]*(?:\(\w+\))*)")
+# How the official copies mark a section that is gone: "Heading.] Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."
+_SPENT = re.compile(r"^(?:[^\]]{0,300}\]\s*[.\u2013\u2014-]*\s*)?\[?((?:Rep\.|Repealed|Omitted)\s*,?\s*(?:by|ibid)\b.*)", re.DOTALL)
+_SPENT_END = re.compile(r"(?<!\bs\.)(?<!\bss\.)\s+(?:STATE AMENDMENT|\d{1,2}\.\s+[A-Z\u201c]|\[[A-Z]).*", re.DOTALL)
 _AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
 _MAX_CASE_NOTES = 3
 
@@ -44,8 +47,14 @@ def _section(anchor: str) -> tuple[str, str]:
     return (match[1], match[3]) if match else (anchor.split(":")[1], "")
 
 
+def spent(text: str) -> str | None:
+    """What the copy says of a section that was repealed or omitted before the Act itself: "Rep. by the A. O. 1937."."""
+    match = _SPENT.match(" ".join(text.split()))
+    return _SPENT_END.sub("", match[1])[:200].strip() if match else None
+
+
 def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *, as_of: date | None,
-                 today: date) -> tuple[str, list[str]]:
+                 today: date, text: str = "") -> tuple[str, list[str]]:
     tier = payload.get("tier")
     if payload.get("authority") == "judgment" or tier in ("t3", "t4"):
         return "judgment", []
@@ -56,8 +65,15 @@ def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *
     if ":sor:" in anchor:
         return "explanatory", ["Statement of Objects and Reasons of the Bill: not part of the law."]
     code, section = _section(anchor)
+    gone = spent(text) if section else None
+    if gone:
+        gone = f"The official copy says: \u201c{gone}\u201d"
     if code not in ACTS:
         published = payload.get("text_as_of", "an unknown date")
+        if gone and as_of is None:
+            return "repealed", [gone]
+        if gone:
+            return "consolidated_text", [gone, f"Text as published on {published}."]
         return "consolidated_text", [f"Text as published on {published}; what was in force on another date is not known."]
     act, day = ACTS[code], as_of or today
     clauses = {provision_status(code, _section(a)[1], on=day) for a in matched}
@@ -67,6 +83,10 @@ def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *
              f"{ruling.decided_on} ({ruling.case}). {ruling.note}".strip()] if ruling else []
     if status == "in_force" and ruling and ruling.effect == "struck_down":
         return "struck_down", ruled
+    if gone and status in ("in_force", "repealed"):  # long before the whole Act; the copy rarely gives the day
+        if status == "repealed":
+            return "repealed", [gone, *ruled]
+        return "undated", [f"{gone} From which day is not recorded here: its status on {day} is unknown."]
     if status == "in_force" and payload.get("inserted_later"):
         return "undated", [f"Inserted into the {code} later, on a date not recorded here: its status on {day} is unknown."]
     notes: list[str] = []
@@ -127,13 +147,17 @@ class CrosswalkIndex:
         if not section:
             return []
         notes = []
-        for row in self._after(anchor):
+        after, before = self._after(anchor), [r for r in self._new.get((code, base_section(section)), []) if r.from_code and r.from_section]
+        notes += [text for text, _ in group_notes(anchor, [r for r in (*after, *before) if r.grouped])]
+        for row in after:
+            if row.grouped:
+                continue
             if row.to_code and row.to_section:
                 notes.append(f"Corresponds to {row.to_code} s. {row.to_section} ({_quality(row)}).")
             elif row.relation == "omitted":
-                notes.append(f"No corresponding provision in the new law ({_quality(row)}).")
-        for row in self._new.get((code, base_section(section)), []):
-            if row.from_code and row.from_section:
+                notes.append(f"The mapping table names no corresponding section in the new law ({_quality(row)}).")
+        for row in before:
+            if not row.grouped:
                 notes.append(f"Corresponds to {row.from_code} s. {row.from_section} ({_quality(row)}).")
         return list(dict.fromkeys(notes))
 
@@ -142,8 +166,22 @@ class CrosswalkIndex:
         rows = [r for r in self._after(anchor) if r.to_code and r.to_section]
         if not rows:
             return None
-        now = ", ".join(dict.fromkeys(f"{r.to_code} s. {r.to_section} ({_quality(r)})" for r in rows))
+        now = ", ".join(dict.fromkeys(f"{r.to_code} s. {r.to_section} ({_quality(r)})" for r in rows if not r.grouped))
+        if together := list(dict.fromkeys(str(r.to_section) for r in rows if r.grouped)):
+            now += f"{', ' if now else ''}one of {rows[0].to_code} s. {', '.join(together)} (mapping not verified)"
         return f"Cites {cite(anchor)}, now {now}."
+
+
+def group_notes(anchor: str, rows: Sequence[CrosswalkRow]) -> list[tuple[str, list[CrosswalkRow]]]:
+    """For rows of the table that put several old and several new sections together: what they say, and the rows it is from."""
+    code = _section(anchor)[0]
+    others = list(dict.fromkeys(str(r.to_section if r.from_code == code else r.from_section) for r in rows))
+    if not rows:
+        return []
+    other = rows[0].to_code if rows[0].from_code == code else rows[0].from_code
+    checked = "" if all(r.verified for r in rows) else " The mapping has not been verified."
+    text = f"The mapping table puts {cite(anchor)} in one group with {other} s. {', '.join(others)} and does not say which of them took its place.{checked}"
+    return [(text, list(rows))]
 
 
 def _quality(row: CrosswalkRow) -> str:
@@ -192,7 +230,7 @@ class _Builder:
 
     def _evidence(self, parent: Parent, payload: dict[str, Any], **values: Any) -> Evidence:
         clauses = values.pop("clauses", values.get("matched", ()))
-        status, notes = legal_status(payload, parent.anchor, clauses, as_of=self._filters.as_of, today=self._today)
+        status, notes = legal_status(payload, parent.anchor, clauses, as_of=self._filters.as_of, today=self._today, text=parent.text)
         wording_known = _wording_known(payload, parent.anchor, self._filters.as_of)
         if not wording_known:
             notes.append(f"This is the wording of {payload['text_as_of']}. The wording on {self._filters.as_of} is not "

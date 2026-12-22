@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 
 import pytest
 
@@ -88,3 +89,51 @@ def test_other_wordings_of_a_question():
 def test_an_invented_passage():
     llm = FakeLLM({"passage": "Whoever commits theft shall be punished."})
     assert asyncio.run(Transforms(lambda: llm, model="m", timeout_s=1).invented_passage("theft")).startswith("Whoever")
+
+
+@pytest.mark.parametrize(("history", "question", "reply"), [
+    ("Section 302 IPC", "and under the BNS?", "What does section 302 BNS say?"),  # the number moved to another Act: not murder
+    ("What does section 41 CrPC say?", "and in the new code?", "What does section 41 BNSS say?"),
+    ("punishment for hoarding", "which Act is that?", "Is hoarding punishable under the Essential Commodities Act?"),
+    ("death penalty for murder", "what is the leading case on that?", "What did Bachan Singh say on the death penalty for murder?"),
+    ("arrest without a warrant", "any guidelines on that?", "What are the Arnesh Kumar guidelines on arrest without a warrant?"),
+    ("Section 302 IPC", "and on 1 June 2020?", "What does section 302 IPC say?"),  # the day is lost
+])
+def test_a_rewrite_that_adds_or_loses_a_fact_is_refused(history, question, reply):
+    with pytest.raises(TransformFailed, match="refused"):
+        rewrite({"question": reply}, question, (history,))
+
+
+@pytest.mark.parametrize(("history", "question", "reply"), [
+    ("Section 302 IPC", "and 304?", "What does section 304 IPC say?"),
+    ("Section 302 IPC", "and under the new law?", "Which section of the Bharatiya Nyaya Sanhita corresponds to section 302 of the Indian Penal Code?"),
+    ("Section 302 IPC", "any Supreme Court judgment on that?", "Are there any Supreme Court judgments on Section 302 IPC?"),
+    ("Section 302 IPC", "and on 1 June 2020?", "Was section 302 IPC in force on 1st June 2020?"),
+    ("Can an FIR be quashed?", "by which court?", "Which High Court or other Court in India can quash an FIR?"),
+    ("what did lalita kumari decide", "and what about delay?", "What did Lalita Kumari decide about delay?"),
+])
+def test_a_rewrite_with_what_was_typed_is_accepted(history, question, reply):
+    assert rewrite({"question": reply}, question, (history,))[0] == reply
+
+
+def test_search_texts_that_name_a_section_nobody_typed_are_dropped():
+    llm = FakeLLM({"questions": ["killing a person", "murder under section 302 IPC", "homicide"]}, {"passage": "Punished under section 302 IPC."})
+    transforms = Transforms(lambda: llm, model="m", timeout_s=.2)
+    assert asyncio.run(transforms.other_wordings("murder", 3)) == ("killing a person", "homicide")
+    with pytest.raises(TransformFailed):
+        asyncio.run(transforms.invented_passage("murder"))
+
+
+def test_two_questions_at_once_share_one_client():
+    made = []
+
+    def make():
+        time.sleep(.05)
+        made.append(FakeLLM({"passage": "a"}, {"passage": "b"}))
+        return made[-1]
+
+    async def both():
+        transforms = Transforms(make, model="m", timeout_s=2)
+        await asyncio.gather(transforms.invented_passage("x"), transforms.invented_passage("y"))
+    asyncio.run(both())
+    assert len(made) == 1

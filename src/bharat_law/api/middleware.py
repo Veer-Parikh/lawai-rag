@@ -5,6 +5,7 @@ import traceback
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -38,6 +39,12 @@ def enforce_default_limit(request: Request) -> None:
     limiter._check_request_limit(request, endpoint, True)
 
 
+async def _invalid_request(_request: Request, exc: Exception) -> JSONResponse:
+    """What is wrong and where, without FastAPI's copy of the input: it may hold a question, or text that is not valid Unicode."""
+    assert isinstance(exc, RequestValidationError)
+    return JSONResponse(status_code=422, content={"detail": [{key: e[key] for key in ("type", "loc", "msg")} for e in exc.errors()]})
+
+
 def register_middleware(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(
         CORSMiddleware,
@@ -48,6 +55,7 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
     )
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, _invalid_request)
 
     @app.middleware("http")
     async def catch_unhandled(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

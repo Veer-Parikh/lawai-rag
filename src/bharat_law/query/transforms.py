@@ -15,7 +15,7 @@ from bharat_law.core.logging import get_logger
 from bharat_law.core.tracing import stage
 from bharat_law.generation.llm import LLM, LLMNotConfigured, LLMRequest, LLMUnavailable
 from bharat_law.legal.acts import ACTS
-from bharat_law.query.citations import read_citations
+from bharat_law.query.citations import act_names, read_citations
 from bharat_law.query.normalize import clean
 
 logger = get_logger(__name__)
@@ -61,6 +61,7 @@ class Transforms:
     def __init__(self, make_llm: Callable[[], LLM], *, model: str, timeout_s: float) -> None:
         self._make_llm, self._model, self._timeout_s = make_llm, model, timeout_s
         self._llm: LLM | None = None
+        self._making = asyncio.Lock()
 
     async def standalone(self, question: str, history: Sequence[str]) -> str:
         """The follow-up as a question that can be understood alone. ``history`` is oldest first."""
@@ -69,9 +70,12 @@ class Transforms:
         text = clean(str(reply["question"]))
         if not text or len(text) > _MAX_QUESTION:
             raise TransformFailed("The rewritten question was not usable.")
-        if added := _added(text, " \n ".join((*history, question))):
+        if added := _added(text, question, history):
             logger.warning("a rewritten follow-up was refused: it added %s", added)
             raise TransformFailed(f"The rewritten question was refused: it named {added} that nobody had typed.")
+        if not _numbers(question) <= _numbers(text):
+            logger.warning("a rewritten follow-up was refused: it lost a number")
+            raise TransformFailed("The rewritten question was refused: a number or date was lost.")
         return text
 
     async def other_wordings(self, question: str, count: int) -> tuple[str, ...]:
@@ -81,7 +85,7 @@ class Transforms:
             raise TransformFailed("The other wordings were not usable.")
         found = {question.lower(): ""}
         for text in (clean(str(item))[:_MAX_QUESTION] for item in reply["questions"]):
-            if text:
+            if text and not _added(text, question, ()):
                 found.setdefault(text.lower(), text)
         return tuple(t for t in found.values() if t)[:count]
 
@@ -90,6 +94,8 @@ class Transforms:
         text = clean(str(reply["passage"]))[:_MAX_PASSAGE]
         if not text:
             raise TransformFailed("The invented passage was empty.")
+        if not set(read_citations(text).anchors) <= set(read_citations(question).anchors):
+            raise TransformFailed("The invented passage was refused: it named a section that nobody had typed.")
         return text
 
     async def _ask(self, name: str, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
@@ -97,8 +103,9 @@ class Transforms:
                              response_json_schema=schema)
         with stage(f"query.{name}", model=self._model):
             try:
-                if self._llm is None:
-                    self._llm = await asyncio.to_thread(self._make_llm)
+                async with self._making:
+                    if self._llm is None:
+                        self._llm = await asyncio.to_thread(self._make_llm)
                 async with asyncio.timeout(self._timeout_s):
                     text = (await self._llm.generate(request)).text
             except TimeoutError:
@@ -120,19 +127,44 @@ class Transforms:
         return reply
 
 
+# Capitalised words of ordinary legal English. Any other name in a rewrite has to come from the user.
+_ORDINARY = re.compile(
+    r"supreme|high|courts?|india|indian|acts?|sections?|articles?|codes?|laws?|constitution|fir|state|government|union|parliament|police|magistrate|"
+    r"judge|sessions|criminal|evidence|penal|procedure|bharatiya|nyaya|nagarik|suraksha|sakshya|sanhita|adhiniyam|bail|order|rules?|schedule|chapter|"
+    r"january|february|march|april|may|june|july|august|september|october|november|december")
+
+
 def _numbers(text: str) -> set[str]:
-    return {n.lower() for n in re.findall(r"\d+(?:-?[A-Za-z]{1,2}\b)?", text)}
+    text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text, flags=re.IGNORECASE)
+    return {n.lower().replace("-", "") for n in re.findall(r"\d+(?:-?[A-Za-z]{1,2}\b)?", text)}
 
 
-def _added(rewritten: str, typed: str) -> str | None:
+def _names(text: str) -> set[str]:
+    """Capitalised words inside a sentence, without the names of Acts we know."""
+    for start, end, _ in reversed(act_names(text)):
+        text = text[:start] + " " * (end - start) + text[end:]
+    found = {word.lower() for word in re.findall(r"(?<=[\w,;:'\"(] )[A-Z][a-z]{2,}\b", text)}
+    return {word for word in found if not _ORDINARY.fullmatch(word)}
+
+
+def _added(rewritten: str, question: str, history: Sequence[str]) -> str | None:
     """The kind of fact a rewrite added, or None. Naming the successor of an Act that was named is fine: "the new law"."""
-    before, after = read_citations(clean(typed)), read_citations(rewritten)
-    if not _numbers(rewritten) <= _numbers(typed):
+    typed = [read_citations(clean(t)) for t in (*history, question)]
+    words = " \n ".join((*history, question))
+    after = read_citations(rewritten)
+    if not _numbers(rewritten) <= _numbers(words):
         return "a number"
-    known = set(before.acts)
-    known |= {other for code in before.acts if code in ACTS for other in (ACTS[code].successor, ACTS[code].predecessor) if other}
-    if not set(after.acts) <= known or after.unknown_act and not before.unknown_act:
+    acts = {code for t in typed for code in t.acts}
+    known = acts | {other for code in acts if code in ACTS for other in (ACTS[code].successor, ACTS[code].predecessor) if other}
+    if not set(after.acts) <= known or after.unknown_act and not any(t.unknown_act for t in typed):
         return "an Act"
-    if re.search(r"\s[vV](?:s|ersus)?\.?\s[A-Z]", rewritten) and not re.search(r"\s[vV](?:s|ersus)?\.?\s", typed):
+    # "and under the BNS?" after "302 IPC" is not "302 BNS": a number may go with another Act only if the follow-up itself typed it
+    pairs = {anchor for t in typed for anchor in t.anchors}
+    new = [a for a in after.anchors if a not in pairs]
+    if any(not _numbers(re.split(r":[as](?=\d)", a)[-1].split("(")[0]) <= _numbers(question) for a in new):
+        return "a section"
+    if re.search(r"\s[vV](?:s|ersus)?\.?\s[A-Z]", rewritten) and not re.search(r"\s[vV](?:s|ersus)?\.?\s", words) and not after.anchors:
         return "a case"
+    if not _names(rewritten) <= set(re.findall(r"[a-z]+", words.lower())):
+        return "a name"
     return None

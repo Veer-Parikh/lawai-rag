@@ -77,3 +77,30 @@ def test_years_for_judgments(text, years):
 
 def test_the_rest_has_no_dates_left():
     assert " ".join(read_dates("was IPC 302 in force on 1 July 2024?", TODAY).rest.split()) == "was IPC 302 in force ?"
+
+
+@pytest.mark.parametrize(("text", "day"), [
+    ("Was IPC 302 in force on 30/06/24?", date(2024, 6, 30)),
+    ("until 1 July 2024", date(2024, 6, 30)),  # the last day of the old law
+    ("till 30 June 2024", date(2024, 6, 29)),
+    ("until 2020", date(2020, 12, 31)),
+    ("theft before the BNS came into force", date(2024, 6, 30)),
+])
+def test_days_the_review_found_misread(text, day):
+    assert read_dates(text, TODAY).as_of(TODAY) == (day, None)
+
+
+def test_a_short_year_that_could_be_two_centuries_is_not_guessed():
+    assert "year in full" in read_dates("on 30/06/75", TODAY).problem
+
+
+@pytest.mark.parametrize("text", ["laws enacted in December 2023", "how did section 438 CrPC change in 2018", "amended on 21 April 2018",
+                                  "sections inserted by the amendment of 2013"])
+def test_the_date_of_an_event_is_not_the_day_whose_law_is_asked(text):
+    dates = read_dates(text, TODAY)
+    assert dates.as_of(TODAY)[0] is None and (dates.event or not dates.phrases)
+
+
+def test_the_words_around_a_commencement_go_with_it():
+    assert read_dates("Does BNS 103 apply to an offence committed before the BNS came into force?", TODAY).topic == \
+        "Does BNS 103 apply to an offence committed?"

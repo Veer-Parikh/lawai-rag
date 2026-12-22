@@ -19,14 +19,14 @@ import itertools
 import json
 import random
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from bharat_law.core.config import get_settings
 from bharat_law.core.logging import get_logger
-from bharat_law.legal.crosswalk import row_id
+from bharat_law.legal.crosswalk import GROUPED, row_id
 from bharat_law.sources.http import PoliteClient
 from bharat_law.sources.registry import SourceRegistry
 
@@ -54,10 +54,14 @@ class SeedRow:
 
 
 _PRIVATE_USE = re.compile(r"[\ue000-\uf8ff]")  # bullet glyphs from symbol fonts
-_SECTION = re.compile(r"^\d{1,3}[A-Za-z]{0,4}(?:\([0-9A-Za-z]+\))*(?:/\([0-9A-Za-z]+\))*$")
+_SECTION = re.compile(r"^\d{1,3}[A-Za-z]{0,4}(?:\([0-9A-Za-z]+\))*(?:/(?:\d{1,3}[A-Za-z]{0,4})?\([0-9A-Za-z]+\))*$")
+_RANGE = re.compile(r"^(\d{1,3})-(\d{1,3})$")  # "383-389"
+_LONGEST_RANGE = 20
 _PREFIX = re.compile(r"^(?:sec(?:tion)?s?\.?|s\.)\s*", re.IGNORECASE)
 _SEPARATORS = re.compile(r"\n|,|&|\band\b")
 _UNCHANGED = ("no change", "same", "nil")
+_NONE = re.compile(r"_{2,}|[\u2013\u2014]")  # "____": the table says there is no such section
+_ONE_SIDED = re.compile(r"new\b|deleted\b|omitted\b", re.IGNORECASE)
 
 
 def clean_text(cell: str | None) -> str:
@@ -68,9 +72,10 @@ def clean_text(cell: str | None) -> str:
 
 
 def section_labels(cell: str | None) -> list[str]:
-    """Section numbers in a cell, e.g. '120(1)\\n120(2)' -> ['120(1)', '120(2)'], '376\\n(1)/(2)' -> ['376(1)/(2)']."""
+    """Section numbers in a cell: '120(1)\\n120(2)' -> ['120(1)', '120(2)'], '376\\n(1)/(2)' -> ['376(1)', '376(2)'],
+    '436-A' -> ['436A'], '383-385' -> ['383', '384', '385']. What starts like a section and cannot be read is an error."""
     parts: list[str] = []
-    for raw in _SEPARATORS.split(_PRIVATE_USE.sub(" ", cell or "")):
+    for raw in _SEPARATORS.split(_joined(cell)):
         part = _PREFIX.sub("", raw.strip()).rstrip(".").replace(" ", "")
         if not part:
             continue
@@ -78,7 +83,24 @@ def section_labels(cell: str | None) -> list[str]:
             parts[-1] += part  # a sub-section wrapped onto its own line
         else:
             parts.append(part)
-    return [label for part in parts if _SECTION.match(part) for label in _split_slashes(part)]
+    labels: list[str] = []
+    for part in parts:
+        if span := _RANGE.match(part):
+            first, last = int(span[1]), int(span[2])
+            if not first < last <= first + _LONGEST_RANGE:
+                raise ValueError(f"not a range of sections: {part!r}")
+            labels += [str(number) for number in range(first, last + 1)]
+        elif _SECTION.match(part):
+            labels += _split_slashes(part)
+        elif re.match(r"\d{1,3}(?!\d)", part):  # not the year in a table's title
+            raise ValueError(f"cannot read the section {part!r}")
+    return labels
+
+
+def _joined(cell: str | None) -> str:
+    text = re.sub(r"\s*-\s*", "-", _PRIVATE_USE.sub(" ", cell or ""))
+    text = re.sub(r"(?<=\d)-(?=[A-Z]{1,2}(?![A-Za-z]))", "", text)  # "436-A"
+    return re.sub(r"/\s*\n\s*", "/", text)  # "8(4)/" at the end of a line
 
 
 def _split_slashes(label: str) -> list[str]:
@@ -87,7 +109,7 @@ def _split_slashes(label: str) -> list[str]:
     if not rest:
         return [label]
     base = head[: head.index("(")] if "(" in head else head
-    return [head, *(base + tail for tail in rest)]
+    return [head, *(base + tail if tail.startswith("(") else tail for tail in rest)]
 
 
 def relation_for(marker: str | None, *, has_old: bool, has_new: bool) -> str:
@@ -101,29 +123,43 @@ def relation_for(marker: str | None, *, has_old: bool, has_new: bool) -> str:
     return "modified"  # any substantive comment ("Minor change", "clubbed together", ...) records a change
 
 
-def _pairs(old: list[str], new: list[str]) -> Iterable[tuple[str | None, str | None]]:
-    if old and new:
-        return zip(old, new, strict=True) if len(old) == len(new) else itertools.product(old, new)
-    if new:
-        return ((None, section) for section in new)
-    return ((section, None) for section in old)
+def _in_step(old_cell: str, new_cell: str, old: Sequence[str], new: Sequence[str]) -> bool:
+    """Whether the two cells list the same sections in the same order: line by line, or one range each. A range among other
+    sections ("466-467, 474, 470-473") says nothing about the order, whatever the counts are."""
+    ranges = ["-" in _joined(cell) for cell in (old_cell, new_cell)]
+    return len(old) == len(new) and (not any(ranges) or all(_RANGE.match(_joined(cell).strip()) for cell in (old_cell, new_cell)))
 
 
-def parse_table_rows(rows: Sequence[Sequence[str | None]], *, new_code: str, old_code: str) -> list[SeedRow]:
-    """Turn extracted table rows (new section, new heading, old section, old heading[, comment]) into seed rows."""
+def parse_table_rows(rows: Sequence[Sequence[str | None]], *, new_code: str, old_code: str,
+                     above: Sequence[str | None] = ()) -> list[SeedRow]:
+    """Turn extracted table rows (new section, new heading, old section, old heading[, comment]) into seed rows.
+
+    ``above`` is the last row of the page before: a row that a page break cut in two goes on with a blank cell."""
     seed: list[SeedRow] = []
+    before = _cells(above)
     for row in rows:
-        cells = [*(cell or "" for cell in row), "", "", "", "", ""][:5]
+        cells = _cells(row)
+        if not section_labels(cells[0]) and not section_labels(cells[2]):
+            continue  # header, chapter title or a page-break continuation
+        for side, other in ((0, 2), (2, 0)):
+            if not section_labels(cells[side]) and not _NONE.search(cells[side]) and not _ONE_SIDED.match(clean_text(cells[4])):
+                if not section_labels(before[side]):
+                    raise ValueError(f"no section beside {clean_text(cells[other])!r}, and nothing says that there is none")
+                cells[side:side + 2] = before[side:side + 2]
+                cells[4] = cells[4] or before[4]
+        before = cells
         new_cell, new_heading, old_cell, old_heading, marker = cells
         new, old = section_labels(new_cell), section_labels(old_cell)
-        if not new and not old:
-            continue  # header, chapter title or a page-break continuation
         note = clean_text(marker)
         relation = relation_for(note, has_old=bool(old), has_new=bool(new))
-        if len(old) > 1 and len(new) > 1 and len(old) != len(new):
+        in_step = _in_step(old_cell, new_cell, old, new)
+        if len(old) > 1 and len(new) > 1 and not in_step:
             # The table groups several sections on both sides; every pairing is kept for an admin to verify.
-            note = f"Grouped in source: {len(old)} old / {len(new)} new sections. {note}".strip()
-        for old_section, new_section in _pairs(old, new):
+            note = f"{GROUPED}: {len(old)} old / {len(new)} new sections. {note}".strip()
+        olds: Sequence[str | None] = old or [None]
+        news: Sequence[str | None] = new or [None]
+        pairs = zip(olds, news, strict=True) if in_step else itertools.product(olds, news)
+        for old_section, new_section in pairs:
             seed.append(SeedRow(
                 from_code=old_code if old_section else None,
                 from_section=old_section,
@@ -135,6 +171,10 @@ def parse_table_rows(rows: Sequence[Sequence[str | None]], *, new_code: str, old
                 note=note,
             ))
     return seed
+
+
+def _cells(row: Sequence[str | None]) -> list[str]:
+    return [*(cell or "" for cell in row), "", "", "", "", ""][:5]
 
 
 def is_mapping_table(table: Sequence[Sequence[str | None]]) -> bool:
@@ -168,6 +208,7 @@ def extract(pdf_path: Path) -> dict[tuple[str, str], list[tuple[int, SeedRow]]]:
 
     found: dict[tuple[str, str], list[tuple[int, SeedRow]]] = {pair: [] for pair in PAIRS.values()}
     current: tuple[str, str] | None = None
+    above: Sequence[str | None] = ()
     with pdfplumber.open(pdf_path) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
             for table in page.extract_tables():
@@ -178,8 +219,9 @@ def extract(pdf_path: Path) -> dict[tuple[str, str], list[tuple[int, SeedRow]]]:
                 if current is None:
                     continue
                 new_code, old_code = current
-                for seed_row in parse_table_rows(table, new_code=new_code, old_code=old_code):
+                for seed_row in parse_table_rows(table, new_code=new_code, old_code=old_code, above=above):
                     found[current].append((page_number, seed_row))
+                above = table[-1]
     return found
 
 

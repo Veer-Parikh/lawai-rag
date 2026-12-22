@@ -18,14 +18,14 @@ from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
 from bharat_law.core.tracing import stage
 from bharat_law.generation.llm import LLM
-from bharat_law.query.dates import spell
+from bharat_law.query.dates import read_dates, spell
 from bharat_law.query.entities import Entities, read_entities
 from bharat_law.query.fastpath import FAST_INTENTS
 from bharat_law.query.intent import Intent, IntentModel, by_rules, examples, settle
 from bharat_law.query.normalize import clean, standard
 from bharat_law.query.sessions import Sessions
 from bharat_law.query.transforms import TransformFailed, Transforms
-from bharat_law.query.types import EmptyQuestion, QueryPlan, Step, question_hash
+from bharat_law.query.types import MAX_QUESTION, QueryPlan, QuestionError, Step, question_hash
 from bharat_law.retrieval.types import Route, SearchFilters
 
 logger = get_logger(__name__)
@@ -34,6 +34,7 @@ Embed = Callable[[Sequence[str]], Awaitable[Sequence[np.ndarray]]]
 
 _JUDGMENTS = ("t3", "t4")
 _POINTS_BACK = re.compile(r"\b(?:that|this|it|its|those|these|they|them|the same|such)\b", re.IGNORECASE)
+_INDIC = re.compile(r"[\u0900-\u0dff\u0600-\u06ff]")  # Hindi, Bengali, Tamil and the others; Urdu
 _NO_TOPIC = "This looks like a follow-up to an earlier question. Please ask it in full."
 _WHICH_ACT = "Which Act is meant? Please name it with the section, for example “section 302 IPC” or “section 302 BNS”."
 _OUT_OF_SCOPE = "This does not look like a question about Indian law, which is all this tool covers."
@@ -46,6 +47,7 @@ class _Draft:
     entities: Entities
     steps: list[Step] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    doubts: list[str] = field(default_factory=list)
 
 
 class Planner:
@@ -61,8 +63,12 @@ class Planner:
     async def plan(self, question: str, *, filters: SearchFilters | None = None, session: str | None = None) -> QueryPlan:
         given = filters or SearchFilters()
         text = clean(question)
-        if not text:
-            raise EmptyQuestion
+        if not any(c.isalnum() for c in text):
+            raise QuestionError("the question is empty")
+        if len(text) > MAX_QUESTION:
+            raise QuestionError("the question is too long")
+        if given.as_of and given.as_of > self._today():
+            raise QuestionError("as_of is in the future: what the law will be is not known")
         with stage("query.plan", query_hash=question_hash(question)) as span:
             draft = _Draft(text, read_entities(text, self._today()))
             history = self.sessions.history(session) if session else ()
@@ -82,7 +88,9 @@ class Planner:
                 reason = _OUT_OF_SCOPE
             if intent == "advice_seeking":
                 draft.warnings.append(_ADVICE)
-            law, judgments = self._filters(draft, intent, given) if self._flags.read_filters and not reason else (given, None)
+            law, judgments = (given, None) if reason else self._filters(draft, intent, given)
+            if _INDIC.search(draft.text):
+                draft.doubts.append("Only the English parts of the question were understood. Please ask in English.")
             wording = standard(draft.text)
             if wording != " ".join(question.split()) and not any(s.name == "rewrite" for s in draft.steps):
                 draft.steps.insert(0, Step("normalize", wording))
@@ -96,7 +104,7 @@ class Planner:
                 span.set_attribute(key, value)
         return QueryPlan(raw_hash=question_hash(question), text=wording, cited=draft.entities.provisions, unknown_act=draft.entities.unknown_act,
                          filters=law, search_filters=judgments, intent=intent, decided_by=decided_by, route=route, entities=draft.entities,
-                         variants=variants, passage=passage, steps=tuple(draft.steps), warnings=tuple(draft.warnings), reason=reason)
+                         variants=variants, passage=passage, steps=tuple(draft.steps), warnings=tuple(draft.warnings), doubts=tuple(draft.doubts), reason=reason)
 
     async def _complete(self, draft: _Draft, filters: SearchFilters, history: Sequence[str]) -> tuple[Intent | None, str | None]:
         """Make a follow-up complete. Returns its intent, and a reason when the user has to do it."""
@@ -114,17 +122,19 @@ class Planner:
             else:
                 if text != draft.text:
                     draft.steps.append(Step("rewrite", text))
+                if read_dates(history[-1], self._today()).phrases and not entities.dates.phrases:
+                    draft.doubts.append("The earlier question named a date. This answer does not take it into account; name it again if it matters.")
                 draft.text, draft.entities = text, entities
                 return intent, None
         if alone == "follow_up":  # nothing in it says what it is about: never guess
             return alone, _NO_TOPIC + problem
-        draft.warnings.append(f"The question was not linked to the earlier ones, and is searched as typed.{problem}")
+        draft.doubts.append(f"The question was not linked to the earlier ones, and is searched as typed.{problem}")
         return alone, None
 
     def _has_subject(self, text: str, entities: Entities, intent: Intent | None, typed: str | None, history: Sequence[str]) -> bool:
         """Does a rewritten follow-up say what it is about? "What does the corresponding section say?" does not: a search would find
         something, and it would look like an answer. ``typed`` is the follow-up if it has a subject of its own ("what about theft?")."""
-        if intent == "follow_up":
+        if intent == "follow_up" or intent == "compare" and len(entities.provisions) == 1 and _POINTS_BACK.search(text):
             return False
         if entities.provisions or entities.cases or intent == "temporal_status" or intent == "compare" and len(entities.acts) > 1:
             return True
@@ -142,16 +152,23 @@ class Planner:
                 texts = [t for group in groups.values() for t in group]
                 self._model = IntentModel(groups, dict(zip(texts, await self._embed(texts), strict=True)).__getitem__)
         nearest, lead = self._model.classify((await self._embed([text]))[0])
-        return settle(nearest, lead, text, min_lead=self._limits.intent_lead, scope_lead=self._limits.scope_lead), "model"
+        intent = settle(nearest, lead, text, min_lead=self._limits.intent_lead, scope_lead=self._limits.scope_lead)
+        if intent == "out_of_scope" and _INDIC.search(text):
+            return "conceptual", "default"  # the model reads English only
+        return intent, "model"
 
     def _filters(self, draft: _Draft, intent: Intent, given: SearchFilters) -> tuple[SearchFilters, SearchFilters | None]:
         """The filters for everything, and narrower ones for the main search of a question about judgments.
 
         A day says which law applies; for judgments, a year says when they were given. What the user set is never changed."""
         dates, court = draft.entities.dates, draft.entities.court
+        if not self._flags.read_filters:
+            if dates.phrases or dates.problem:
+                draft.doubts.append("The date in the question was not used.")
+            return given, None
         if intent == "case_law":
             if dates.problem and not dates.several:
-                draft.warnings.append(f"{dates.problem} The date was not used.")
+                draft.doubts.append(f"{dates.problem} The date was not used.")
             found = {"tiers": given.tiers or _JUDGMENTS, "courts": given.courts or ((court,) if court else ()),
                      "year_from": given.year_from if given.year_from is not None else dates.year_from,
                      "year_to": given.year_to if given.year_to is not None else dates.year_to}
@@ -161,11 +178,14 @@ class Planner:
                 draft.steps.append(Step("years", ", ".join(dates.phrases)))
             narrower = given.model_copy(update=found)
             return given, narrower if narrower != given else None
-        if intent in ("crosswalk", "compare") or given.as_of is not None:
+        if given.as_of is not None:
+            return given, None
+        if dates.event:
+            draft.doubts.append("The date in the question says when something happened. It was not used: the law of today is shown.")
             return given, None
         day, problem = dates.as_of(self._today())
         if problem:
-            draft.warnings.append(f"{problem} The law of today is shown.")
+            draft.doubts.append(f"{problem} The law of today is shown.")
         if day is None:
             return given, None
         draft.steps.append(Step("date", spell(day)))

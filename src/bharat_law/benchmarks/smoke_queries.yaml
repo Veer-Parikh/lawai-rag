@@ -58,7 +58,12 @@
 - {id: fast-ipc-302, intent: exact_lookup, query: "What does section 302 IPC say?", expect: ["act:IPC:s302"], tier: [HIGH], route: fast}
 - {id: fast-ipc-304, intent: exact_lookup, query: "What does section 304 IPC say?", expect: ["act:IPC:s304"], tier: [HIGH], route: fast}
 - {id: fast-cross-new-old, intent: crosswalk, query: "what was BNS 103(1) called in the IPC", expect: ["act:IPC:s302"], tier: [MEDIUM], route: fast}
-- {id: fast-cross-none, intent: crosswalk, query: "BNS equivalent of 497 IPC", expect: ["act:IPC:s497"], route: fast}
+- {id: cross-none, intent: crosswalk, query: "BNS equivalent of 497 IPC", expect: ["act:IPC:s497"], route: search}
+- {id: fast-cross-clubbed, intent: crosswalk, query: "old section for BNS 308", expect: ["act:IPC:s383"], tier: [MEDIUM], route: fast}
+- {id: fast-spent, intent: exact_lookup, query: "Section 161 IPC", expect: ["act:IPC:s161"], route: fast}
+- {id: topic-not-act, intent: temporal_status, query: "Is adultery still an offence under the BNS?", route: search}
+- {id: missing-clause, intent: exact_lookup, query: "BNS 103(7)", expect: ["act:BNS:s103"], tier: [LOW, MEDIUM], route: search}
+- {id: old-offence, intent: conceptual, query: "Does IPC 302 still apply to old offences?", expect: ["act:IPC:s302"], route: search}
 - {id: fast-date, intent: temporal_status, query: "Was section 420 IPC in force on 1 June 2023?", expect: ["act:IPC:s420"], route: fast}
 - {id: fast-date-unclear, intent: temporal_status, query: "Was section 420 IPC in force in 2024?", expect: ["act:IPC:s420"], route: fast}
 - {id: fast-act, intent: temporal_status, query: "When did the BNS come into force?", expect: ["doc:gazette:so-850e-bns-commencement:p1"], tier: [HIGH], route: fast}

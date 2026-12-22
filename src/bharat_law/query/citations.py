@@ -15,6 +15,7 @@ class Citations:
     unknown_act: bool  # a section of an Act that is not in our list
     acts: tuple[str, ...] = ()  # codes of the Acts named, with or without a section
     rest: str = field(default="", repr=False)  # the question without the citations and the names of Acts
+    unsure: bool = False  # "ipc 498 a punishment": section 498, or 498A?
 
 
 def _abbreviation(letters: str) -> str:
@@ -67,7 +68,10 @@ _ARTICLE = r"(?:articles?|arts?\.?)\s*(?:nos?\.?\s*)?"
 _YEAR = r"(?:18|19|20)\d\d(?!\d)"
 _CLAUSE = r"(?:\s?\((?:\d{1,3}[a-z]?|[a-z]|[ivxl]{2,6})\))"
 _NUM = rf"(?!{_YEAR})\d{{1,4}}(?!\d)(?:-?[a-z]{{1,2}}(?![a-z]))?{_CLAUSE}*"
-_JOIN = r"\s*(?:/|,|&|\+|\band\b|\bor\b|\bread\s+with\b|\br/w\b|\bvs?\b\.?|\bversus\b|\bv/s\b)\s*"
+_UNIT = (r"(?:%|(?:years?|yrs?|months?|weeks?|days?|hours?|lakhs?|crores?|rupees|per\s*cent|percent|people|persons?|men|women|accused|times|"
+         r"judges?|offences?|sections?|cases?|(?:new|old)(?!\s+(?:section|number|law|code|provision)\b)|kinds?|types?|ways|points?)\b)")
+_JOIN = (r"(?:\s*(?:/|,|&|\+|\band\b|\bor\b|\bread\s+with\b|\br/w\b|\bvs?\b\.?|\bversus\b|\bv/s\b)\s*"
+         rf"|\s+(?=\d{{2,3}}[a-z]{{0,2}}(?:[\s,.?]|$)(?!\s*{_UNIT})))")  # "498A 406 506 34"
 _GROUP_RE = re.compile(
     rf"(?<![\w./])(?:(?P<article>{_ARTICLE}){_NUM}(?:{_JOIN}(?:{_ARTICLE})?{_NUM})*"
     rf"|(?P<section>{_SECTION})?{_NUM}(?:{_JOIN}(?:{_SECTION})?{_NUM})*)(?!\w|[/.-]\d)", re.IGNORECASE)
@@ -80,10 +84,9 @@ _FROM_ACT_RE = re.compile(rf"[\s,:()-]*(?:{_YEAR}[\s,:()-]*)?")
 _LABEL_BEFORE_RE = re.compile(
     r"(?:\b(?:nos?|number|fir|case|crime|rs|inr|aged?|chapter|part|schedule|order|rule|para|page|appeal)\b\.?|₹|#)\s*:?\s*$",
     re.IGNORECASE)
-_UNIT_AFTER_RE = re.compile(
-    r"\s*-?\s*(?:or\s+(?:more|less)\s+)?(?:%|(?:years?|yrs?|months?|weeks?|days?|hours?|lakhs?|crores?|rupees|per\s*cent|"
-    r"percent|people|persons?|men|women|accused|times|judges?|offences?|sections?|cases?|new|old|kinds?|types?|ways|points?)\b)",
-    re.IGNORECASE)
+_UNIT_AFTER_RE = re.compile(rf"\s*-?\s*(?:or\s+(?:more|less)\s+)?{_UNIT}", re.IGNORECASE)
+_ACT_NUMBER_AFTER_RE = re.compile(rf"\s+of\s+{_YEAR}")  # "Act 45 of 1860"
+_LABEL_WINDOW = 24  # characters before a number that can hold its label
 _OTHER_ACT_RE = re.compile(r"\s*,?\s*(?:of\s+)?(?:the\s+)?((?:[\w()/&.-]+\s+){1,8}?)(?:act|code|rules|sanhita|adhiniyam)\b",
                            re.IGNORECASE)
 _PROSE = {"the", "this", "that", "said", "an", "a", "is", "are", "was", "does", "do", "you", "must", "if", "when", "what",
@@ -101,9 +104,14 @@ def _code_of(name: str) -> str:
 
 def _close_up(question: str) -> str:
     """ "304 B IPC" -> "304B IPC": a letter alone before the Act, or a capital after "section 304", is a suffix."""
+    question = re.sub(rf"({_ACT}\s*(?:{_SECTION})?\d{{1,3}}) (?:([b-hj-z])(?![\w.'])|(a)(?=\s*(?:$|[,;:?)]|and\b|or\b)))",
+                      lambda m: m[1] + (m[2] or m[3]), question, flags=re.IGNORECASE)  # "ipc 498 a"
     question = re.sub(rf"(?<!\w)(\d{{1,3}}) ([a-z])(?=\s*,?\s*(?:of\s+)?(?:the\s+)?{_ACT})", r"\1\2", question,
                       flags=re.IGNORECASE)
     return re.sub(rf"(?<!\w)((?i:{_SECTION})\d{{1,3}}) ([B-HJ-Z])(?![\w.'])", r"\1\2", question)
+
+
+_UNSURE_RE = re.compile(rf"{_ACT}\s*(?:{_SECTION})?\d{{1,3}} a\s+\w", re.IGNORECASE)
 
 
 def _labels(group: str) -> list[str]:
@@ -135,8 +143,9 @@ def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
     for group in _GROUP_RE.finditer(text):
         labels = _labels(group[0])
         article, keyword = group["article"], group["section"]
-        if not labels or not (article or keyword) and (
-                _LABEL_BEFORE_RE.search(text[:group.start()]) or _UNIT_AFTER_RE.match(text, group.end())):
+        before_it = text[max(0, group.start() - _LABEL_WINDOW):group.start()]
+        if not labels or _ACT_NUMBER_AFTER_RE.match(text, group.end()) or not (article or keyword) and (
+                _LABEL_BEFORE_RE.search(before_it) or _UNIT_AFTER_RE.match(text, group.end())):
             continue
         before = next((i for i, (_, end, _c) in enumerate(acts)
                        if i not in used and _FROM_ACT_RE.fullmatch(text, end, group.start())), None)
@@ -164,4 +173,5 @@ def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
             continue
         found.update((f"act:{code}:{'a' if code == 'COI' else 's'}{label}", None) for label in labels)
         cut.append(group.span())
-    return Citations(tuple(found), unknown, tuple(dict.fromkeys(code for *_, code in acts)), _without(text, cut))
+    return Citations(tuple(found), unknown, tuple(dict.fromkeys(code for *_, code in acts)), _without(text, cut),
+                     bool(_UNSURE_RE.search(text)))

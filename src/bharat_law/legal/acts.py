@@ -181,6 +181,8 @@ def provision_status(code: str, section: str, *, on: date | None = None) -> str:
         return "not_yet_in_force"
     if act.repealed_on and on >= act.repealed_on:
         return "repealed"
-    if any(section == excluded or excluded.startswith(f"{section}(") for excluded in act.not_in_force):
-        return "partly_in_force" if section not in act.not_in_force else "not_in_force"
+    if any(section == excluded or section.startswith(f"{excluded}(") for excluded in act.not_in_force):  # "106(2)", "106(2)(b)"
+        return "not_in_force"
+    if any(excluded.startswith(f"{section}(") for excluded in act.not_in_force):
+        return "partly_in_force"
     return "in_force"

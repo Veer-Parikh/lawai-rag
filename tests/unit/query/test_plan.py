@@ -11,6 +11,7 @@ from bharat_law.core.config import Settings
 from bharat_law.generation.llm import LLMResult, LLMUnavailable
 from bharat_law.query.intent import examples
 from bharat_law.query.plan import Planner
+from bharat_law.query.types import QuestionError
 from bharat_law.retrieval.types import SearchFilters
 
 TODAY = date(2026, 12, 22)
@@ -127,7 +128,7 @@ def test_the_date_the_user_set_wins():
 ])
 def test_an_unclear_date_is_said_and_not_used(question, why):
     made = plan(question)
-    assert made.filters.as_of is None and why in " ".join(made.warnings)
+    assert made.filters.as_of is None and why in " ".join(made.doubts)  # so the verdict is not HIGH
 
 
 def test_courts_and_years_narrow_only_the_search_for_judgments():
@@ -180,7 +181,7 @@ def test_a_follow_up_is_rewritten_and_planned_like_any_question():
 def test_a_rewrite_that_lost_the_subject_is_not_searched_as_if_it_were_complete(first, follow_up, rewritten):
     made, _ = planner({"question": rewritten})
     second = converse(made, first, follow_up)[1]
-    assert second.route == "clarify" or "as typed" in " ".join(second.warnings)
+    assert second.route == "clarify" or "as typed" in " ".join(second.doubts)
     assert all(s.name != "rewrite" for s in second.steps)
 
 
@@ -212,7 +213,7 @@ def test_without_an_llm_the_user_is_asked_back():
 def test_without_an_llm_a_question_that_makes_sense_alone_is_searched():
     made, _ = planner(LLMUnavailable("quota"))
     second = converse(made, "Section 302 IPC", "what about theft?")[1]
-    assert second.route == "search" and second.text == "what about theft?" and "as typed" in " ".join(second.warnings)
+    assert second.route == "search" and second.text == "what about theft?" and "as typed" in " ".join(second.doubts)
 
 
 def test_rewriting_can_be_switched_off():
@@ -268,5 +269,47 @@ def test_nothing_of_the_question_is_in_the_repr():
 
 
 def test_an_empty_question_is_an_error():
-    with pytest.raises(ValueError, match="empty"):
-        plan(" \u200b ")
+    for question in (" \u200b ", "...", "\u0964", "?!", "\ud800"):
+        with pytest.raises(QuestionError, match="empty"):
+            plan(question)
+
+
+def test_a_question_that_is_too_long_once_it_is_cleaned_is_an_error():
+    with pytest.raises(QuestionError, match="long"):
+        plan("\ufdfa" * 1000)  # one character that becomes 18
+
+
+def test_a_filter_for_a_future_day_is_an_error():
+    with pytest.raises(QuestionError, match="future"):
+        plan("BNS 103", filters=SearchFilters(as_of=date(2030, 1, 1)))
+
+
+@pytest.mark.parametrize("question", ["\u0939\u0924\u094d\u092f\u093e \u0915\u0940 \u0938\u091c\u093e \u0915\u094d\u092f\u093e \u0939\u0948", "\u0c39\u0c24\u0c4d\u0c2f"])
+def test_a_question_in_another_script_is_never_refused(question):
+    made = plan(question, looks_like="out_of_scope")
+    assert made.route == "search" and "English" in " ".join(made.doubts)
+
+
+def test_a_date_that_is_read_but_not_used_is_said():
+    assert "not used" in " ".join(plan("Was section 302 IPC in force on 1 June 2020?", read_filters=False).doubts)
+    assert "not used" in " ".join(plan("laws enacted in December 2023").doubts)
+    changed = plan("how did section 438 CrPC change in 2018")
+    assert changed.filters.as_of is None and "not used" in " ".join(changed.doubts)
+    assert plan("compare IPC 302 and BNS 103 on 1 June 2020").filters.as_of == date(2020, 6, 1)  # then the BNS was not in force
+
+
+def test_the_day_of_the_earlier_question_is_not_silently_lost():
+    made, _ = planner({"question": "What does section 304 IPC say?"}, {"question": "What did section 304 IPC say on 1 June 2020?"})
+    first = "Was section 302 IPC in force on 1 June 2020?"
+    assert "earlier question" in " ".join(converse(made, first, "and section 304 IPC?")[1].doubts)
+    made, _ = planner({"question": "What did section 304 IPC say on 1 June 2020?"})
+    kept = converse(made, first, "and section 304 IPC?")[1]
+    assert not kept.doubts and kept.filters.as_of == date(2020, 6, 1)
+
+
+def test_a_reference_back_beside_a_named_section_is_not_ignored():
+    made, _ = planner({"question": "How is section 302 IPC different from section 304 IPC?"})
+    second = converse(made, "Section 302 IPC", "how is that different from 304 IPC?")[1]
+    assert second.cited == ("act:IPC:s302", "act:IPC:s304") and second.intent == "compare"
+    made, _ = planner({"question": "how is that different from 304 IPC?"})  # returned as it was
+    assert converse(made, "Section 302 IPC", "how is that different from 304 IPC?")[1].route == "clarify"

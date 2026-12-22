@@ -374,3 +374,10 @@ async def test_a_question_about_the_law_shows_more_of_it_than_one_about_judgment
         client.statutes = {"dense": [(BNS103, .3), (IPC304, .2)], "bm25": []}
         result = await retriever.retrieve(planned("when is killing murder", intent=intent))
         assert sum(e.anchor.startswith("act:") and e.relation is None for e in result.evidence) == count
+
+
+async def test_a_doubt_of_the_plan_caps_the_verdict(make):
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)])
+    for route in ("search", "fast"):
+        result = await retriever.retrieve(planned("Section 302 IPC", intent="exact_lookup", route=route, doubts=("The date was not used.",)))
+        assert result.route == route and result.gate.tier == "MEDIUM" and result.gate.reasons[0] == "The date was not used."

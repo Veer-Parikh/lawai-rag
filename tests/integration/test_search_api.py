@@ -1,6 +1,7 @@
 """POST /search through the app; the pipeline itself is tested in tests/unit/retrieval."""
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 
 from bharat_law.retrieval.types import Answer, Candidate, DiffPart, Evidence, Gate, RetrievalResult, Statement
@@ -98,3 +99,12 @@ def test_a_bug_is_not_reported_as_a_bad_question(client):
             raise ValueError("inside the pipeline")
     client.app.state.retriever = Broken()
     assert client.post("/search", json={"query": "section 302 IPC"}).status_code == 500
+
+
+def test_bad_text_is_a_422_and_is_not_repeated(client):
+    client.app.state.retriever = FakeRetriever()
+    for body in ({"query": "section 302 IPC \ud800"}, {"query": "secret " * 400}, {"query": "secret", "session_id": "secret\ud800" + "a" * 16}, {"query": "..."},
+                 {"query": "secret of BNS 103", "filters": {"as_of": "2999-01-01"}}):
+        response = client.post("/search", content=json.dumps(body), headers={"content-type": "application/json"})
+        assert response.status_code == 422, body["query"][:20]
+        assert "secret" not in response.text

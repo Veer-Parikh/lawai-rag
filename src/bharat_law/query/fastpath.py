@@ -17,7 +17,14 @@ from bharat_law.legal.crosswalk import CrosswalkRow
 from bharat_law.query.dates import spell
 from bharat_law.query.textdiff import diff
 from bharat_law.query.types import QueryPlan
-from bharat_law.retrieval.evidence import CrosswalkIndex, build_evidence, cite, document_evidence
+from bharat_law.retrieval.evidence import (
+    CrosswalkIndex,
+    build_evidence,
+    cite,
+    document_evidence,
+    group_notes,
+    spent,
+)
 from bharat_law.retrieval.gate import assess
 from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import (
@@ -32,8 +39,26 @@ from bharat_law.retrieval.types import (
 
 FAST_INTENTS = ("exact_lookup", "temporal_status", "crosswalk", "compare")
 _UNVERIFIED = "The mapping between the old and the new law has not been verified against the Gazette."
-_MAX_WORDS = 3  # more words beside the reference mean a question the templates do not answer
 _STEM = 5
+
+
+def _words(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+# Words that belong to the kind of question, not to its topic. A topic must occur in the sections shown.
+_ASKED: dict[str, frozenset[str]] = {
+    "exact_lookup": frozenset(),
+    "temporal_status": _words("come came comes coming into force enforced enforcement commence commenced commencement start started starts begin began "
+                                 "date day notified notification repealed repeal struck down strike abolished scrapped deleted omitted officially "
+                                 "take took since exactly replaced"),
+    "crosswalk": _words("replace replaced replaces replacing replacement correspond corresponds corresponding equivalent equivalents counterpart "
+                           "counterparts successor predecessor renumbered map mapped mapping became become earlier previous previously former formerly "
+                           "known instead"),
+    "compare": _words("difference differences different differentiate differ differs compare compared comparison comparing distinguish distinguished "
+                         "distinction versus change changed changes modified modify same similar identical between main key"),
+}
+_FOOTNOTES = re.compile(r"STATE AMENDMENT|\b(?:Ins|Subs|Rep|Added|Omitted)\.? by\b|\bw\.e\.f\.|\bibid\b", re.IGNORECASE)
 _ISO = re.compile(r"\b\d{4}-\d\d-\d\d\b")
 
 
@@ -48,8 +73,11 @@ def fast_answer(plan: QueryPlan, store: ParentStore, crosswalk: CrosswalkIndex, 
                 spec: RerankerSpec, today: date) -> Fast | None:
     if plan.intent not in FAST_INTENTS or plan.unknown_act:
         return None
-    if plan.filters != SearchFilters(as_of=plan.filters.as_of):  # the user narrowed the search
+    if plan.filters != SearchFilters(as_of=plan.filters.as_of) or plan.entities.unsure:  # the user narrowed the search
         return None
+    dates = plan.entities.dates
+    if plan.intent in ("crosswalk", "compare") and (plan.filters.as_of or dates.phrases or dates.problem):
+        return None  # the mapping table and the comparison know one day only: 1 July 2024
     path = _FastPath(plan, store, crosswalk, settings, spec, today)
     if not plan.cited:
         return path.acts() if plan.intent == "temporal_status" else None
@@ -76,25 +104,28 @@ class _FastPath:
         statements: list[Statement] = []
         for anchor in plan.cited:
             provision = provision_of(anchor) or anchor
+            if anchor != provision and anchor in absent:  # "BNS s. 103 has no clause (7)"
+                return None
             if provision in shown:
                 statements += self._status(anchor, shown[provision], as_of)
             elif as_of is not None and _dated(absent.get(provision, "")):
-                statements.append(Statement(_spell_dates(absent[provision]), (_proof(_act(anchor), repealed="repealed" in absent[provision]),)))
+                proof = _proof(act := _act(anchor), repealed="repealed" in absent[provision])
+                statements.append(Statement(_spell_dates(absent[provision]), (proof,)))
+                if act and provision_status(act.code, anchor.rsplit(":s", 1)[-1], on=self._today) == "not_in_force":
+                    statements.append(Statement(f"{cite(anchor)} has not been brought into force since.", (proof,)))
             else:
                 return None
-            if provision in {e.successor_of for e in evidence}:
-                statements += self._mapping_lines([r for r in self._crosswalk.rows(anchor) if r.to_code], anchor)
-        if plan.intent == "exact_lookup" and not self._words_occur(evidence):
-            return None
-        if plan.intent == "temporal_status" and len(plan.entities.words) > _MAX_WORDS:
+            if provision in {e.successor_of for e in evidence} or provision in shown and shown[provision].status == "repealed":
+                statements += self._mapping_lines([r for r in self._crosswalk.rows(anchor) if r.from_section and r.to_section], anchor)
+        if not self._words_occur(evidence):
             return None
         return self._result(statements, evidence, gate)
 
     def acts(self) -> Fast | None:
         """When whole Acts came into force or were repealed."""
         codes = self._plan.entities.acts
-        if not codes or any(code not in ACTS for code in codes) or len(self._plan.entities.words) > _MAX_WORDS:
-            return None
+        if not codes or any(code not in ACTS for code in codes) or not set(self._plan.entities.words) <= _ASKED["temporal_status"]:
+            return None  # "is adultery still an offence under the BNS?" is not about the BNS as a whole
         statements: list[Statement] = []
         evidence: list[Evidence] = []
         reasons: list[str] = []
@@ -111,14 +142,15 @@ class _FastPath:
                     f", except {but}, which has not been brought into force." if but else ".")
             else:
                 pages = self._look_up([_repeal_anchor(act)], SearchFilters(), expand=False)[0]
-                text = (f"The {act.code} was repealed on {spell(act.repealed_on)} by {act.repealed_by}. The repeal has savings for "
-                        "things done before the repeal.")
+                text = (f"The {act.code} came into force on {spell(act.in_force_from)} and was repealed on {spell(act.repealed_on)} by "
+                        f"{act.repealed_by}. The repeal has savings for things done before it.")
             if not pages:
                 return None
             evidence += pages
-            statements.append(Statement(text, (proof, *(p.anchor for p in pages))))
+            statements.append(Statement(text, tuple(dict.fromkeys((_proof(act, repealed=False), proof, *(p.anchor for p in pages))))))
             if day := self._plan.filters.as_of:
-                statements.append(Statement(f"On {spell(day)} the {act.code} was {'' if _in_force(act, day) else 'not '}in force.", (proof,)))
+                statements.append(Statement(f"On {spell(day)} the {act.code} was {'' if _in_force(act, day) else 'not '}in force. Territories "
+                                            "and matters it did not extend to are not covered here.", (proof,)))
         return self._result(statements, evidence, Gate("MEDIUM" if reasons else "HIGH", tuple(reasons), None))
 
     def mapping(self) -> Fast | None:
@@ -128,22 +160,23 @@ class _FastPath:
         rows: list[CrosswalkRow] = []
         for anchor in self._plan.cited:
             found = self._crosswalk.rows(anchor)
-            if not found:
-                return None
+            if not any(row.from_section and row.to_section for row in found):
+                return None  # the table says "new" or "deleted", but it is a training document: BNS 152 is "new" there, not a form of IPC 124A
+            found = [row for row in found if row.from_section and row.to_section]
             rows += found
             statements += self._mapping_lines(found, anchor)
             anchors[anchor] = None
             anchors.update((other, None) for row in found if (other := _other_side(row, anchor)))
-        if len(self._plan.entities.words) > _MAX_WORDS:
-            return None
         evidence, _, gate = self._look_up(list(anchors), SearchFilters(), expand=False)
-        if not {provision_of(a) for a in self._plan.cited} <= {provision_of(e.anchor) for e in evidence}:
+        if not {provision_of(a) for a in self._plan.cited} <= {provision_of(e.anchor) for e in evidence} or not self._words_occur(evidence):
             return None
         return self._result(statements, evidence, _doubt_mapping(gate, rows))
 
     def comparison(self) -> Fast | None:
         """Two sections side by side; word by word if the one took over from the other."""
         cited = list({provision_of(a) or a: a for a in reversed(self._plan.cited)}.values())[::-1]
+        if len(cited) != len(set(self._plan.cited)):
+            return None  # two clauses of one section
         if len(cited) == 1:
             others = list(dict.fromkeys(o for r in self._crosswalk.rows(cited[0]) if (o := _other_side(r, cited[0]))))
             if len(others) != 1:
@@ -152,22 +185,31 @@ class _FastPath:
         if len(cited) != 2:
             return None
         old, new = sorted(cited, key=lambda a: (act := _act(a)) is not None and act.repealed_on is None)
-        evidence, _, gate = self._look_up([old, new], SearchFilters(), expand=False)
+        evidence, absent, gate = self._look_up([old, new], SearchFilters(), expand=False)
         shown = {provision_of(e.anchor): e for e in evidence}
         first, second = shown.get(provision_of(old)), shown.get(provision_of(new))
-        if first is None or second is None:
+        if first is None or second is None or absent or not self._words_occur(evidence):
             return None
         statements = [*self._status(old, first, None), *self._status(new, second, None)]
         rows = [r for r in self._crosswalk.rows(old) if r in self._crosswalk.rows(new)]
         if not rows:
-            statements.append(Statement(f"The mapping table does not relate {cite(old)} and {cite(new)}: they are shown side by side.",
-                                        (first.anchor, second.anchor)))
+            if _act(old) != _act(new):
+                statements.append(Statement(f"The mapping table does not relate {cite(old)} and {cite(new)}: they are shown side by side.",
+                                            (first.anchor, second.anchor)))
             return self._result(statements, evidence, gate)
+        if any(row.grouped for row in rows):
+            group = [r for r in self._crosswalk.rows(old) if r.grouped]
+            return self._result([*statements, *self._mapping_lines(group, old)], evidence, _doubt_mapping(gate, group))
         statements += self._mapping_lines(rows, old)
         if len(rows) == 1:  # the table may name the very clause
             old = old if "(" in old else f"act:{rows[0].from_code}:s{rows[0].from_section}"
             new = new if "(" in new else f"act:{rows[0].to_code}:s{rows[0].to_section}"
-        parts = diff(self._text(first, old), self._text(second, new))
+        before, after = self._text(first, old), self._text(second, new)
+        if _FOOTNOTES.search(before) or _FOOTNOTES.search(after):
+            statements.append(Statement("The texts are not compared word by word: a copy has footnotes or State amendments between the lines.",
+                                        (first.anchor, second.anchor)))
+            return self._result(statements, evidence, _doubt_mapping(gate, rows))
+        parts = diff(before, after)
         if not parts:
             statements.append(Statement("The texts are too long for a word-by-word comparison.", (first.anchor, second.anchor)))
         elif all(p.op == "same" for p in parts):
@@ -188,6 +230,11 @@ class _FastPath:
 
     def _status(self, anchor: str, item: Evidence, as_of: date | None) -> list[Statement]:
         name, act = cite(anchor), _act(anchor)
+        provision, gone = provision_of(anchor) or anchor, spent(item.text)
+        if gone and item.status in ("repealed", "undated", "consolidated_text"):
+            when = f"on {spell(as_of)}" if as_of else f"today ({spell(self._today)})"
+            text = f"{name} is not in force {when}." if item.status == "repealed" else f"Whether {name} was in force {when} is not established."
+            return [Statement(f"{text} The official copy says: \u201c{gone}\u201d", (item.anchor,))]
         if act is None:
             return [Statement(f"{name}: {_spell_dates(note)}", (item.anchor,)) for note in item.notes[:1]]
         day = as_of or self._today
@@ -199,7 +246,11 @@ class _FastPath:
             status = provision_status(act.code, section, on=day)
         ruling = ruling_on(act.code, section, on=day)
         statements = []
-        if status == "in_force":
+        if status == "in_force" and anchor != provision and not item.wording_known:
+            statements.append(Statement(f"{cite(provision)} {verb} in force {on}. Whether it had clause {anchor.removeprefix(provision)} then is not "
+                                        "established: our copy is newer, and later amendments are not marked in it.",
+                                        (item.anchor, _proof(act, repealed=False))))
+        elif status == "in_force":
             statements.append(Statement(f"{name} {verb} in force {on}.", (item.anchor, _proof(act, repealed=False))))
         elif status == "partly_in_force":
             but = ", ".join(f"{act.code} s. {i}" for i in act.not_in_force if i.split("(")[0] == section.split("(")[0])
@@ -208,10 +259,12 @@ class _FastPath:
         elif status == "not_in_force":
             statements.append(Statement(f"{name} has not been brought into force.", (item.anchor, _proof(act, repealed=False))))
         elif status == "not_yet_in_force":
-            statements.append(Statement(f"{name} {verb} not in force {on}: the {act.code} came into force on {spell(act.in_force_from)}.",
-                                        (item.anchor, _proof(act, repealed=False))))
+            never = provision_status(act.code, section, on=self._today) == "not_in_force"
+            since = f"{name} has not been brought into force." if never else f"The {act.code} came into force on {spell(act.in_force_from)}."
+            statements.append(Statement(f"{name} {verb} not in force {on}. {since}", (item.anchor, _proof(act, repealed=False))))
         elif status == "repealed" and act.repealed_on:
-            statements.append(Statement(f"{name} {verb} not in force {on}: it was repealed on {spell(act.repealed_on)} by {act.repealed_by}.",
+            statements.append(Statement(f"{name} {verb} not in force {on}: it was repealed on {spell(act.repealed_on)} by {act.repealed_by}. "
+                                        "The repeal has savings for things done before it.",
                                         (item.anchor, _proof(act, repealed=True))))
         elif status == "undated":
             statements.append(Statement(f"Whether {name} was in force {on} is not established: it was inserted into the {act.code} "
@@ -224,23 +277,23 @@ class _FastPath:
 
     def _mapping_lines(self, rows: Sequence[CrosswalkRow], anchor: str) -> list[Statement]:
         lines = []
+        if together := [row for row in rows if row.grouped]:
+            lines += [Statement(text, tuple(f"crosswalk:{row.id}" for row in part)) for text, part in group_notes(anchor, together)]
         for row in rows:
+            if row.grouped:
+                continue
             source = (f"crosswalk:{row.id}",)
             checked = "" if row.verified else "; the mapping has not been verified"
             old, new = f"{row.from_code} s. {row.from_section}", f"{row.to_code} s. {row.to_section}"
-            if row.relation == "omitted":
-                lines.append(Statement(f"{old} has no corresponding section in the new law ({row.relation}{checked}).", source))
-            elif not row.from_section:
-                lines.append(Statement(f"{new} has no predecessor in the old law (added in the {row.to_code}{checked}).", source))
-            else:
-                this, other = (old, new) if (act := _act(anchor)) and act.code == row.from_code else (new, old)
-                lines.append(Statement(f"{this} corresponds to {other} ({row.relation}{checked}).", source))
+            this, other = (old, new) if (act := _act(anchor)) and act.code == row.from_code else (new, old)
+            lines.append(Statement(f"{this} corresponds to {other} ({row.relation}{checked}).", source))
         return lines
 
     def _words_occur(self, evidence: Sequence[Evidence]) -> bool:
-        """Whether the sections shown speak of everything else in the question."""
+        """Whether the sections shown speak of everything else in the question. If not, there is more to it than a lookup."""
         text = " ".join(re.findall(r"[^\W\d_]+", " ".join(f"{e.title} {e.text}" for e in evidence).lower()))
-        return all(f" {word[:_STEM]}" in f" {text}" for word in self._plan.entities.words)
+        return all(f" {word[:_STEM]}" in f" {text}" for word in self._plan.entities.words
+                   if word not in _ASKED[self._plan.intent])
 
     def _text(self, item: Evidence, anchor: str) -> str:
         """The text of the clause the anchor names, without its number; the whole section if it names none."""

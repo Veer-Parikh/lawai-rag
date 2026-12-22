@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from bharat_law.api.deps import get_planner, get_retriever
 from bharat_law.api.schemas.search import SearchRequest, SearchResponse
 from bharat_law.query.plan import Planner
-from bharat_law.query.types import EmptyQuestion
+from bharat_law.query.types import QuestionError
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
 
 router = APIRouter()
@@ -21,7 +21,7 @@ async def search(body: SearchRequest, planner: Planner = Depends(get_planner),
     try:
         plan = await planner.plan(body.query, filters=body.filters, session=body.session_id)
         result = await retriever.retrieve(plan)
-    except EmptyQuestion as exc:
+    except QuestionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RetrievalUnavailable as exc:
         raise HTTPException(status_code=503, detail=f"Search is unavailable: {exc}") from None

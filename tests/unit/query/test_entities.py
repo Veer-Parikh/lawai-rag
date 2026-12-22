@@ -57,3 +57,16 @@ def test_domain():
 def test_the_question_does_not_leak_through_repr():
     assert "498" not in repr(read_entities("my wife filed 498A IPC on 1 June 2023", TODAY))
     assert "2023" not in repr(read_entities("my wife filed 498A IPC on 1 June 2023", TODAY))
+
+
+@pytest.mark.parametrize(("question", "court"), [
+    ("When can High Court quash an FIR", None), ("can the high court grant bail", None), ("judgments under the SC and ST Act", None),
+    ("rulings of the High Court of Judicature at Bombay", "High Court of Bombay"), ("punjab & haryana high court on bail", "High Court of Punjab and Haryana"),
+    ("Delhi HC on bail", "High Court of Delhi"), ("SC on bail", "Supreme Court of India"),
+])
+def test_only_real_courts_are_read(question, court):
+    assert read_entities(question, TODAY).court == court
+
+
+def test_words_in_the_scripts_of_india_are_words():
+    assert len(read_entities("BNS 103 में क्या हत्या के प्रयास की सजा भी है", TODAY).words) >= 5

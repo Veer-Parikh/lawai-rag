@@ -15,7 +15,7 @@ from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import Evidence, Gate, Tier, provision_of
 
 _DOUBTS = {
-    "undated": "{} was inserted later, on a date that is not established.",
+    "undated": "Since when, or until when, {} was in force is not established.",
     "not_in_force": "{} has not been brought into force.",
     "struck_down": "{} was struck down by the Supreme Court.",
     "explanatory": "The best match is explanatory material, not the law itself.",
@@ -24,7 +24,8 @@ _DOUBTS = {
 
 def _doubt(item: Evidence, as_of: date | None) -> str | None:
     if item.status in _DOUBTS:
-        return _DOUBTS[item.status].format(cite(item.anchor))
+        clause = item.status == "not_in_force" and item.matched  # it is the clause that never commenced, not the section
+        return _DOUBTS[item.status].format(cite(item.matched[0] if clause else item.anchor))
     if as_of is not None and item.status == "consolidated_text":
         return f"Whether {cite(item.anchor)} was in force on {as_of} is not known: the Act has no dated versions here."
     if not item.wording_known:
@@ -37,6 +38,13 @@ def _mentioned(evidence: Sequence[Evidence]) -> set[str | None]:
     texts = [e.text for e in evidence if not e.anchor.startswith("act:")]
     return {provision_of(a) for t in texts
             for a in (*extract_cited_sections(t), *read_citations(t, adjacent_only=True).anchors)}
+
+
+def doubt(gate: Gate, reasons: Sequence[str]) -> Gate:
+    """The verdict when something in the question could not be taken into account: HIGH would promise too much."""
+    if not reasons:
+        return gate
+    return Gate("LOW" if gate.tier == "LOW" else "MEDIUM", tuple(dict.fromkeys((*reasons, *gate.reasons))), gate.top_score)
 
 
 def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: RerankerSpec, as_of: date | None,

@@ -225,3 +225,10 @@ def test_text_added_without_a_match_can_still_be_cut_by_clause(build, library):
 def test_passages_come_from_the_copy_that_is_shown(build, library):
     item, = build(library.found("indiacode:BNS|act:BNS:s103(2)"))
     assert item.doc_id == "gazette:bns" and item.passages == ("When a group acts!",)
+
+
+def test_notes_of_a_group_do_not_pick_one(crosswalk):
+    [note] = crosswalk.notes("act:IPC:s467")
+    assert "BNS s. 337, 338" in note and "does not say which" in note
+    assert "one of BNS s. 337, 338" in crosswalk.case_note("act:IPC:s467")
+    assert crosswalk.notes("act:CrPC:s436A") == ["Corresponds to BNSS s. 479 (modified, mapping not verified)."]

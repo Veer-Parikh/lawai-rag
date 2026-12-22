@@ -13,10 +13,16 @@ from bharat_law.sources.domains import assign_domain
 
 SUPREME_COURT = "Supreme Court of India"  # as in the payload of the judgments
 _SUPREME = re.compile(r"\b(?:supreme|apex)\s+court\b", re.IGNORECASE)
-_SC = re.compile(r"\bSC\b(?!\s*/?\s*ST\b)")
-_HIGH = re.compile(r"\bhigh\s+court\s+(?:of\s+)?(?:judicature\s+)?(?:at|of)\s+(?P<after>[A-Z]\w+)|\b(?P<before>[A-Z]\w+)\s+(?:high\s+court|HC)\b",
+_SC = re.compile(r"\bSC\b(?!\s*(?:/|&|and)?\s*ST\b)")
+# Only names of High Courts: "can High Court quash an FIR" is about none in particular
+_PLACES = {re.sub(r"\W", "", place.lower()): place for place in (
+    "Allahabad", "Andhra Pradesh", "Bombay", "Calcutta", "Chhattisgarh", "Delhi", "Gauhati", "Gujarat", "Himachal Pradesh", "Jammu and Kashmir",
+    "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Madras", "Manipur", "Meghalaya", "Orissa", "Patna", "Punjab and Haryana", "Rajasthan",
+    "Sikkim", "Telangana", "Tripura", "Uttarakhand")}
+_PLACE = "|".join(place.replace(" and ", r"\s*(?:and|&)\s*").replace(" ", r"\s*") for place in _PLACES.values())
+_HIGH = re.compile(rf"\bhigh\s+court\s+(?:of\s+)?(?:judicature\s+)?(?:at|of|in|for)\s+(?P<after>{_PLACE})\b|\b(?P<before>{_PLACE})\s+(?:high\s+court|HC)\b",
                    re.IGNORECASE)
-_NOT_A_PLACE = {"the", "a", "any", "which", "every", "each", "that", "this", "of", "in", "by", "or", "and", "to", "from", "same"}
+_WORD = re.compile(r"[\u0900-\u0dff]{2,}|[^\W\d_]{3,}")  # the scripts of India have vowel signs that are not letters to a regex
 _BARE_SECTION = re.compile(r"(?<!\w)(?:sections?|secs?\.?|ss?\.|u/ss?\.?|dhara)\s*\d{1,3}[a-z]{0,2}\b", re.IGNORECASE)
 
 # Words that say nothing about the topic. The rest has to occur in a section before it counts as the answer.
@@ -47,15 +53,15 @@ class Entities:
     domain: str | None = field(default=None, repr=False)
     words: tuple[str, ...] = field(default=(), repr=False)  # what is left to look for
     bare_section: bool = field(default=False, repr=False)  # "section 302", and no Act anywhere
+    unsure: bool = field(default=False, repr=False)  # a section could be read in two ways
 
 
 def _court(text: str) -> str | None:
     if _SUPREME.search(text) or _SC.search(text):
         return SUPREME_COURT
     for match in _HIGH.finditer(text):
-        place = match["after"] or match["before"]
-        if place.lower() not in _NOT_A_PLACE:
-            return f"High Court of {place.title()}"
+        place = re.sub(r"\W", "", (match["after"] or match["before"]).lower().replace("&", "and"))
+        return f"High Court of {_PLACES[place]}"
     return None
 
 
@@ -72,5 +78,6 @@ def read_entities(text: str, today: date) -> Entities:
     return Entities(
         provisions=cited.anchors, unknown_act=cited.unknown_act, acts=cited.acts, dates=dates, court=_court(text), cases=tuple(dict.fromkeys(c for *_, c in cases)),
         domain=None if domain == "other" else domain,
-        words=tuple(dict.fromkeys(w for w in re.findall(r"[^\W\d_]{3,}", rest.lower()) if w not in _EMPTY)),
-        bare_section=not cited.anchors and not cited.unknown_act and not cited.acts and bool(_BARE_SECTION.search(rest)))
+        words=tuple(dict.fromkeys(w for w in _WORD.findall(rest.lower()) if w not in _EMPTY)),
+        bare_section=not cited.anchors and not cited.unknown_act and not cited.acts and bool(_BARE_SECTION.search(rest)),
+        unsure=cited.unsure)

@@ -18,6 +18,7 @@ from bharat_law.core.logging import get_logger
 
 logger = get_logger(__name__)
 
+GROUPED = "Grouped in source"  # a note that starts so: several old and new sections in one row, and nothing says which became which
 SEED_PATH = Path(__file__).parent / "data" / "crosswalk.json"
 RELATIONS = ("equivalent", "modified", "omitted", "new")
 
@@ -36,6 +37,10 @@ class CrosswalkRow:
     verified: bool
     verified_by: str | None
     verified_at: str | None
+
+    @property
+    def grouped(self) -> bool:
+        return self.note.startswith(GROUPED)
 
     def to_dict(self) -> dict:
         return asdict(self)

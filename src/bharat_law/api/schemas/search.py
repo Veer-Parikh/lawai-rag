@@ -6,12 +6,12 @@ from typing import Annotated
 
 from pydantic import BaseModel, StringConstraints
 
-from bharat_law.query.types import QueryPlan
+from bharat_law.query.types import MAX_QUESTION, QueryPlan
 from bharat_law.retrieval.types import Answer, Candidate, Evidence, RetrievalResult, SearchFilters
 
 
 class SearchRequest(BaseModel):
-    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION)]
     filters: SearchFilters = SearchFilters()
     # Chosen by the client, new for each conversation. Random and long, because whoever knows it can ask about its questions.
     session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")] | None = None

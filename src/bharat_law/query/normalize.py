@@ -21,7 +21,7 @@ _READ_WITH = re.compile(r"(?<!\w)r/w(?!\w)", re.IGNORECASE)
 def clean(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).translate(_SAME)
     text = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)
-    return " ".join("".join(" " if unicodedata.category(c) == "Cc" else c for c in text).split())
+    return " ".join("".join(" " if unicodedata.category(c) in ("Cc", "Cs") else c for c in text).split())
 
 
 def standard(text: str) -> str:

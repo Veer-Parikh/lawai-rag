@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from bharat_law.query.citations import read_citations
@@ -68,3 +70,29 @@ def test_sections_named_in_a_question(question, anchors):
 ])
 def test_a_section_of_an_act_we_do_not_know_is_noticed(question, unknown):
     assert read_citations(question).unknown_act is unknown
+
+
+@pytest.mark.parametrize(("question", "anchors"), [
+    ("ipc 498 a", ["act:IPC:s498A"]),
+    ("IPC 120 b punishment", ["act:IPC:s120B"]),
+    ("is crpc 41 a, notice, needed", ["act:CrPC:s41A"]),
+    ("iea 65 b", ["act:IEA:s65B"]),
+    ("BNS 111 old section", ["act:BNS:s111"]),
+    ("IPC 45 of 1860", []),
+    ("Act 45 of 1860 IPC", []),
+    ("IPC 498A 406 506 34", ["act:IPC:s498A", "act:IPC:s406", "act:IPC:s506", "act:IPC:s34"]),
+    ("section 302 IPC 10 years", ["act:IPC:s302"]),
+    ("IPC 302 20 years", ["act:IPC:s302"]),
+])
+def test_references_the_review_found_misread(question, anchors):
+    assert list(read_citations(question).anchors) == anchors
+
+
+def test_a_letter_that_may_be_a_word_is_unsure():
+    assert read_citations("ipc 498 a punishment").unsure and not read_citations("ipc 498a punishment").unsure
+
+
+def test_long_texts_are_read_in_reasonable_time():
+    started = time.perf_counter()
+    read_citations("1(1)" * 1000)
+    assert time.perf_counter() - started < 1

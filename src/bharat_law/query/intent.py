@@ -15,6 +15,7 @@ import numpy as np
 import yaml
 
 from bharat_law.legal.acts import ACTS
+from bharat_law.query.citations import act_names
 from bharat_law.query.entities import Entities
 from bharat_law.retrieval.types import SearchFilters
 
@@ -34,7 +35,7 @@ _POLITE = _any(r"\b(?:tell|give|show|help|remind|let) me\b", r"\bexplain to me\b
 _ADVICE = _any(r"\b(?:should|must|shall) (?:i|we)\b", r"\bwhat (?:can|do|should|must) (?:i|we)\b", r"\bdo (?:i|we) (?:need|have)\b",
                r"\b(?:will|am|are) (?:i|we)\b", r"\b(?:my|our|me|mine)\b")
 _COMPARE = _any(r"\bdifferen(?:ce|t|tiate)\b", r"\bdiffers?\b", r"\bcompar(?:e|ed|ison|ing)\b", r"\bdistinguish(?:ed)?\b", r"\bvs\b\.?",
-                r"\bversus\b", r"\bv/s\b")
+                r"\bversus\b", r"\bv/s\b", r"\b(?:same as|similar to|identical)\b")
 _CHANGED = _any(r"\bchang(?:e|ed|es)\b", r"\bdid .* alter\b", r"\bmodif(?:y|ied)\b")
 _CROSSWALK = _any(r"\breplac(?:e|ed|es|ing|ement)\b", r"\bcorrespond(?:s|ing)?\b", r"\bequivalents?\b", r"\bcounterparts?\b",
                   r"\b(?:succe|prede)c?essors?\b", r"\brenumber(?:ed)?\b", r"\b(?:now|earlier|previously|formerly) (?:called|known|numbered)\b",
@@ -48,6 +49,9 @@ _STATUS = _any(r"\bin force\b", r"\binto (?:force|effect)\b", r"\bstill (?:valid
 _REASONING = _any(r"\bpending\b", r"\btri(?:al|als|ed)\b", r"\bretrospective(?:ly)?\b", r"\bsavings?\b", r"\bongoing\b", r"\btransition\w*\b",
                   r"\b(?:non-?)?(?:bail|cogni[sz]|compound|tri)able\b", r"\bwhy\b", r"\bhow (?:do|does|can|should|to)\b", r"\bprocedure\b",
                   r"\bingredients?\b", r"\bif\b", r"\bfiled\b", r"\bregistered\b")
+# The old law can still govern what was done under it, so "is it in force?" is not the whole question.
+_OLD_CASES = _any(r"\bfirs?\b(?!\s+(?:no|number)\b)", r"\bcommitted\b", r"\b(?:old|past|earlier|previous|existing) (?:offen[cs]es?|cases?|crimes?|complaints?|acts done)\b",
+                  r"\bcharges?(?:d|heet)?\b", r"\barrested\b")
 _ASKS_MORE = re.compile(r"^(?:is|are|can|could|does|do|may|who|when|how|why|whether)\b", re.IGNORECASE)
 _CASE = _any(r"\bjudg(?:e)?ments?\b", r"\bcase[- ]laws?\b", r"\brulings?\b", r"\bprecedents?\b", r"\bverdicts?\b", r"\blandmark\b", r"\bleading cases?\b",
              r"\bheld in\b", r"\bquash(?:ed|ing)?\b", r"\bratio decidendi\b", r"\boverruled\b")
@@ -57,8 +61,11 @@ _COURT_SAYS = _any(r"\bcourts?(?: of [A-Z]\w+)? (?:on|about|held|hold|holds|said
                    r"\bdid the (?:supreme|high|apex) court\b")
 _PARTIES = re.compile(r"\b[A-Z][\w.]*(?: [A-Z&][\w.]*)* (?:[vV]\.?|[vV]ersus|[vV]s\.?) (?=[A-Z])")
 _PARTY = _any(r"\b(?:state|union|government|govt|commissioner|republic|anr|ors|others|another|ltd|director|cbi)\b")
-_BACK = _any(r"^(?:and|but|also|so|then|what about|how about|what if)\b", r"\b(?:that|this|it|its|those|these|they|them|the same|such|above)\b")
-_NO_TOPIC = _any(r"(?:non)?(?:bail|cogni[sz]|compound)able", r"more|further|again|else|held|difference|differ|compared?|corresponding",
+_GOES_ON = _any(r"^(?:and|but|also|so|then|what about|how about|what if)\b")
+_PRONOUN = _any(r"\b(?:that|this|it|its|those|these|they|them|the same(?! as\b)|such|above)\b")
+_EXPLETIVE = _any(r"\bis it (?:true|correct|right|a crime|an offence|illegal|legal|lawful|possible|necessary|allowed|punishable|mandatory|compulsory)\b(?: that\b)?",
+                  r"\bit is (?:true|said|correct)\b(?: that\b)?", r"\b(?:say|says|said|mean|means|so|such|held|provides?) that\b")
+_NO_TOPIC = _any(r"(?:non)?(?:bail|cogni[sz]|compound)able", r"more|further|again|else|held|differen(?:ce|t)|differs?|compared?|corresponding",
                  r"(?:judg(?:e)?ment|ruling|decision)s?|cases|court|supreme|high")
 _LEGAL = _any(r"\b(?:law|laws|legal(?:ly)?|illegal|lawful|court|courts|judge|judges|police|crimes?|criminal|offen[cs]es?|punish\w*|penalt\w*|arrest\w*|"
               r"bail|fir|trial|accused|convict\w*|acquit\w*|evidence|witness\w*|murder\w*|theft|rape\w*|assault\w*|fraud|cheat\w*|dowry|custody|"
@@ -79,8 +86,8 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
     laws = [a for a in e.acts if a in ACTS]
     reasoning = _REASONING.search(text) is not None
 
-    # "should I do that", "what was held in it": what is meant has to be known before anything else can be decided
-    if not (named or e.acts or e.cases or e.unknown_act) and _points_back(text, e, has_history=has_history):
+    # "should I do that", "is that still an offence under the BNS?": what is meant has to be known before anything else is decided
+    if _points_back(text, e, has_history=has_history):
         return "follow_up"
     if _ADVICE.search(_POLITE.sub(" ", text)):
         return "advice_seeking"
@@ -88,11 +95,12 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
         return "case_law"
     if _COMPARE.search(text) or _CHANGED.search(text) and (named or len(laws) > 1):
         return "compare"
+    if named and laws and not reasoning and _CROSSWALK.search(text):
+        return "crosswalk"
+    reasoning = reasoning or _OLD_CASES.search(text) is not None
+    if (laws or named) and not reasoning and _STATUS.search(text):
+        return "temporal_status"
     if laws and not reasoning:
-        if named and _CROSSWALK.search(text):
-            return "crosswalk"
-        if _STATUS.search(text):
-            return "temporal_status"
         old_and_new = any(ACTS[a].repealed_on for a in laws) and any(not ACTS[a].repealed_on for a in laws)
         if named and old_and_new and len(e.provisions) == 1:
             return "crosswalk"  # "302 IPC in BNS"
@@ -101,8 +109,7 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
     if named and not reasoning and len(e.words) <= (0 if _ASKS_MORE.search(text) else _MAX_LOOKUP_WORDS):
         dated = filters.as_of or e.dates.end or e.dates.problem
         return "temporal_status" if dated and laws else "exact_lookup"
-    if not named and not e.unknown_act and (_points_back(text, e, has_history=has_history) or
-                                            has_history and (e.bare_section or not e.words)):
+    if has_history and not named and not e.unknown_act and (e.bare_section or not e.words):
         return "follow_up"
     if e.bare_section and not reasoning and len(e.words) <= _MAX_LOOKUP_WORDS:
         return "exact_lookup"
@@ -118,12 +125,17 @@ def _is_case_name(text: str, entities: Entities) -> bool:
 
 
 def _points_back(text: str, entities: Entities, *, has_history: bool) -> bool:
-    """Without an earlier question, only what makes no sense alone is a follow-up."""
-    if not _BACK.search(text):
-        return False
+    """Whether the question means something said before. Without an earlier question, only what makes no sense alone counts."""
+    names = act_names(text)
+    before_names = _EXPLETIVE.sub(" ", text[:names[0][0]] if names else text)  # "is the BNS in force and when did it start"
+    pronoun = _PRONOUN.search(before_names) is not None
     if has_history:
-        return len(entities.words) <= _MAX_LOOKUP_WORDS
-    return not entities.bare_section and all(_NO_TOPIC.fullmatch(w) for w in entities.words)
+        return (pronoun or _GOES_ON.search(text) is not None) and len(entities.words) <= _MAX_LOOKUP_WORDS
+    alone = not (entities.provisions or entities.acts or entities.cases or entities.unknown_act or entities.bare_section)
+    no_topic = all(_NO_TOPIC.fullmatch(w) for w in entities.words)
+    if alone or entities.acts and not entities.provisions:  # "and under the BNS?", "is that an offence under the BNS?"
+        return no_topic and (pronoun or _GOES_ON.search(text) is not None)
+    return pronoun and no_topic and len(entities.provisions) == 1 and _COMPARE.search(text) is not None  # "how is that different from 304 IPC?"
 
 
 @functools.cache

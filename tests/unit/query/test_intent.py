@@ -86,3 +86,31 @@ def test_legal_words():
 ])
 def test_only_a_clear_lead_narrows_or_refuses(intent, lead, text, settled):
     assert settle(intent, lead, text, min_lead=.03, scope_lead=.05) == settled
+
+
+@pytest.mark.parametrize("question", [
+    "how is that different from 304 IPC?", "is that still an offence under the BNS?", "and section 304 IPC?", "what about section 304 IPC?",
+    "what was held in it?", "should I do that?",
+])
+def test_with_an_earlier_question_a_reference_back_is_resolved_first(question):
+    assert by_rules(read_entities(question, TODAY), question, SearchFilters(), has_history=True) == "follow_up"
+
+
+@pytest.mark.parametrize(("question", "intent"), [
+    ("how is that different from 304 IPC?", "follow_up"),
+    ("is that still an offence under the BNS?", "follow_up"),
+    ("What is the IT Act?", None),  # not "it"
+    ("Is it true that IPC 302 is repealed?", "temporal_status"),
+    ("Is it true that the BNS is in force?", "temporal_status"),
+    ("Is the BNS in force and when did it start?", "temporal_status"),
+    ("how does IPC 302 differ from its successor?", "compare"),
+    ("is it a crime to steal a car", None),
+    ("is IPC 420 same as BNS 318", "compare"),
+    ("Is an FIR under IPC 420 valid now?", "conceptual"),
+    ("Does IPC 302 still apply to old offences?", "conceptual"),
+    ("Is section 66A IT Act in force?", "temporal_status"),
+    ("Section 302 IPC", "exact_lookup"),
+    ("FIR No. 123 IPC 420 cheating", "exact_lookup"),  # a file number, not a question about an old case
+])
+def test_without_an_earlier_question(question, intent):
+    assert by_rules(read_entities(question, TODAY), question, SearchFilters(), has_history=False) == intent

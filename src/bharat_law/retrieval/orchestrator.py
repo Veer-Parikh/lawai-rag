@@ -37,7 +37,7 @@ from bharat_law.query.fastpath import Fast, fast_answer
 from bharat_law.query.types import QueryPlan
 from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
-from bharat_law.retrieval.gate import assess
+from bharat_law.retrieval.gate import assess, doubt
 from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import can_skip, make_reranker, reranker_spec
 from bharat_law.retrieval.search import Searcher
@@ -154,7 +154,7 @@ class Retriever:
                     span.set_attribute("route", "fast")
                     timings["total"] = round((time.perf_counter() - started) * 1000, 2)
                     logger.info("answered %s from the records: %s in %.0f ms", plan.raw_hash[:12], fast.gate.tier, timings["total"])
-                    return RetrievalResult([], fast.evidence, fast.gate, timings, self._config_hash, index.corpus_version, False,
+                    return RetrievalResult([], fast.evidence, doubt(fast.gate, plan.doubts), timings, self._config_hash, index.corpus_version, False,
                                            tuple(warnings), route="fast", answer=fast.answer)
             span.set_attribute("route", "search")
             with timed("models"):
@@ -188,8 +188,8 @@ class Retriever:
                         warnings.append(f"{len(evidence) - len(kept)} piece(s) of evidence did not fit the size limit.")
                     evidence = kept
             with timed("gate"):
-                gate = assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of,
-                              absent=collected.absent, unknown_act=plan.unknown_act)
+                gate = doubt(assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of,
+                                    absent=collected.absent, unknown_act=plan.unknown_act), plan.doubts)
             span.set_attribute("tier", gate.tier)
             span.set_attribute("evidence", len(evidence))
         timings["total"] = round((time.perf_counter() - started) * 1000, 2)
