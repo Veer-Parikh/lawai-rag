@@ -35,5 +35,6 @@ Two decision records exist:
 | [0005](0005-acquisition-contracts.md) | Accepted | Acquisition contracts; India Code, MHA and PIB are manual-only (inbox importer), T1 is curated |
 | [0006](0006-official-copies-from-other-government-sites.md) | Accepted | Accept five Act copies from other government sites, cited as such |
 | [0007](0007-indexing-contracts.md) | Accepted | Indexing contracts: server-side BM25, ONNX Runtime directly, a reusable vector store, verified alias |
+| [0008](0008-retrieval-pipeline.md) | Accepted | Retrieval pipeline: a small reranker, looked-up sections, reserved places for Acts, `POST /search` |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

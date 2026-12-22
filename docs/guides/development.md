@@ -10,7 +10,7 @@
 | Tesseract | optional | OCR of scanned PDFs: `pip install -e ".[ocr]"` plus the binary on PATH; without it scanned pages are marked `needs_ocr`/`partial` and retried on a later run |
 
 The embedding model (about 34 MB, pinned revision) is downloaded from Hugging Face into `data_dir/models` on the first
-`embed` run. The reranker arrives in Phase 4.
+`embed` run, and the reranker (about 25 MB) with the first search.
 
 ## Setup (PowerShell)
 
@@ -72,6 +72,15 @@ stop it with Ctrl-C at any time.
 
 `index` exits 1 and leaves the alias alone when verification fails; the problems are in the JSON it prints. Background:
 [embeddings and indexing](../learn/embeddings-and-indexing.md).
+
+## Searching (Phase 4)
+
+```powershell
+python -I -m bharat_law.benchmarks.smoke [--only ID ...] [--repeat N] [--out report.json]   # needs the compose stack
+```
+
+It prints the evidence, the verdict and the timings for 40 questions, and exits 1 when an expected section is missing. Run it before
+and after a change in `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
 
 ## Everyday workflow
 

@@ -237,7 +237,8 @@ recall–latency–memory triangle, measured curves) and `docs/learn/quantizatio
 
 ## Phase 4: Hybrid retrieval
 
-**Depends on:** Phases 2 and 3.
+**Depends on:** Phase 2. Built before Phase 3, which needs all T3 vectors and an idle CPU
+([ADR-0008](../../decisions/0008-retrieval-pipeline.md), which also changes the default reranker and makes `/search` a `POST`).
 
 **Tasks:**
 

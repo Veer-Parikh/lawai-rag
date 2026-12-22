@@ -6,7 +6,7 @@ citation checks and storage. The frontend consumes typed JSON and holds no legal
 
 The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-layout-eval-at-end.md),
 [roadmap](../superpowers/plans/2026-12-21-revamp-roadmap.md)). This page describes what runs **today**
-(Phase 2: the index exists, no route searches it yet) and, at the end, the target pipeline the later phases build.
+(Phase 4: `POST /search` returns evidence; no route calls the LLM yet) and, at the end, the target pipeline the later phases build.
 
 ```text
  Browser (frontend-next, :3000) ──HTTP/JSON + Bearer token──► FastAPI  bharat_law.api.app:app (:8000)
@@ -32,7 +32,9 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `legal/` | The reference layer that makes this a change monitor rather than a chatbot (below). |
 | `sources/` | Where documents come from (Phase 1): `registry.py` (host allowlist + per-host access policy from `manifests/access.yaml`; manual-only hosts are refused before any request), `http.py` (`PoliteClient`: per-host spacing, retries with Retry-After, Range resume, redirect checks, magic-byte checks), `raw.py` (immutable `RawStore`, disk floor), `manifests.py` + `manifests/*.yaml` (curated T0–T2 lists), adapters `t0.py`, `t1.py`, `t2.py` (Law Commission crawler), `sc_aws.py` / `hc_aws.py` (AWS Open Data judgments), `domains.py`, `watch.py` (change watch), and `crosswalk_tables.py` (rebuilds the crosswalk seed). |
 | `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2: `chunking/` (one strategy per kind of text), `chunk.py`, `embed.py`, `index.py` (the three stages), `parent_store.py`, `vector_store.py`, `embedder.py` (ONNX), `legal_text.py` (normalisation for BM25). |
-| `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. Search arrives in Phase 4. |
+| `query/` | `types.py`: `QueryPlan` from raw text, with the sections the question names. Phase 5 adds intent and rewriting. |
+| `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `evidence.py`, `trim.py` and `gate.py`; `filters.py` holds the legal-date conditions. |
+| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 40 questions against the live index. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -81,9 +83,21 @@ Every route is a root span (FastAPI instrumentation). Pipeline steps open child 
 fingerprint of the effective settings, so runs with different flags can be told apart.
 Walkthrough: [docs/learn/observability.md](../learn/observability.md).
 
+## Retrieval (Phase 4)
+
+```text
+question ─► dense + BM25 over everything ──┐
+        ├─► dense + BM25 over Acts only ───┴► fuse (30, at least 10 from Acts) ► rerank (8)
+        └─► sections named in the question: looked up ────────────────────────► evidence (≤ 5) ► trim ► gate
+```
+
+Qdrant returns chunk ids; the text comes from the read-only `ParentStore` of the same corpus version. Models and SQLite run in worker
+threads. Decisions: [ADR-0008](../decisions/0008-retrieval-pipeline.md). Background:
+[hybrid search](../learn/hybrid-search.md), [reranking](../learn/reranking.md).
+
 ## Failure behaviour
 
-The API starts and serves the legal catalog with Qdrant, Redis or the Gemini key missing. `/health`
+The API starts and serves the legal catalog with Qdrant, Redis or the Gemini key missing; `/search` then answers 503. `/health`
 always answers 200 and reports each dependency as `up`/`down` (or `configured`/`missing` for Gemini).
 Admin login without `BL_AUTH__ADMIN_PASSWORD` is a 503 that names the variable.
 

@@ -43,6 +43,12 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_INDEX__CORPUS_VERSION` / `BL_INDEX__ALIAS` / `BL_INDEX__MAX_CHUNKS` | `v1` / `chunks` / `3000000` | Collection `<alias>_<version>`, read through the alias; corpus cap (R8) |
 | `BL_INDEX__UPSERT_BATCH` / `BL_INDEX__UPSERT_WORKERS` / `BL_INDEX__TIMEOUT_S` | `256` / `2` / `120` | Bulk upload |
 | `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | `16` / `128` | HNSW graph density and build effort |
+| `BL_RETRIEVAL__PER_SEARCH` / `__CANDIDATES` / `__RERANK_TOP` | `50` / `30` / `8` | Results per search, kept after fusion, returned after reranking |
+| `BL_RETRIEVAL__STATUTE_CANDIDATES` | `10` | Places among the candidates kept for Acts |
+| `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `128` / `5` | Fusion and search effort |
+| `BL_RETRIEVAL__RERANK_MAX_TOKENS` / `__RERANK_BATCH` / `__SKIP_MARGIN` / `__SKIP_CHECK` | `256` / `8` / `0.2` / `3` | Reranking, and when to skip it |
+| `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `2` / `2` / `2500` | Size of the evidence |
+| `BL_RETRIEVAL__THREADS` | `4` | Threads per model call |
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
@@ -142,6 +148,21 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `kind` | keyword | As above |
 | `doc_id` | keyword, no HNSW links | Used to replace a document's points |
 | `parent_id`, `anchor`, `chunker` | none | Lead back to the `ParentStore` |
+
+## Evidence (`retrieval/types.py`, Phase 4)
+
+What an answer may cite. `status` is worked out for the day asked about (`as_of`, or today) from `legal/acts.py`:
+
+| Status | Meaning |
+| --- | --- |
+| `in_force`, `partly_in_force`, `repealed`, `not_yet_in_force` | A section of one of the six dated Acts (T0) |
+| `not_in_force` | The matched clauses were never commenced (BNS s. 106(2)) |
+| `undated` | Inserted by an amendment whose date is not curated (IPC 498A); shown, but never as certain |
+| `consolidated_text` | An Act without dated versions (T1); the note gives the date of the copy |
+| `judgment`, `explanatory` | Not legislation |
+
+`notes` hold what a reader must know: repeal date, clauses not in force, corresponding sections and whether that mapping was
+verified, and that a section was shortened.
 
 ## Enumerations (`legal/evidence.py`, `legal/documents.py`)
 

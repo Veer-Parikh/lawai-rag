@@ -36,6 +36,10 @@ Phase 4 needs neither. Phase 3 later changes only `hnsw_ef` and quantization set
    reduced to whole matched clauses and marked `trimmed`.
 5. **Weighted fusion is client-side only.** The settings refuse `weighted` with `server`.
 
+6. **Changed while building,** after the first smoke run (31 of 40): sections a question names are looked up, Acts keep reserved
+   places, one document gives at most two passages, and a skipped reranking still scores the top three for the gate.
+   Relations are `successor` only; the new section names its predecessor in a note.
+
 ## Review Focus
 
 - "Section 999 IPC" (no such section): LOW with a reason, never a nearby section presented as the answer.
@@ -61,8 +65,8 @@ Phase 4 needs neither. Phase 3 later changes only `hnsw_ef` and quantization set
 - `RetrievalSettings`: `per_search=50, candidates=30, rerank_top=8, rrf_k=60, dense_weight=0.5, hnsw_ef=128, postfilter_factor=5, rerank_max_tokens=256, rerank_batch=8, skip_margin=0.2, max_expansions=2, max_evidence=5, context_tokens=2500`.
 - `RerankerFlags.model`; `RetrievalFlags` refuses `weighted` + `server`.
 
-- [ ] Tests: `matches` for each field; `as_of` admits BNS 103 on 2024-07-01 and not on 2024-06-30; IPC 302 on 2024-06-30 and not on 2024-07-01; never `not_in_force`; admits `inserted_later`; leaves T1, reports and judgments alone; empty filters give `None`; the weighted/server combination raises.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] Tests: `matches` for each field; `as_of` admits BNS 103 on 2024-07-01 and not on 2024-06-30; IPC 302 on 2024-06-30 and not on 2024-07-01; never `not_in_force`; admits `inserted_later`; leaves T1, reports and judgments alone; empty filters give `None`; the weighted/server combination raises.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 2: Search and fusion
 
@@ -74,8 +78,8 @@ Phase 4 needs neither. Phase 3 later changes only `hnsw_ef` and quantization set
 - `Searcher(client, collection, settings)`: `async dense(vector, filters, limit)`, `async bm25(text, filters, limit)`, `async server_hybrid(vector, text, filters, limit)`.
 - `ParentStore(path, read_only=False)` (missing file raises `FileNotFoundError`), `get_chunks(ids)`, `parents_by_anchor(anchors) -> dict[str, list[Parent]]`.
 
-- [ ] Tests: RRF by hand (`1/61 + 1/62`), ties keep a stable order; weighted with one empty list; two chunks of one anchor in one document both stay, the second document's copy goes; the read-only store refuses writes.
-- [ ] Fail, implement, pass, commit.
+- [x] Tests: RRF by hand (`1/61 + 1/62`), ties keep a stable order; weighted with one empty list; two chunks of one anchor in one document both stay, the second document's copy goes; the read-only store refuses writes.
+- [x] Fail, implement, pass, commit.
 
 ### Task 3: Reranker
 
@@ -84,8 +88,8 @@ Phase 4 needs neither. Phase 3 later changes only `hnsw_ef` and quantization set
 **Produces:** `RerankerSpec(name, repo, revision, onnx_file, high, medium)`, `RERANKERS`, `make_reranker(settings) -> Reranker`,
 `Reranker.score(query, texts) -> list[float]` (sigmoid, input order), `can_skip(dense, bm25, margin) -> bool`.
 
-- [ ] Tests with a fake session: order restored after length sorting; only inputs the model declares are fed; empty input; `can_skip` needs the same top section and a BM25 lead of `margin`.
-- [ ] Fail, implement, pass, commit.
+- [x] Tests with a fake session: order restored after length sorting; only inputs the model declares are fed; empty input; `can_skip` needs the same top section and a BM25 lead of `margin`.
+- [x] Fail, implement, pass, commit.
 
 ### Task 4: Expand, trim, gate
 
@@ -97,9 +101,9 @@ Phase 4 needs neither. Phase 3 later changes only `hnsw_ef` and quantization set
 - `trim(evidence, query, count_tokens, settings) -> list[Evidence]`.
 - `assess(evidence, cited, *, reranked, spec) -> Gate(tier, reasons, top_score)`.
 
-- [ ] Gate tests: nothing → LOW; score bands; every cited section missing → LOW; one of two missing → at most MEDIUM; reranking skipped → MEDIUM, HIGH only when the top evidence is a cited section; `undated`, `not_in_force`, or only explanatory text → at most MEDIUM.
-- [ ] Trim tests: total ≤ budget; statutes whole if they fit; judgment sentences keep their order and include the matched chunk's best sentences; cuts marked with "…".
-- [ ] Fail, implement, pass, commit.
+- [x] Gate tests: nothing → LOW; score bands; every cited section missing → LOW; one of two missing → at most MEDIUM; no score at all (`rerank=never`) → MEDIUM, a named section that is shown → HIGH; `undated`, `not_in_force`, or only explanatory text → at most MEDIUM.
+- [x] Trim tests: total ≤ budget; statutes whole if they fit; judgment sentences keep their order and include the matched chunk's best sentences; cuts marked with "…".
+- [x] Fail, implement, pass, commit.
 
 ### Task 5: Orchestrator and API
 
@@ -109,15 +113,15 @@ Phase 4 needs neither. Phase 3 later changes only `hnsw_ef` and quantization set
 **Produces:** `Retriever(client, settings, *, embedder=None, reranker=None, count_tokens=None, crosswalk=None)`, `async retrieve(plan) -> RetrievalResult`,
 `async close()`; `RetrievalUnavailable`; `POST /search {query, filters, debug}` → 503 with a reason when Qdrant, the index or the store is missing.
 
-- [ ] Unit tests with fakes: each flag changes the stages that run; timings for every stage; missing rows give a warning; embedder mismatch raises; the event loop is not blocked by the reranker; no query text in spans or logs.
-- [ ] Infra tests: filters never leak (pre- and post-filter agree with `matches`), client and server fusion agree on the top result, `as_of` excludes the other law.
-- [ ] Fail, implement, pass, commit.
+- [x] Unit tests with fakes: each flag changes the stages that run; timings for every stage; missing rows give a warning; embedder mismatch raises; the event loop is not blocked by the reranker; no query text in spans or logs.
+- [x] Infra tests: filters never leak (pre- and post-filter agree with `matches`), client and server fusion agree on the top result, `as_of` excludes the other law.
+- [x] Fail, implement, pass, commit.
 
 ### Task 6: Smoke queries, measurements, write-up
 
 **Files:** Create `src/bharat_law/benchmarks/{__init__,smoke}.py`, `smoke_queries.yaml`; `docs/learn/{hybrid-search,reranking}.md`; ADR-0008; audit; update
 API reference, data contracts, overview, development guide, `skills/rag.md`, `AGENTS.md` §5–6, roadmap order note, changelog, current state.
 
-- [ ] ~40 queries over all intents with an optional `expect` anchor; `python -I -m bharat_law.benchmarks.smoke` prints top results, tier, timings (p50/p95) and exits 1 when an expected anchor is missing.
-- [ ] Set gate bands from the smoke scores (they are provisional until Phase 11), measure latency, record that the embedding run was active.
+- [x] ~40 queries over all intents with an optional `expect` anchor; `python -I -m bharat_law.benchmarks.smoke` prints top results, tier, timings (p50/p95) and exits 1 when an expected anchor is missing.
+- [x] Set gate bands from the smoke scores (they are provisional until Phase 11), measure latency, record that the embedding run was active.
 - [ ] Full tests, fresh review of the branch diff, fixes, commit.
