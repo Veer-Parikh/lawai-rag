@@ -117,6 +117,14 @@ def test_curated_act_dates_are_part_of_the_fingerprint(settings, monkeypatch):
     assert fingerprint(record, settings) != before
 
 
+def test_only_acts_are_chunked_again_when_the_statute_chunker_changes(settings, monkeypatch):
+    act, judgment = make_record("indiacode:BNS", text_path="x.txt"), make_record("sc:1", tier="t3", authority="judgment", doc_type="judgment", text_path="x.txt")
+    before = [fingerprint(r, settings) for r in (act, judgment)]
+    monkeypatch.setattr("bharat_law.ingest.chunk.STATUTE_VERSION", "v99")
+    after = [fingerprint(r, settings) for r in (act, judgment)]
+    assert after[0] != before[0] and after[1] == before[1]
+
+
 @pytest.fixture
 def add_case(settings, registry):
     def _add(cited=(), text="+ CRL.M.C. 1/2025\nThe petition is allowed.", sha="a", **extra):

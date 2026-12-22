@@ -20,13 +20,15 @@ from bharat_law.ingest.models import Chunked
 from bharat_law.legal.acts import ACTS, provision_status
 from bharat_law.legal.provisions import ParsedSection, heading_mismatches, split_act
 
-VERSION = "v2"
+VERSION = "v3"  # also of the section splitter, legal/provisions.py
 _MAX_WRONG_HEADINGS = 0.1  # share of headings that may differ from the contents list before the parse is rejected
 
 _SUBSECTION = re.compile(r"\((\d{1,3})([A-Z]{0,2})\)")
 _BRACKET_BEFORE = re.compile(r"\s*\d{0,2}\s*\[?$")
 _DASHES = "—–―⎯-"
-_CLAUSES = re.compile(
+# What may stand before a new sub-section: the end of a sentence or clause, the stars of an omitted clause, a page heading of the Constitution.
+_CLAUSE_END = re.compile(rf"(?:[.;:\]*{_DASHES}]|[.;:]\s*[”\"’]|[;,]\s+(?:and|or)|\(Part\s+[IVXLC]+[A-Z]{{0,2}}\.[^()]{{0,90}}\))$")
+PARTS = re.compile(
     r"(?P<proviso>(?<=[.:;—–\]])\s*(?:\d{0,2}\[)?Provided\s+(?:further\s+|also\s+)?that\b)"
     r"|(?P<explanation>(?<=[.:;—–\])])\s*(?:\d{0,2}\[)?Explanation\s*(?:\d{1,2}|[IVX]{1,4})?\s*\.?\s*[—–―-])"
     r"|(?P<exception>(?<=[.:;—–\])])\s*(?:\d{0,2}\[)?Exception\s*(?:\d{1,2}|[IVX]{1,4})?\s*\.?\s*[—–―-])"
@@ -56,6 +58,11 @@ def act_code_for(record: DocumentRecord) -> str:
     return next((code for code in ACTS if code.lower() == prefix), slug)
 
 
+def ends_clause(before: str) -> bool:
+    """Whether a new sub-section may begin after this text."""
+    return _CLAUSE_END.search(before[-120:].rstrip()) is not None
+
+
 def subsection_starts(text: str) -> list[tuple[int, str]]:
     """Offsets of "(1)", "(2)", "(2A)" that open a sub-section: they come in sequence and follow the end of a sentence or
     clause, unlike a cross-reference ("sub-sections (2), (3) and (4) of section 5")."""
@@ -72,8 +79,7 @@ def subsection_starts(text: str) -> list[tuple[int, str]]:
                 continue
         else:
             in_sequence = (n in (number + 1, number + 2) and not letter) or (n == number and letter > suffix)
-            clause_end = before[-1:] in tuple(".;:]" + _DASHES) or re.search(r"[;,]\s+(?:and|or)$", before)
-            if not in_sequence or not clause_end or re.match(r"(?:of|or|and|to|above|below)\b|[,;.]", after):
+            if not in_sequence or not ends_clause(before) or re.match(r"(?:of|or|and|to|above|below)\b|[,;.]", after):
                 continue
         starts.append((begin, f"({n}{letter})"))
         number, suffix = n, letter
@@ -81,7 +87,7 @@ def subsection_starts(text: str) -> list[tuple[int, str]]:
 
 
 def _split_clauses(label: str, kind: str, text: str) -> Iterator[Part]:
-    matches = list(_CLAUSES.finditer(text))
+    matches = list(PARTS.finditer(text))
     first = matches[0].start() if matches else len(text)
     if text[:first].strip():
         yield Part(label, kind, text[:first].strip())

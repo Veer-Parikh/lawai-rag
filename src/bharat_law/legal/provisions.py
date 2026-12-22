@@ -30,15 +30,26 @@ from dataclasses import dataclass, replace
 _CANDIDATE = re.compile(
     r"(?m)^[ \t]*"
     r"(?P<margin>[A-Z][\w,’'\-]*(?:[ \t]+[\w,’'\-]+){0,4}\.?[ \t]+)?"
-    r"(?:(?P<bracket>\d{0,2}\[)|\d(?=\d{3}[A-Z]{0,3}\.))?"
-    r"(?P<num>\d{1,3})(?P<suffix>[A-Z]{0,3})(?:\.|(?(bracket)(?=[ \t])|\.))"
+    r"(?:(?P<bracket>\d{0,2}\*?\[)|\d(?=\d{3}[A-Z]{0,3}\.))?"
+    r"(?P<num>\d{1,3})(?P<suffix>(?:-(?=[A-Z]))?[A-Z]{0,3})(?:\.|(?(bracket)(?=[ \t])|\.))"
     r"[ \t]*(?:[—–]+[ \t]*|\n?\d{0,2}\n?\[(?=[A-Z]))?(?=[A-Z“\"(\[‘'])"
 )
 _FOOTNOTE_START = re.compile(
     r"^(?:Subs|Ins|Omitted|Rep|Added|Renumbered|Vide|See|Cl|Certain\s+words|The\s+words|"
     r"Words?\s+(?:[“\"'‘]|and\s+(?:letters?|figures?|brackets?)|omitted|subs|ins)|"
     r"Inserted|Substituted|Now\s+see|For\s+the\s+words)\b"
+    r"|^(?i:Cf\.|(?:This|The)\s+Act\s+has\s+been\s+(?:extended|amended)|The\s+original\s+words|(?:S\.|Art\.|Arts\.|Section)\s*\d+[A-Z]*\s+(?:(?:re-?)?numbered|ins\.|omitted)"
+    r"|(?:The\s+)?(?:(?:first|second|third|last)\s+)?(?:sub-)?(?:sections?|clauses?|cls?\.|provisos?|explanations?|illustrations?|headings?|brackets?|words?|entry|paragraphs?)\b"
+    r"[^—–\n]{0,90}\b(?:omitted|ins|inserted|subs|rep|added|(?:re-?)?(?:numbered|lettered))\b)"
 )
+_ENDS_OPEN = re.compile(r"(?:[^.)\]”\s]|\bw\.e\.f\.|\bs\.|\bss\.|\bNo\.)\s*$")  # a footnote that goes on in the next line
+_MAX_FOOTNOTE_LINES = 4
+_RULED = re.compile(r"struck\s+down|unconstitutional|ultra\s+vires", re.IGNORECASE)
+# India Code prints what a State changed for itself after the section: "STATE AMENDMENT / Maharashtra / Amendment of section 156.—In section
+# 156 ...", often longer than the section, and sections that only that State has ("379A").
+_STATE_BLOCK = re.compile(r"(?m)^[ \t]*STATE[ \t]+AMENDMENTS?\b")
+_REPEALED = re.compile(r"\[?[^\n\]]{0,110}\]\s*[.—–-]*\s*(?:Rep\.|Omitted)")  # listed as "[Repealed.]", or in a range: "161 to 165A"
+_EDIT = re.compile(r"^(?:Amendments?|Insertion|Substitution|Omission)\s+of\b", re.IGNORECASE)
 # The rule under a Gazette page header is a run of underscores, and the page's first line of text can follow it on
 # the same line: drop the header, keep that text.
 _GAZETTE_PAGE = re.compile(r"THE GAZETTE OF IN")
@@ -58,7 +69,7 @@ _REASONS_HEADING = re.compile(r"\s*STATEMENT\s+OF\s+OBJECTS\s+AND\s+REASONS\b")
 # Words that are followed by a number without starting a section ("Explanation 2.—").
 _NOT_A_MARGIN = re.compile(r"^(?:Explanation|Exception|Illustration|Section|Article|Chapter|Part|Schedule|Order|Rule|Form)s?\b",
                            re.IGNORECASE)
-_CONTENTS_ENTRY = re.compile(r"(?m)^[ \t]*(?:\d{0,2}\[)?(\d{1,3}[A-Z]{0,3})\.[ \t]+([A-Z][^\n]+)")
+_CONTENTS_ENTRY = re.compile(r"(?m)^[ \t]*(?:\d{0,2}\[)?(\d{1,3}(?:-(?=[A-Z]))?[A-Z]{0,3})\.[ \t]*((?:\d{0,2}\[)?[“\"‘\[]?[A-Z][^\n]+)")
 # India Code: "Facts admitted need not be proved. –– No fact ..."
 _INDIA_CODE_HEADING = re.compile(r"^(?P<heading>[A-Z][^\n]{2,160}?)\.\s*(?:––|—|–)\s*")
 
@@ -131,11 +142,23 @@ def _operative_text(pages: list[str]) -> list[str]:
 
 def _clean(text: str) -> str:
     text = _RULE.sub("", _NOISE_LINE.sub("", _GAZETTE_HEADER.sub("", text)))
-    # Amendment footnotes ("1. Subs. by Act 4 of 1938 ...") sit at page bottoms.
-    lines = [
-        line for line in text.split("\n")
-        if not (re.match(r"^\s*\d{1,2}\.\s*", line) and _FOOTNOTE_START.match(re.sub(r"^\s*\d{1,2}\.\s*", "", line)))
-    ]
+    # Amendment footnotes ("1. Subs. by Act 4 of 1938 ...") sit at page bottoms, some of them over several lines.
+    lines: list[str] = []
+    printed = text.split("\n")
+    at = 0
+    while at < len(printed):
+        numbered = re.match(r"^\s*\d{1,2}\.\s*", printed[at])
+        if not (numbered and _FOOTNOTE_START.match(printed[at][numbered.end():])):
+            lines.append(printed[at])
+            at += 1
+            continue
+        end = at + 1
+        while end < min(at + _MAX_FOOTNOTE_LINES, len(printed)) and _ENDS_OPEN.search(printed[end - 1]) and printed[end].strip() \
+                and not re.match(r"^\s*\d{1,2}(?:\.|\s*$)", printed[end]):
+            end += 1
+        if _RULED.search(" ".join(printed[at:end])):  # says that a court struck something down: a reader has to see that
+            lines += printed[at + 1:end]
+        at = end
     return re.sub(r"[ \t]+", " ", "\n".join(lines))
 
 
@@ -168,19 +191,31 @@ def parse_sections(pages: list[str], *, min_sections: int = 5) -> list[ParsedSec
         position += len(page) + 1
     full = "\n".join(cleaned)
 
+    listed = _contents(pages)
+    blocks = [m.start() for m in _STATE_BLOCK.finditer(full)] if listed else []
+    central: set[str] = set()  # sections found under the heading that the contents list gives them
+    last_central = -1
     candidates: list[_Candidate] = []
     for match in _CANDIDATE.finditer(full):
-        following = full[match.end(): match.end() + 40]
+        following = full[match.end(): match.end() + 120]
         if _FOOTNOTE_START.match(following):
             continue
         margin = (match.group("margin") or "").strip()
-        if margin and (re.search(r"\d", margin) or _NOT_A_MARGIN.match(margin)):
+        if margin and (re.search(r"\d", margin) or _NOT_A_MARGIN.match(margin) or _EDIT.match(margin)):
             continue
+        label = match.group("num") + match.group("suffix").removeprefix("-")
+        titled = _same_heading(listed.get(label, ""), following)
+        if any(last_central < block < match.start() for block in blocks) and (
+                label in central or not titled and (label in listed or match.group("suffix")) and not _REPEALED.match(following)):
+            continue  # what a State changed for itself: a section again, or one that the Act does not have
+        if titled or not match.group("suffix"):
+            central.add(label)
+            last_central = match.start()
         candidates.append(_Candidate(
             boundary=match.start(),
             body_start=match.end(),
             num=int(match.group("num")),
-            suffix=match.group("suffix"),
+            suffix=match.group("suffix").removeprefix("-"),
             margin=margin,
         ))
         glued = match.group("num")
@@ -261,11 +296,14 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z]{3,}", text.lower()))
 
 
-def heading_mismatches(pages: list[str], sections: list[ParsedSection]) -> tuple[int, list[str]]:
-    """Compare the headings found with the Act's own arrangement of sections: (number compared, sections that differ).
+def _same_heading(listed: str, found: str) -> bool:
+    """Whether a text begins like the heading in the contents list."""
+    expected, words = _words(listed), _words(found[: len(listed) + 20])
+    return bool(expected) and len(expected & words) >= 0.5 * len(expected)
 
-    A parser that slips by one section still returns a complete-looking list of numbers; its headings give it away.
-    """
+
+def _contents(pages: list[str]) -> dict[str, str]:
+    """The Act's own arrangement of sections: number -> heading; empty if it has none before the enacting formula."""
     start = _start_of_text(pages)
     listed: dict[str, str] = {}
     contents = pages[: start[0]] if start else []
@@ -273,7 +311,16 @@ def heading_mismatches(pages: list[str], sections: list[ParsedSection]) -> tuple
     first = next((i for i, page in enumerate(contents) if _CONTENTS.search(page)), 0)
     for page in contents[first:]:
         for number, heading in _CONTENTS_ENTRY.findall(page):
-            listed.setdefault(number, heading)  # Orders and rules, listed after the sections, reuse the numbers
+            listed.setdefault(number.replace("-", ""), heading)  # Orders and rules, listed after the sections, reuse the numbers
+    return listed
+
+
+def heading_mismatches(pages: list[str], sections: list[ParsedSection]) -> tuple[int, list[str]]:
+    """Compare the headings found with the Act's own arrangement of sections: (number compared, sections that differ).
+
+    A parser that slips by one section still returns a complete-looking list of numbers; its headings give it away.
+    """
+    listed = _contents(pages)
     compared, different = 0, []
     for section in sections:
         expected, found = _words(listed.get(section.number, "")), _words(section.heading or "")
