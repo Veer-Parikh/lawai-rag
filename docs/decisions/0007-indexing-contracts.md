@@ -34,15 +34,21 @@ match exactly, and BM25 has to treat documents and queries alike. The spec left 
    indexer refuses to add vectors from another model.
 3. Anchors extend the `act:<CODE>:s<n>` form used since Phase 1:
    - clauses: `act:BNS:s103(1)`, then `:prov1`, `:expl1`, `:exc1`, `:ill1`; Articles: `act:COI:a21`;
-   - schedules: `act:<CODE>:sch:pg<n>`;
+   - outside the sections: `act:<CODE>:preamble`, schedules `act:<CODE>:sch:pg<n>`, and `act:<CODE>:sor:pg<n>` for the
+     Bill's Statement of Objects and Reasons (`kind="reasons"`, which is not law and has no dates);
    - judgments: `<doc_id>:p<paragraph>`, or `:pg<page>` where paragraphs are not numbered; reports: `doc:<doc_id>:p<n>`.
 4. Legal time in the payload follows R2. T0 provisions carry `effective_from` / `effective_to` from `legal/acts.py`. A
-   provision that was never commenced (BNS s. 106(2)) carries `not_in_force` and no dates. Other Acts carry only
-   `text_as_of`, never a claim about being in force.
+   provision that was never commenced (BNS s. 106(2)) carries `not_in_force` and no dates. A section with
+   a letter (IEA 65B) was inserted by an amendment whose date is not curated: it carries `inserted_later` instead of
+   `effective_from`. Every consolidated copy carries `text_as_of`; for Acts outside T0 that is the only date.
 5. Every stage is idempotent and resumable. The ledger key names what the result depends on (`doc_id@v1`,
-   `doc_id@v1@<model>`, `doc_id@chunks_v1`) and the row's hash changes when the input changes.
-6. The alias moves only after `Indexer.verify()` passes: point count, payload indexes, dense self-search, and the exact
-   references in `ACCEPTANCE`. The first of them is "Section 302 IPC".
+   `doc_id@v1@<model>`, `doc_id@chunks_v1`) and the row's hash changes when any input changes: the record, the
+   text file, the Act's curated dates, the chunking code and settings, the model, `BM25_VERSION`. A document whose new version
+   has no readable text is withdrawn from the store and the collection. Between stale law and no law, we choose no law (R2, R3).
+6. The alias moves only after `Indexer.verify()` passes: every T0 and T1 Act present, point count, payload indexes, dense
+   self-search, and the exact references in `ACCEPTANCE`. The first of them is "Section 302 IPC". A collection that lacks documents
+   never takes over from another live one.
+7. A statute whose headings differ from its own arrangement of sections in more than 10% of cases is refused, not indexed.
 
 ## Consequences
 

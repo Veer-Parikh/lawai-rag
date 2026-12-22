@@ -76,9 +76,9 @@ Two choices in `create_collection`:
 - **Resume.** Every stage writes a row to the ledger after its data is stored. If a run is killed between the two, the work
   is done again onto the same ids, which changes nothing.
 - **Replace, don't add.** When a document's text changes, all its old points are deleted first. A stale provision must not
-  stay searchable (rule R2).
+  stay searchable (rule R2). The same goes for a document whose new version is an unreadable scan: its old points are withdrawn.
 - **Verify, then publish.** Readers use the *alias* `chunks`. It moves to the new collection in one atomic step, and only
-  after the checks pass: number of points, payload indexes, vectors that find themselves, and exact references such as
+  after the checks pass: every Act present, number of points, payload indexes, vectors that find themselves, and exact references such as
   "Section 302 IPC". If a check fails, the old collection keeps serving.
 - **Suspect silence.** The first real upload crashed inside the Qdrant client: two upload threads shared a buffer that is not
   thread-safe. The crash was luck, since the same race could give a point another section's words without any error. The

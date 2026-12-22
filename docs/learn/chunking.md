@@ -42,9 +42,22 @@ legal citations break into many tokens.
 "(2)" opens a sub-section in one place and is a cross-reference in another ("sub-section (2) of section 330"). The
 splitter accepts a number only if it is **next in sequence** and **follows the end of a clause**. Finding the sections
 themselves is harder still, because the text comes from PDFs with footnote marks, page headers and amendment brackets.
-Running on the real Acts showed defects no fixture had: Gazette pages whose first line shared a line with the page
-header lost that line, and schedules were glued to the last section. The lesson: **compare the parsed section numbers with
-the numbers that should exist** before trusting a statute parser.
+The first version found every section number of every Act, and was still badly wrong. "Explanation 2.—" inside BNS s. 1 was
+read as section 2, so the definitions were filed under section 1. In the CPC, the rules listed on the contents pages chained
+into the body, and "section 9" held a rule about indigent persons. A complete list of numbers proves nothing. What does:
+
+- **Start at the enacting formula.** Nothing before "BE it enacted by Parliament" is a section.
+- **Compare headings, not numbers.** The Act's own arrangement of sections says what each section is called. `heading_mismatches`
+  compares them, and `chunk_statute` refuses an Act when more than 10% differ.
+- **Compare two copies.** The Gazette and India Code texts of the BNS, BNSS and BSA should agree almost word for word. Where they
+  did not, the cause was marginal notes: in a Gazette PDF the notes of a whole page come after its text, so ten headings ended up
+  inside the last section.
+
+### Broken words
+
+Printed columns break words at the line end, and the PDF reader marks the break with an invisible character: `Govern\x02ment`. About
+a quarter of the judgment chunks had at least one. BM25 cannot match such a word and the embedder sees fragments.
+[`hyphens.py`](../../src/bharat_law/ingest/hyphens.py) mends them the way the same document writes the word elsewhere.
 
 ### Judgments need cleaning first
 
@@ -68,7 +81,9 @@ apart from the text (`Chunk.header`), so it is never quoted as if it were law.
 
 Similar text is not current text. A T0 chunk carries `effective_from` and, for the repealed Acts, `effective_to`, so a
 later phase can ask for the law on a given day. BNS s. 106(2) was enacted but never commenced: it is marked `not_in_force`
-and has no dates, so a date filter cannot return it. For other Acts we know only the date of the copy (`text_as_of`), and
+and has no dates, so a date filter cannot return it. IEA
+s. 65B was inserted long after 1872, on a date we have not curated: it is marked `inserted_later` and gets no start date, because a
+wrong date is worse than a missing one. For other Acts we know only the date of the copy (`text_as_of`), and
 that is all the chunk claims.
 
 ## Settings

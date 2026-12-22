@@ -108,7 +108,7 @@ overwrites. Text lives only in the `ParentStore` (`chunks/<version>.sqlite3`), n
 
 - `Parent`: `parent_id`, `doc_id`, `anchor`, `title`, `text`, `token_count`.
 - `Chunk`: `chunk_id`, `parent_id`, `doc_id`, `anchor`, `kind` (`section`, `subsection`, `proviso`, `explanation`,
-  `exception`, `illustration`, `schedule`, `headnote`, `body`), `seq`, `header` (contextual header, not legal text), `text`,
+  `exception`, `illustration`, `preamble`, `schedule`, `reasons`, `headnote`, `body`), `seq`, `header` (contextual header, not legal text), `text`,
   `token_count`, `chunker` (for example `statute-hierarchical-v1`), `corpus_version`, `payload`.
 
 Anchors ([ADR-0007](../decisions/0007-indexing-contracts.md)):
@@ -117,7 +117,8 @@ Anchors ([ADR-0007](../decisions/0007-indexing-contracts.md)):
 | --- | --- |
 | Section, Article | `act:BNS:s103`, `act:COI:a21`; an Act outside the T0 six uses its manifest slug as code |
 | Sub-section and clauses | `act:BNS:s103(1)`, then `:prov1`, `:expl1`, `:exc1`, `:ill1` |
-| Schedule | `act:<CODE>:sch:pg<page>` |
+| Preamble, schedule | `act:<CODE>:preamble`, `act:<CODE>:sch:pg<page>` |
+| Statement of Objects and Reasons (not law) | `act:<CODE>:sor:pg<page>` |
 | Judgment | `<doc_id>:p<paragraph>`; `<doc_id>:pg<page>` before paragraph 1 or without numbering |
 | Report | `doc:<doc_id>:p<n>` |
 
@@ -131,9 +132,10 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | --- | --- | --- |
 | `tier`, `authority`, `doc_type`, `domain` | keyword | From the `DocumentRecord` |
 | `act_code`, `section` | keyword | Statutes; `section` is absent for schedules |
-| `effective_from`, `effective_to` | datetime | T0 Acts only, from `legal/acts.py` |
+| `effective_from`, `effective_to` | datetime | T0 Acts only, from `legal/acts.py`: the dates of the provision, not of its wording |
+| `inserted_later` | none | `true` for a lettered T0 section (`65B`): added by an amendment of unknown date, so no `effective_from`. A date filter must treat it as "unknown", never as "in force" |
 | `not_in_force` | none | `true` for an enacted provision that was never commenced; it then has no effective dates |
-| `text_as_of` | none | Acts outside T0: the date of the copy. Not a statement that the text is in force |
+| `text_as_of` | none | Consolidated copies: the date of the copy. Not a statement that the text is in force |
 | `court`, `cited_sections` | keyword | Judgments; `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
 | `year` | integer | Year of the decision (judgments) or publication (reports, when known) |
 | `decision_date` | none | Judgments |

@@ -8,3 +8,4 @@ a result you did not observe.
 - [2026-12-21 Crosswalk seed spot check (owner to tick)](2026-12-21-crosswalk-spot-check.md)
 - [2026-12-21 Phase 0 foundations exit check](2026-12-21-phase-0.md)
 - [2026-12-21 Phase 1 data acquisition exit check](2026-12-21-phase-1.md)
+- [2026-12-22 Phase 2 chunking and indexing exit check](2026-12-22-phase-2.md)
