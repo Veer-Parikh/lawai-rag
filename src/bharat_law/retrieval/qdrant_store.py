@@ -28,10 +28,14 @@ _INDEXING_THRESHOLD_KB = 10_000
 
 
 def make_sync_client(settings: Settings) -> QdrantClient:
-    """A blocking client with a long timeout for bulk work; the API uses the pooled async one."""
+    """A blocking client with a long timeout for bulk work; the API uses the pooled async one.
+
+    ``cloud_inference`` means "the server does the inference", which is where BM25 runs in our own container too. Without
+    it the client passes every text through one buffer that is not thread-safe, and parallel uploads swap texts.
+    """
     return QdrantClient(url=settings.qdrant.url, grpc_port=settings.qdrant.grpc_port,
                         prefer_grpc=settings.qdrant.prefer_grpc, timeout=settings.index.timeout_s,
-                        check_compatibility=False)
+                        check_compatibility=False, cloud_inference=True)
 
 
 def collection_name(settings: Settings, corpus_version: str | None = None) -> str:

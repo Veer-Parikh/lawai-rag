@@ -67,9 +67,13 @@ class Pipeline:
         self.vectors.close()
 
 
+def _settings(tmp_path, **index) -> Settings:
+    return Settings(_env_file=None, paths={"state_dir": tmp_path / "state", "data_dir": tmp_path / "data"},
+                    tracing={"enabled": False}, index={"alias": f"test_{uuid.uuid4().hex[:8]}", **index})
+
+
 def _build(tmp_path) -> Pipeline:
-    settings = Settings(_env_file=None, paths={"state_dir": tmp_path / "state", "data_dir": tmp_path / "data"},
-                        tracing={"enabled": False}, index={"alias": f"test_{uuid.uuid4().hex[:8]}"})
+    settings = _settings(tmp_path)
     p = Pipeline(settings)
     p.add("indiacode:IPC", IPC)
     p.add("indiacode:BNS", BNS)
@@ -183,3 +187,17 @@ def test_another_embedding_model_is_refused(shared, monkeypatch):
 def test_a_deleted_collection_is_rebuilt_in_full(built):
     built.client.delete_collection(built.indexer.collection)
     assert built.indexer.build().documents == 2 and built.indexer.verify() == []
+
+
+def test_parallel_uploads_keep_each_text_with_its_own_point(tmp_path):
+    # The client's local inference step shares one buffer between threads: it swapped texts between points, or crashed.
+    p = Pipeline(_settings(tmp_path, upsert_batch=8, upsert_workers=4))
+    try:
+        numbers = range(1, 401)
+        p.add("indiacode:IPC", "\n".join(f"{n}. Heading.—Whoever does zq{n}zq shall be punished." for n in numbers))
+        p.indexer.build()
+        found = p.client.query_batch_points(p.indexer.collection, requests=[
+            models.QueryRequest(query=bm25_document(f"zq{n}zq"), using=BM25, limit=2, with_payload=True) for n in numbers])
+        assert [[h.payload["anchor"] for h in r.points] for r in found] == [[f"act:IPC:s{n}"] for n in numbers]
+    finally:
+        p.close()
