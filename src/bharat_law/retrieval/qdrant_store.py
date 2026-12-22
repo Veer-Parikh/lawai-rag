@@ -76,6 +76,11 @@ def create_collection(client: QdrantClient, name: str, settings: Settings) -> No
         payload=models.PayloadStorageParams(memory=models.Memory.COLD),
         metadata={"embedder": spec.name, "embedder_revision": spec.revision},
     )
+    ensure_payload_indexes(client, name)
+
+
+def ensure_payload_indexes(client: QdrantClient, name: str) -> None:
+    """Also completes a collection whose creation was cut short; an index that exists is left alone."""
     fields = list(payload_schema().items())
     for position, (field, schema) in enumerate(fields, start=1):  # applied in order, so waiting for the last is enough
         client.create_payload_index(name, field, field_schema=schema, wait=position == len(fields))
@@ -86,9 +91,18 @@ def enable_indexing(client: QdrantClient, name: str) -> None:
         name, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_INDEXING_THRESHOLD_KB))
 
 
-def collection_embedder(client: QdrantClient, name: str) -> str | None:
+def embedder_id(settings: Settings) -> str:
+    spec = model_spec(settings.flags.embedder.model)
+    return f"{spec.name}@{spec.revision}"
+
+
+def collection_embedder(client: QdrantClient, name: str) -> str:
     metadata = client.get_collection(name).config.metadata or {}
-    return metadata.get("embedder")
+    return f"{metadata.get('embedder')}@{metadata.get('embedder_revision')}"
+
+
+def alias_target(client: QdrantClient, alias: str) -> str | None:
+    return next((a.collection_name for a in client.get_aliases().aliases if a.alias_name == alias), None)
 
 
 def to_point(chunk: Chunk, vector: np.ndarray) -> models.PointStruct:
@@ -107,7 +121,7 @@ def delete_documents(client: QdrantClient, name: str, doc_ids: Sequence[str]) ->
 def point_alias(client: QdrantClient, alias: str, name: str) -> None:
     """Point the alias at a collection in one atomic step, so searches never see a gap."""
     operations: list[Any] = []
-    if any(a.alias_name == alias for a in client.get_aliases().aliases):
+    if alias_target(client, alias):
         operations.append(models.DeleteAliasOperation(delete_alias=models.DeleteAlias(alias_name=alias)))
     operations.append(models.CreateAliasOperation(
         create_alias=models.CreateAlias(collection_name=name, alias_name=alias)))

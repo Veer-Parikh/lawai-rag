@@ -35,7 +35,7 @@ class StageLedger:
             connection.close()
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.path))
+        return sqlite3.connect(str(self.path), timeout=60)  # several stages may run at once
 
     def mark(self, key: str, stage: Stage, status: StageStatus, *, sha256: str | None = None, detail: str = "") -> None:
         connection = self._connect()

@@ -71,7 +71,7 @@ def test_sentence_window_variant(judgment, make_settings, count_tokens):
     rolling = _chunk(judgment, make_settings(sizes), count_tokens)
     sentence = _chunk(judgment, make_settings(sizes, judgment="sentence_window"), count_tokens)
     assert len(sentence.chunks) > len(rolling.chunks)
-    assert {c.chunker for c in sentence.chunks} == {"judgment-sentence_window-v1"}
+    assert {c.chunker for c in sentence.chunks} == {"judgment-sentence_window-v2"}
 
 
 def test_baseline_variant(judgment, make_settings, count_tokens):
@@ -99,7 +99,12 @@ def test_report_uses_page_anchors(make_settings, count_tokens):
 
 def test_dispatch_by_document_type(bns, judgment, make_settings, count_tokens):
     kwargs = {"settings": make_settings(), "count_tokens": count_tokens, "corpus_version": "v1"}
-    assert chunk_record(judgment, NUMBERED, **kwargs).chunks[0].chunker == "judgment-rolling-v1"
+    assert chunk_record(judgment, NUMBERED, **kwargs).chunks[0].chunker == "judgment-rolling-v2"
     notification = make_record("gazette:so-850e-bns-commencement", authority="gazette", doc_type="notification")
     assert chunk_record(notification, ["S.O. 850(E). The date is 1 July 2024."], **kwargs).chunks[0].anchor == \
         "doc:gazette:so-850e-bns-commencement:p1"
+
+
+def test_text_run_into_a_running_head_is_kept():
+    line = "372 SUPREME COURT REPORTS [1964] the appellant contended that the notice was bad because it did not state the grounds"
+    assert clean_pages([line]) == [line]

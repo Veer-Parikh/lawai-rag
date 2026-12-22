@@ -12,7 +12,7 @@ from bharat_law.core.config import Settings
 from bharat_law.ingest.chunk import chunk_all
 from bharat_law.ingest.documents import document_registry
 from bharat_law.ingest.embed import embed_all
-from bharat_law.ingest.index import Indexer
+from bharat_law.ingest.index import Indexer, VerificationFailed
 from bharat_law.ingest.ledger import stage_ledger
 from bharat_law.ingest.parent_store import parent_store
 from bharat_law.ingest.vector_store import vector_store
@@ -27,7 +27,7 @@ IPC = "\n".join(["CHAPTER XVI\nOF OFFENCES AFFECTING THE HUMAN BODY", *(
         (301, "Culpable homicide of another", "causes the death of another"), (302, "Punishment for murder", "commits murder"),
         (303, "Murder by life-convict", "being under sentence commits murder"),
         (304, "Punishment for culpable homicide", "commits culpable homicide")])])
-BNS = "\n".join(f"{n}. Heading {n}.—(1) Whoever does the act numbered {n}.\n(2) Whoever in a group does it." for n in range(101, 108))
+BNS = "\n".join(f"{n}. Doing an act.—(1) Whoever does the act.\n(2) Whoever in a group does it." for n in range(101, 108))
 
 
 def fake_vector(text: str) -> np.ndarray:
@@ -201,3 +201,37 @@ def test_parallel_uploads_keep_each_text_with_its_own_point(tmp_path):
         assert [[h.payload["anchor"] for h in r.points] for r in found] == [[f"act:IPC:s{n}"] for n in numbers]
     finally:
         p.close()
+
+
+def test_a_document_that_lost_its_text_leaves_the_index(built):
+    built.registry.upsert(make_record("indiacode:BNS", sha256="b" * 64))
+    built.registry.set_normalized("indiacode:BNS", text_path=None, status="needs_ocr", page_count=1)
+    chunk_all(built.registry, built.ledger, built.store, built.settings, count_tokens=lambda ts: [len(t.split()) for t in ts])
+    assert built.indexer.build().withdrawn == 1
+    assert not any(a.startswith("act:BNS") for a in built.bm25("whoever")) and built.indexer.verify() == []
+
+
+def test_missing_vectors_stop_the_upload_before_anything_is_deleted(built, monkeypatch):
+    points = built.client.count(built.indexer.collection).count
+    built.ledger.forget("upsert", f"indiacode:IPC@{built.indexer.collection}")
+    monkeypatch.setattr(built.vectors, "get", lambda hashes: {})
+    with pytest.raises(VerificationFailed, match="indiacode:IPC"):
+        built.indexer.build()
+    assert built.client.count(built.indexer.collection).count == points
+
+
+def test_an_act_that_failed_to_chunk_blocks_publishing(built):
+    built.registry.upsert(make_record("indiacode:IEA"))
+    built.registry.set_normalized("indiacode:IEA", text_path="gone.txt", status="ok", page_count=1)
+    assert any("indiacode:IEA" in p for p in built.indexer.swap_alias())
+
+
+def test_an_incomplete_collection_does_not_replace_the_live_one(built):
+    assert built.indexer.swap_alias() == []
+    built.indexer.collection = f"{built.settings.index.alias}_v2"
+    try:
+        built.indexer.build(limit=1)
+        assert any("keeps serving" in p for p in built.indexer.swap_alias())
+    finally:
+        built.client.delete_collection(built.indexer.collection)
+        built.indexer.collection = f"{built.settings.index.alias}_v1"

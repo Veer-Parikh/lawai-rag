@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from bharat_law.legal.provisions import parse_sections, split_schedules
+from bharat_law.legal.provisions import heading_mismatches, parse_sections, split_act
 
 INDIA_CODE_PAGES = [
     # Arrangement of sections: numbered lines with no bodies, must be ignored.
@@ -73,18 +73,76 @@ def test_text_on_the_gazette_header_line_is_kept():
 def test_schedule_is_not_part_of_the_last_section():
     toc = "ARRANGEMENT OF SECTIONS\n1. Short title.\nTHE FIRST SCHEDULE"
     schedule = "THE FIRST SCHEDULE\nCLASSIFICATION OF OFFENCES\n103 Murder Cognizable"
-    body, tail = split_schedules([toc, *INDIA_CODE_PAGES[1:], schedule, "THE SECOND SCHEDULE\nFORMS"])
-    assert tail == [(4, schedule), (5, "THE SECOND SCHEDULE\nFORMS")]
-    assert "CLASSIFICATION" not in parse_sections(body)[-1].text
+    act = split_act([toc, *INDIA_CODE_PAGES[1:], schedule, "THE SECOND SCHEDULE\nFORMS"])
+    assert act.schedules == [(4, schedule), (5, "THE SECOND SCHEDULE\nFORMS")]
+    assert act.sections[-1].number == "6" and "CLASSIFICATION" not in act.sections[-1].text
 
 
 def test_schedule_starting_mid_page_is_cut_there():
-    body, tail = split_schedules([*INDIA_CODE_PAGES[:2], INDIA_CODE_PAGES[2] + "[THE SCHEDULE\nForm A"])
-    assert body[-1] == INDIA_CODE_PAGES[2] and tail == [(3, "[THE SCHEDULE\nForm A")]
+    act = split_act([*INDIA_CODE_PAGES[:2], INDIA_CODE_PAGES[2] + "[THE SCHEDULE\nForm A"])
+    assert act.schedules == [(3, "[THE SCHEDULE\nForm A")] and "Form A" not in act.sections[-1].text
 
 
-def test_act_without_schedules_is_unchanged():
-    assert split_schedules(INDIA_CODE_PAGES) == (INDIA_CODE_PAGES, [])
+def test_act_without_extras():
+    act = split_act(INDIA_CODE_PAGES)
+    assert (act.schedules, act.reasons, act.preamble) == ([], [], None)
+
+
+def test_preamble_and_statement_of_reasons_are_told_apart_from_the_law():
+    title = "THE EXAMPLE ACT, 2020\nACT NO. 1 OF 2020\nAn Act to give an example.\nBE it enacted by Parliament as follows:—\n"
+    reasons = "STATEMENT OF OBJECTS AND REASONS\nThe law was old. It is replaced."
+    act = split_act([INDIA_CODE_PAGES[0], title + INDIA_CODE_PAGES[1], INDIA_CODE_PAGES[2], reasons, "New Delhi"])
+    assert act.preamble == (2, title.strip())
+    assert act.reasons == [(4, reasons), (5, "New Delhi")]
+    assert "replaced" not in act.sections[-1].text and act.sections[0].page == 2
+
+
+def test_an_explanation_is_not_a_section():
+    # BNS 1(5): "Explanation 2.—" beat the real section 2, so the definitions were filed under section 1.
+    pages = [("1. Short title.—(1) This Act applies to offences.\nExplanation 1.—In this section, offence means an act.\n"
+              "Explanation 2.—" + "Whatever is expressed by letters is included. " * 80 + "\n"
+              "2. Definitions.—In this Act, animal means a living creature.\n3. General.—Every definition applies.\n"
+              "4. Punishments.—The punishments are these.\n5. Commutation.—The Government may commute.\n")]
+    sections = parse_sections(pages)
+    assert [s.number for s in sections] == ["1", "2", "3", "4", "5"]
+    assert sections[1].text.startswith("In this Act, animal")
+
+
+def test_numbers_in_the_contents_never_stand_in_for_sections():
+    # CPC: the Orders and rules listed after the sections in the contents chained into the body.
+    toc = "ARRANGEMENT OF SECTIONS\n" + "\n".join(f"{n}. Heading {n}." for n in range(1, 13))
+    rules = "ORDER I\n" + "\n".join(f"{n}. Rule {n} " + "about parties to suits " * 30 for n in range(1, 13))
+    body = ("THE CODE, 1908\nIt is hereby enacted as follows:—\n"
+            + "\n".join(f"{n}. Heading {n}.—Text of section {n}." for n in range(1, 13)))
+    assert [s.text for s in parse_sections([toc, rules, body])] == [f"Text of section {n}." for n in range(1, 13)]
+
+
+def test_gazette_marginal_notes_masthead_and_signature_are_dropped():
+    header = "Sec. 1] THE GAZETTE OF INDIA EXTRAORDINARY 2 ________ ________"
+    first = ("THE EXAMPLE SANHITA, 2023\nAn Act to give an example.\nBE it enacted by Parliament as follows:––\n"
+             "1. (1) This Act may be called the Example Sanhita, 2023, and it extends to the whole of India.\n"
+             "Short title\nand extent.\nvlk/kkj.k\nEXTRAORDINARY\nREGISTERED NO. DL—(N)04\n"
+             "The following Act of Parliament received the assent of the President on the 25th December, 2023")
+    second = ("2. In this Sanhita, unless the context otherwise requires, act denotes a series and the meaning of this\n"
+              "section.\n3. Whoever causes death with the intention of causing death commits murder, except in the cases\n"
+              "4. Whoever commits murder shall be punished with\n(a) death; or\n(b) fine.\n"
+              "5. Whoever commits theft shall be punished with imprisonment for a term which may extend to one year.\n"
+              "Definitions.\nMurder.\nPunishment\nfor murder.\n45 of 1860.\n—————\nA. SINGH,\n"
+              "Joint Secretary & Legislative Counsel to the Govt. of India.\n" + header)
+    act = split_act([first, second])
+    assert [s.number for s in act.sections] == ["1", "2", "3", "4", "5"]
+    texts = {s.number: s.text for s in act.sections}
+    assert texts["1"].endswith("extends to the whole of India.") and texts["2"].endswith("the meaning of this section.")
+    assert texts["4"].endswith("(a) death; or (b) fine.") and texts["5"].endswith("extend to one year.")
+
+
+def test_headings_are_checked_against_the_contents():
+    toc = "ARRANGEMENT OF SECTIONS\n" + "\n".join(f"{n}. Heading {'abcdefgh'[n]} words." for n in range(1, 8))
+    enacted = "THE ACT\nBE it enacted by Parliament as follows:—\n"
+    good = enacted + "\n".join(f"{n}. Heading {'abcdefgh'[n]} words.—Text {n}." for n in range(1, 8))
+    bad = enacted + "\n".join(f"{n}. Other matter entirely.—Text {n}." for n in range(1, 8))
+    assert heading_mismatches([toc, good], parse_sections([toc, good])) == (7, [])
+    assert heading_mismatches([toc, bad], parse_sections([toc, bad])) == (7, [str(n) for n in range(1, 8)])
 
 
 def test_awkward_section_starts_are_found():

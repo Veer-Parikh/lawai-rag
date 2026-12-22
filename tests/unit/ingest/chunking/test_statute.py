@@ -141,3 +141,29 @@ def test_a_section_without_parts_is_one_part():
 def test_text_that_is_not_a_statute_raises(bns, make_settings, count_tokens):
     with pytest.raises(ValueError, match="no numbered sections"):
         _chunk(bns, make_settings(), count_tokens, ["A press release."])
+
+
+def test_preamble_and_reasons_are_not_provisions(bns, make_settings, count_tokens):
+    pages = ["THE EXAMPLE SANHITA, 2023\nAn Act to give an example.\nBE it enacted by Parliament as follows:—\n" + PAGES[0], PAGES[1],
+             "STATEMENT OF OBJECTS AND REASONS\nThe old law was made in 1860."]
+    chunks = _chunk(bns, make_settings(), count_tokens, pages).chunks
+    preamble, reasons = chunks[0], chunks[-1]
+    assert (preamble.anchor, preamble.kind) == ("act:BNS:preamble", "preamble") and "An Act to give" in preamble.text
+    assert (reasons.anchor, reasons.kind) == ("act:BNS:sor:pg3", "reasons")
+    assert "effective_from" not in reasons.payload and "1860" not in chunks[-2].text
+
+
+def test_a_section_added_later_is_not_dated_back_to_the_original_act(make_settings, count_tokens):
+    pages = ["\n".join(f"{n}. Heading.—Text of the section." for n in ("1", "2", "3", "4", "5", "5A", "6"))]
+    payloads = {c.anchor: c.payload for c in _chunk(make_record("indiacode:IEA"), make_settings(), count_tokens, pages).chunks}
+    assert payloads["act:IEA:s5"]["effective_from"] == "1872-09-01"
+    added = payloads["act:IEA:s5A"]
+    assert added["inserted_later"] is True and "effective_from" not in added and added["effective_to"] == "2024-07-01"
+    assert added["text_as_of"] == "2026-12-21"  # a consolidated copy: as amended up to then
+
+
+def test_sections_under_the_wrong_headings_are_refused(bns, make_settings, count_tokens):
+    contents = "ARRANGEMENT OF SECTIONS\n" + "\n".join(f"{n}. Something else altogether." for n in range(1, 7))
+    enacted = "BE it enacted by Parliament as follows:—\n"
+    with pytest.raises(ValueError, match="headings differ"):
+        _chunk(bns, make_settings(), count_tokens, [contents, enacted + PAGES[0], PAGES[1]])

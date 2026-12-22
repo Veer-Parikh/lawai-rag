@@ -22,16 +22,19 @@ from bharat_law.core.metrics import INGEST_DOCUMENTS
 from bharat_law.core.tracing import stage
 from bharat_law.ingest.chunking import CountTokens, chunk_record
 from bharat_law.ingest.chunking.statute import VERSION as STATUTE_VERSION
+from bharat_law.ingest.chunking.statute import act_code_for
 from bharat_law.ingest.chunking.windows import PROSE_VERSION
 from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry, document_registry
+from bharat_law.ingest.hyphens import repair_hyphens
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.ingest.models import Chunked
 from bharat_law.ingest.parent_store import ParentStore, parent_store
+from bharat_law.legal.acts import ACTS
 from bharat_law.sources.raw import Tier
 
 logger = get_logger(__name__)
 
-_CHUNKABLE = ("ok", "ocr", "partial")
+CHUNKABLE = ("ok", "ocr", "partial")
 
 
 class ChunkCapExceeded(RuntimeError):
@@ -39,8 +42,11 @@ class ChunkCapExceeded(RuntimeError):
 
 
 def fingerprint(record: DocumentRecord, settings: Settings) -> str:
-    """Changes when the document, its text or the way it is chunked changes."""
-    config = [record.model_dump_json(), settings.flags.chunking.model_dump(), settings.chunking.model_dump(),
+    """Changes when the document, its text, its Act's curated dates or the way it is chunked changes."""
+    path = settings.paths.normalized_dir / str(record.text_path)
+    text = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
+    act = repr(ACTS.get(act_code_for(record))) if record.tier == "t0" else None
+    config = [record.model_dump_json(), text, act, settings.flags.chunking.model_dump(), settings.chunking.model_dump(),
               settings.flags.embedder.model, STATUTE_VERSION, PROSE_VERSION]
     return hashlib.sha256(json.dumps(config, sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -52,7 +58,7 @@ def versioned_key(doc_id: str, version: str) -> str:
 
 def read_pages(record: DocumentRecord, settings: Settings) -> list[str]:
     path = settings.paths.normalized_dir / str(record.text_path)
-    return path.read_bytes().decode("utf-8").split("\f")
+    return repair_hyphens(path.read_bytes().decode("utf-8").split("\f"))
 
 
 _count_tokens: CountTokens | None = None  # one tokenizer per worker process
@@ -91,15 +97,20 @@ def _results(
 
 
 def _pending(
-    records: Iterable[DocumentRecord], ledger: StageLedger, settings: Settings, counts: Counter[str]
+    records: Iterable[DocumentRecord], ledger: StageLedger, store: ParentStore, settings: Settings, counts: Counter[str]
 ) -> Iterator[tuple[DocumentRecord, str]]:
     done = ledger.done_keys("chunk")
     for record in records:
-        if record.extraction_status not in _CHUNKABLE:
+        key = versioned_key(record.doc_id, settings.index.corpus_version)
+        if record.extraction_status not in CHUNKABLE:
             counts[f"skipped_{record.extraction_status}"] += 1
+            if key in done:  # a new version we cannot read replaced the old one: its text must not stay searchable (R2)
+                store.replace_document(record.doc_id, [], [])
+                ledger.forget("chunk", key)
+                counts["withdrawn"] += 1
             continue
         mark = fingerprint(record, settings)
-        if done.get(versioned_key(record.doc_id, settings.index.corpus_version)) == mark:
+        if done.get(key) == mark:
             counts["unchanged"] += 1
             continue
         yield record, mark
@@ -111,7 +122,7 @@ def chunk_all(
 ) -> dict[str, int]:
     """Chunk every document that is not done; returns counts of documents by outcome, plus ``chunks`` written."""
     counts: Counter[str] = Counter()
-    pending = list(islice(_pending(registry.iter(tier=tier), ledger, settings, counts), limit))
+    pending = list(islice(_pending(registry.iter(tier=tier), ledger, store, settings, counts), limit))
     marks = {record.doc_id: mark for record, mark in pending}
     total = store.counts()["chunks"]
     with stage("ingest.chunk", documents=len(pending)):

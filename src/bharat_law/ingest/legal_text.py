@@ -19,7 +19,7 @@ _ACT = re.compile(r"(?<![A-Za-z])(?:" + "|".join(f"(?P<a{i}>{_loose(a)})" for i,
                   re.IGNORECASE)
 _LETTER_SUFFIX = re.compile(r"(?<![\w-])(\d{1,4})-([A-Z]{1,2})(?![\w-])")
 # "section 65 B" but not "section 65 A person": A is also an article, so it is never joined.
-_SPACED_SUFFIX = re.compile(r"(?i:\b(section|article))\s+(\d{1,4})\s+([B-Z])(?![\w.'’])")
+_SPACED_SUFFIX = re.compile(r"(?i:\b(section|article))\s+(\d{1,4})\s+([B-Z])(?![\w.'’/]|\s[A-Z]\b)")
 _KEYWORD = re.compile(r"(?<![\w./])(?i:u/ss?\.?|sections?|secs?\.?|ss?\.)\s*(?=\d)")
 _SUBSECTION = re.compile(r"(?<!\w)(\d{1,4}[A-Z]{0,3})\s?\((\d{1,3}[A-Z]?)\)")
 
@@ -37,13 +37,15 @@ def normalize_legal(text: str) -> str:
     return _SUBSECTION.sub(r"\1 \1x\2", text)
 
 
+BM25_VERSION = "v2"  # change it with anything that changes bm25_text: every point is then written again
+
 _CODES = {code.lower(): code for code in ACT_ALIASES.values()}
 _CODE = "|".join(sorted(_CODES, key=len, reverse=True))
 _NUMBER = r"(\d{1,3}[A-Z]{0,3})(?:\s\d{1,3}[A-Z]{0,3}x(\w+))?"
 # In normalised text, without the word "section": "ipc 302", "302 ipc". Three digits at most, so "bns 2023" is a year.
 _ACT_FIRST = re.compile(rf"(?<!\w)({_CODE})\s{_NUMBER}(?![\w/])")
 _NUMBER_FIRST = re.compile(rf"(?<![\w/]){_NUMBER}\s({_CODE})(?!\w)")
-_ANCHOR = re.compile(r"act:(\w+):[as](\d+[A-Z]*)(?:\((\w+)\))?")
+_ANCHOR = re.compile(r"act:([\w-]+):[as](\d+[A-Z]*)(?:\((\w+)\))?")
 _OWN_WEIGHT = 3  # times a provision's own token is repeated: it is about the reference, others only mention it
 
 
@@ -54,7 +56,12 @@ def _tokens(code: str, section: str, subsection: str | None) -> list[str]:
 
 def _anchor_tokens(anchor: str) -> list[str]:
     match = _ANCHOR.match(anchor)
-    return _tokens(*match.groups()) if match and match.group(1) in _CODES.values() else []
+    if match is None:
+        return []
+    code, section, subsection = match.groups()
+    if code in _CODES.values():
+        return _tokens(code, section, subsection)
+    return [f"{section}x{subsection}"] if subsection else []  # an Act without a short name: "pocso 4(2)" -> "4x2"
 
 
 def bm25_text(text: str, anchor: str | None = None) -> str:

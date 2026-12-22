@@ -19,7 +19,8 @@ def test_references_are_unified(raw, expected):
     assert normalize_legal(raw) == expected
 
 
-@pytest.mark.parametrize("raw", ["A.I.R. 1965 S.C. 1", "John S. Smith", "Constitution Bench", "section 65 A person", "i.e. a man"])
+@pytest.mark.parametrize("raw", ["A.I.R. 1965 S.C. 1", "John S. Smith", "Constitution Bench", "section 65 A person", "i.e. a man",
+                                 "section 302 R/W 34", "section 138 N I Act"])
 def test_other_text_is_left_alone(raw):
     assert normalize_legal(raw) == raw
 
@@ -65,3 +66,8 @@ def test_a_provision_outweighs_a_mention_of_it():
 @pytest.mark.parametrize("anchor", ["act:CrPC:sch:pg244", "sc:1965_1_14_19:p4", "doc:lci:report-1:p3", "act:pocso-act-2012:s4"])
 def test_other_anchors_add_nothing(anchor):
     assert bm25_text("some words", anchor=anchor) == "some words"
+
+
+def test_a_subsection_of_an_act_without_a_short_name_is_still_told_apart():
+    assert bm25_text("some words", anchor="act:pocso-act-2012:s4(2)").split()[-1] == "4x2"
+    assert "4x2" in bm25_text("POCSO 4(2)").split()

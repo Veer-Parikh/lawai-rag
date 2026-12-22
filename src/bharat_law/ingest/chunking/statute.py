@@ -18,9 +18,10 @@ from bharat_law.ingest.chunking.windows import (
 from bharat_law.ingest.documents import DocumentRecord
 from bharat_law.ingest.models import Chunked
 from bharat_law.legal.acts import ACTS, provision_status
-from bharat_law.legal.provisions import ParsedSection, parse_sections, split_schedules
+from bharat_law.legal.provisions import ParsedSection, heading_mismatches, split_act
 
-VERSION = "v1"
+VERSION = "v2"
+_MAX_WRONG_HEADINGS = 0.1  # share of headings that may differ from the contents list before the parse is rejected
 
 _SUBSECTION = re.compile(r"\((\d{1,3})([A-Z]{0,2})\)")
 _BRACKET_BEFORE = re.compile(r"\s*\d{0,2}\s*\[?$")
@@ -128,14 +129,18 @@ def _payload(record: DocumentRecord, code: str, section: str | None, label: str)
     if section is not None:
         payload["section"] = section
     act = ACTS.get(code)
-    if act is None:  # consolidated text only: no claim about any date but the one it was published or fetched on
+    if act is None or record.authority == "india_code":  # a consolidated text: amended up to some day, not as enacted
         payload["text_as_of"] = (record.consolidated_as_of or record.retrieved_at.date()).isoformat()
+    if act is None:  # no claim about any date but the one the copy was published or fetched on
         return payload
     subsection = label.split(":")[0]
     if section is not None and provision_status(code, section + subsection, on=act.in_force_from) == "not_in_force":
         payload["not_in_force"] = True  # no effective_from, so a filter by date never returns it
         return payload
-    payload["effective_from"] = act.in_force_from.isoformat()
+    if section is not None and section[-1].isalpha():
+        payload["inserted_later"] = True  # "65B" was added by an amendment whose date is not curated: do not guess it
+    else:
+        payload["effective_from"] = act.in_force_from.isoformat()
     if act.repealed_on:
         payload["effective_to"] = act.repealed_on.isoformat()
     return payload
@@ -146,17 +151,31 @@ def chunk_statute(record: DocumentRecord, pages: list[str], *, settings: Setting
     code = act_code_for(record)
     act = ACTS.get(code)
     name = f"{act.title} ({act.code})" if act else record.title
-    body, schedules = split_schedules(pages)
-    sections = parse_sections(body)
-    if not sections:
+    parts = split_act(pages)
+    if not parts.sections:
         raise ValueError("no numbered sections could be recognised in the text")
+    compared, different = heading_mismatches(pages, parts.sections)
+    if len(different) > _MAX_WRONG_HEADINGS * compared:  # text under the wrong section number is worse than none (R3)
+        raise ValueError(f"{len(different)} of {compared} headings differ from the contents list: {', '.join(different[:10])}")
     strategy = settings.flags.chunking.statute
     builder = ChunkBuilder(record, chunker=f"statute-{strategy}-{VERSION}", corpus_version=corpus_version,
                            context_header=settings.flags.chunking.context_header)
     word, letter = ("Article", "a") if code == "COI" else ("Section", "s")
     limit = settings.chunking.statute_child_tokens
 
-    for section, chapter in _assign_chapters(sections, body):
+    def add_pages(kind: str, anchor: str, title: str, texts: list[tuple[int, str]], payload: dict) -> None:
+        """Text without sections: page anchors, blocks as parents."""
+        header = f"{name} › {title}"
+        segments = [Segment(text, f"act:{code}:{anchor}" + (f":pg{page}" if anchor != kind else ""), kind)
+                    for page, text in texts]
+        for block in pack(make_units(segments, limit, count_tokens), settings.chunking.parent_tokens, 0, align=True):
+            parent_id = builder.parent(block.first.anchor, header, block.text, block.tokens)
+            for window in pack(block.units, limit, 0, align=True):
+                builder.chunk(parent_id, window.first.anchor, kind, header, window.text, window.tokens, payload)
+
+    if parts.preamble:
+        add_pages("preamble", "preamble", "Preamble", [parts.preamble], _payload(record, code, None, ""))
+    for section, chapter in _assign_chapters(parts.sections, pages):
         title = f"{word} {section.number}" + (f". {section.heading}" if section.heading else "")
         text = section.text or section.heading or ""
         if not text:
@@ -174,13 +193,9 @@ def chunk_statute(record: DocumentRecord, pages: list[str], *, settings: Setting
             for window in pack(units, limit, 0):
                 builder.chunk(parent_id, anchor + part.label, part.kind, header, window.text, window.tokens, payload)
 
-    if schedules:
-        header = f"{name} › Schedules"
-        segments = [Segment(text, f"act:{code}:sch:pg{page}", "schedule") for page, text in schedules]
-        units = make_units(segments, limit, count_tokens)
-        payload = _payload(record, code, None, "")
-        for block in pack(units, settings.chunking.parent_tokens, 0, align=True):
-            parent_id = builder.parent(block.first.anchor, header, block.text, block.tokens)
-            for window in pack(block.units, limit, 0, align=True):
-                builder.chunk(parent_id, window.first.anchor, "schedule", header, window.text, window.tokens, payload)
+    if parts.schedules:
+        add_pages("schedule", "sch", "Schedules", parts.schedules, _payload(record, code, None, ""))
+    if parts.reasons:  # explains the Bill; not law, so it has no dates of force
+        add_pages("reasons", "sor", "Statement of Objects and Reasons", parts.reasons,
+                  {**base_payload(record), "act_code": code})
     return builder.result()

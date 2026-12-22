@@ -16,9 +16,9 @@ from bharat_law.ingest.chunking.windows import (
 from bharat_law.ingest.documents import DocumentRecord
 from bharat_law.ingest.models import Chunked
 
-# Law-report furniture: margin letters A-H, page numbers, "102 SUPREME COURT REPORTS [2022] 10 S.C.R."
+# Law-report furniture (a longer line has text of the judgment run into the head, and is kept): margin letters A-H, page numbers, "102 SUPREME COURT REPORTS [2022] 10 S.C.R."
 _NOISE = re.compile(
-    r"^\s*(?:[A-H]|\d{1,4}\s?[A-H]?|.*SUPREME\s+COURT\s+REPORTS.*|\[\d{4}\][\s\dA-Za-z.()]{0,20}S\.?\s?C\.?\s?R\.?[\s\dA-H]*)\s*$"
+    r"^\s*(?:[A-H]|\d{1,4}\s?[A-H]?|.{0,60}SUPREME\s+COURT\s+REPORTS.{0,60}|\[\d{4}\][\s\dA-Za-z.()]{0,20}S\.?\s?C\.?\s?R\.?[\s\dA-H]*)\s*$"
 )
 _BODY_START = re.compile(r"\b[A-Z]+\s+JURISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
 _PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")

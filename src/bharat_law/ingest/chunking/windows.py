@@ -17,7 +17,7 @@ _ABBREVIATION = re.compile(
     r"(?:^|[\s(])(?:v|vs|ss?|secs?|nos?|mr|mrs|ms|dr|sh|smt|ltd|co|arts?|cls?|pp?|paras?|jj|cj|hon|[A-Z])\.$",
     re.IGNORECASE)
 _SENTENCE_WINDOW_TOKENS = 80  # the "sentence_window" variant: one or a few whole sentences per child
-PROSE_VERSION = "v1"
+PROSE_VERSION = "v2"
 
 
 @dataclass(frozen=True)

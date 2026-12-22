@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from bharat_law.core.config import Settings
-from bharat_law.ingest.chunk import ChunkCapExceeded, chunk_all
+from bharat_law.ingest.chunk import ChunkCapExceeded, chunk_all, fingerprint
 from bharat_law.ingest.parent_store import parent_store
+from bharat_law.legal.acts import ACTS
 from tests.unit.ingest.conftest import make_record
 
 
@@ -90,3 +93,25 @@ def test_limit(add, run):
     add("lci:report-1")
     add("lci:report-2")
     assert run(limit=1)["ok"] == 1 and run() == {"chunks": 1, "ok": 1, "unchanged": 1}
+
+
+def test_a_new_version_without_text_withdraws_the_old_one(add, run, store, ledger):
+    add()
+    run()
+    add(sha="b", status="needs_ocr")
+    assert run() == {"skipped_needs_ocr": 1, "withdrawn": 1}
+    assert store.counts()["chunks"] == 0 and not ledger.done_keys("chunk")
+
+
+def test_a_rewritten_text_file_is_chunked_again(add, run, settings, store):
+    add(text="Old text.")
+    run()
+    (settings.paths.normalized_dir / "t2/lci_report-1.txt").write_text("Text after OCR.", encoding="utf-8")
+    assert run()["ok"] == 1 and store.chunks_for("lci:report-1")[0].text == "Text after OCR."
+
+
+def test_curated_act_dates_are_part_of_the_fingerprint(settings, monkeypatch):
+    record = make_record("indiacode:BNS", text_path="x.txt")
+    before = fingerprint(record, settings)
+    monkeypatch.setitem(ACTS, "BNS", replace(ACTS["BNS"], not_in_force=()))
+    assert fingerprint(record, settings) != before
