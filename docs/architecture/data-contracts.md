@@ -120,7 +120,7 @@ overwrites. Text lives only in the `ParentStore` (`chunks/<version>.sqlite3`), n
 - `Parent`: `parent_id`, `doc_id`, `anchor`, `title`, `text`, `token_count`.
 - `Chunk`: `chunk_id`, `parent_id`, `doc_id`, `anchor`, `kind` (`section`, `subsection`, `proviso`, `explanation`,
   `exception`, `illustration`, `preamble`, `schedule`, `reasons`, `headnote`, `body`), `seq`, `header` (contextual header, not legal text), `text`,
-  `token_count`, `chunker` (for example `statute-hierarchical-v1`), `corpus_version`, `payload`.
+  `token_count`, `chunker` (for example `statute-hierarchical-v3`), `corpus_version`, `payload`.
 
 Anchors ([ADR-0007](../decisions/0007-indexing-contracts.md)):
 
@@ -191,22 +191,24 @@ What an answer may cite. `status` is worked out for the day asked about (`as_of`
 at most `MEDIUM` and the note is quoted in `notes`.
 
 `notes` hold what a reader must know: repeal date, clauses not in force, corresponding sections and whether that mapping was
-verified, and that a section was shortened. `cited_by` counts the found documents that name the section. `citation` is the number of its source.
+verified, that a section was shortened, that the copy also prints what some States changed for themselves, and that a clause the question names is not in the
+central text. `cited_by` counts the found documents that name the section. `citation` is the number of its source.
 
-## Citation (`retrieval/references.py`, ADR-0011)
+## Citation (`retrieval/references.py`, ADR-0011, ADR-0012)
 
-One for each piece of evidence, in its order, then the other sources of an instant answer.
+One for each piece of evidence, in its order, then further clauses the question names, then the other sources of an instant answer.
 
 | Field | Meaning |
 | --- | --- |
 | `number`, `kind` | `statute`, `notification`, `judgment`, `explanatory`, `instrument` (a whole Act) or `mapping_table` |
-| `label`, `text` | Short ("BNS s. 101, Exception 4") and in full (Act and number; or case, S.C.R., INSC, court, date) |
-| `anchor`, `quote` | What is quoted: copied from the evidence, at most 300 letters. Empty if a whole document is meant |
+| `label`, `text` | Short ("BNS s. 101, Exception 4"; only "BNS s. 101" if the text leaves a doubt about the clause) and in full (Act and number; or case, S.C.R., INSC, court, date) |
+| `anchor`, `quote` | What is quoted: copied from the evidence, at most 300 letters, central text only, no editors' notes. `…` at the beginning or end: the sentence goes on there. Empty if a whole document is meant, or if there is no central text to quote |
 | `page` | Page of the PDF, not the printed one. Null if the quote was not found on a page with certainty |
 | `source`, `url`, `file` | Publisher; where the copy was downloaded; for judgments, the PDF in that archive |
 | `issued_on`, `retrieved_on`, `licence` | Published or decided; downloaded; terms |
 
-A paragraph number is only in the label if the numbering around it is unambiguous. If a source record is missing, a warning says so.
+A paragraph number is only in the label if the numbering around it is unambiguous and the same numbers do not occur again in the judgment. ", headnote" means that only the reporter's
+summary has the words. The Statement of Objects and Reasons of a Bill has the kind `explanatory`. If a source record is missing, or its text cannot be read, a warning says so.
 
 ## Enumerations (`legal/evidence.py`, `legal/documents.py`)
 

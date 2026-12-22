@@ -52,6 +52,9 @@ into the body, and "section 9" held a rule about indigent persons. A complete li
 - **Compare two copies.** The Gazette and India Code texts of the BNS, BNSS and BSA should agree almost word for word. Where they
   did not, the cause was marginal notes: in a Gazette PDF the notes of a whole page come after its text, so ten headings ended up
   inside the last section.
+- **Read the first words of each section.** For a while the parser had every number and every heading of the CrPC right, and section 156 was still not the law: the India
+  Code prints what a State changed for itself after the section, with the same number, and that text had replaced the central one. Only an independent reviewer who read
+  the quotes noticed ([ADR-0012](../decisions/0012-central-text-and-clause-names.md)).
 
 ### Broken words
 

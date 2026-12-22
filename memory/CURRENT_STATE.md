@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-22 23:14 IST by Claude Opus 5.6_
+_Last updated: 2026-12-23 01:58 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0011). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0012). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -37,7 +37,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - Audit: [`docs/audits/2026-12-22-phase-4.md`](../docs/audits/2026-12-22-phase-4.md); learn notes `docs/learn/hybrid-search.md`,
     `docs/learn/reranking.md`.
 
-- **Phase 5 (query understanding)** is complete on the branch **`phase-5`**, after two reviews (on top of `t4-delhi`; not merged yet):
+- **Phase 5 (query understanding)** is complete on the branch **`phase-5`**, after three reviews (on top of `t4-delhi`; not merged yet):
   - `POST /search` first decides what a question wants (nine intents) and takes one of four routes: `fast` (answered from our records in
     milliseconds, no search, no LLM), `search`, `clarify` (asks back) or `refuse`;
   - dates, courts and years in the question become filters; follow-ups in a session are rewritten by Gemini;
@@ -48,9 +48,10 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
     ("436-A" and "383-389" were not read). The source table: three misprints, corrected in
     `sources/crosswalk_tables.py`. It now has 1,496 rows; the owner's 20 sample rows did not change;
   - **sections of Acts are chosen by three signals** (reranker, what the found judgments name, agreement of the searches), because judgments use the
-    words people use and Acts often do not (ADR-0011). 85 of 86 smoke questions as expected. Of 48 further questions in everyday words, 41 show an
-    expected section (22 before); of the 24 set aside among them, 19 (11 before);
+    words people use and Acts often do not (ADR-0011). 85 of 86 smoke questions as expected. Of 48 further questions in everyday words, 40 show an
+    expected section (22 before); of the 24 set aside among them, 18 (11 before);
   - **every piece of evidence and every instant answer has numbered citations:** label, full reference, verbatim quote, PDF page, publisher, link;
+  - **only the central text is the law** (ADR-0012, third review): State amendments and footnotes are not quoted, and the text decides the name of a clause;
   - instant answers p95 31 to 78 ms, always on a busy machine (budget 50 ms);
   - Audit: [`docs/audits/2026-12-22-phase-5.md`](../docs/audits/2026-12-22-phase-5.md); learn note `docs/learn/query-understanding.md`.
 
@@ -70,13 +71,13 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 ## Verified (2026-12-22)
 
 - `revamp` (Phase 4): `pytest` 619 passed, `pytest -m infra` 31 passed.
-- `phase-5`: 1,256 unit, 41 integration, 31 infra and 4 network tests pass; `ruff` and `mypy` clean.
+- `phase-5` (2026-12-23): 1,341 unit, 41 integration, 31 infra and 4 network tests pass; `ruff` and `mypy` clean.
 - Fresh reviews of Phases 2, 4 and 5 found serious defects; all fixed test-first except the limitations listed in the audits. The last fixes of Phase 5,
-  the choice of sections and the citations had no fresh review.
+  the choice of sections and the citations were reviewed on 2026-12-23: 4 critical and 4 important findings, all fixed. Those last fixes were checked with the reviewer's own scripts, not by another agent.
 
 ## Blockers
 
-1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, 438,532 of 1,387,139 vectors at 20:20. **Plugged in** 19 to 27 chunks/s, under 10 on battery: 12 to 14 h more). Log:
+1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, 776,211 of 1,387,139 vectors on 2026-12-23 at 01:48. **Plugged in** 18 to 27 chunks/s, under 10 on battery: about 9 h more). Log:
    `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on D:
    (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
@@ -101,13 +102,13 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
    thousand judgment vectors to be meaningful.
 5. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
-6. With the chunk run of step 3, on `phase-5`: read the "As on" day the official copies print (`text_as_of` is the download day today), and keep
-   sections that one State added (IPC 379A) apart from the central ones. Do not raise `VERSION` in `chunking/statute.py`: all judgments would be chunked again.
+6. **Right after `phase-5` is merged:** `chunk --tier t0`, `chunk --tier t1`, `embed` for both, `index`. The live store still has the old split: CrPC 156 and 357 hold a State's amendment, and CrPC
+   105-I and 265-I, IPC 171-I and Articles 239A and 371-I are hidden. Then ask for these sections. The statute mark `v3` applies to Acts only (`ingest/chunk.py::fingerprint`), so no judgment is chunked again.
+   Later: read the "As on" day the official copies print (`text_as_of` is the download day today).
 7. After the merge, ask the 134 questions again (`benchmarks.smoke`, `--set concept-dev`, `--set concept-held-out`): the choice of sections depends on the judgments in the index.
    Never change code because of a held-out question.
-8. Phase 7: decide on multi-query. It finds 22 of the 24 held-out questions instead of 19, for one Gemini call and 4 to 10 s per question.
+8. Phase 7: decide on multi-query. It found 22 of the 24 held-out questions instead of 19 (measured before the third review), for one Gemini call and 4 to 10 s per question.
 9. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
-   Article 239A is hidden in the text of Article 239.
 10. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
 
 ## Open decisions

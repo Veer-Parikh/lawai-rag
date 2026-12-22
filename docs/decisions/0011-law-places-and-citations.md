@@ -1,6 +1,6 @@
 # ADR-0011: Which sections of Acts are shown, and a citation for every piece of evidence
 
-- **Status:** Accepted
+- **Status:** Accepted; points 1 and 5 amended by [ADR-0012](0012-central-text-and-clause-names.md)
 - **Date:** 2026-12-22
 - **Deciders:** Claude Opus 5.6 (Phase 5, after the owner asked why five trial questions still failed and whether answers are cited)
 - **Supersedes:** point 11 of [ADR-0010](0010-query-understanding.md) (two places for sections of Acts)

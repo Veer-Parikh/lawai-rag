@@ -104,7 +104,8 @@ question ─► dense + BM25 over everything ──┐
 
 Qdrant returns chunk ids; the text comes from the read-only `ParentStore` of the same corpus version. Models and SQLite run in worker
 threads. `cite` gives every piece of evidence a numbered source with a quote, a page and a link. Decisions:
-[ADR-0008](../decisions/0008-retrieval-pipeline.md), [ADR-0011](../decisions/0011-law-places-and-citations.md). Background: [hybrid search](../learn/hybrid-search.md), [reranking](../learn/reranking.md).
+[ADR-0008](../decisions/0008-retrieval-pipeline.md), [ADR-0011](../decisions/0011-law-places-and-citations.md),
+[ADR-0012](../decisions/0012-central-text-and-clause-names.md) (`clauses.py`: which clause some words belong to, without State amendments and footnotes). Background: [hybrid search](../learn/hybrid-search.md), [reranking](../learn/reranking.md).
 
 ## Failure behaviour
 
