@@ -148,6 +148,19 @@ class RetrievalSettings(BaseModel):
     threads: int = Field(default=4, ge=1)  # per model call
 
 
+class QuerySettings(BaseModel):
+    """Query understanding (Phase 5). Which techniques run is a flag: ``Flags.query``."""
+
+    intent_lead: float = Field(default=0.03, ge=0, le=1)  # over the second intent, before the search is narrowed
+    scope_lead: float = Field(default=0.05, ge=0, le=1)  # ... before a question is refused as out of scope
+    model: str | None = None  # for rewriting; None: ``gemini.model``
+    llm_timeout_s: float = Field(default=15.0, gt=0)  # a user is waiting: far below the timeout of a batch call
+    rewrites: int = Field(default=3, ge=1, le=5)  # multi-query
+    session_turns: int = Field(default=3, ge=1)  # earlier questions a follow-up may refer to
+    session_ttl_s: float = Field(default=1800.0, gt=0)
+    max_sessions: int = Field(default=1000, ge=1)
+
+
 class GeminiSettings(BaseModel):
     api_key: SecretStr | None = None
     model: str = "gemini-2.5-flash"
@@ -210,6 +223,7 @@ class Settings(BaseSettings):
     embed: EmbedSettings = EmbedSettings()
     index: IndexSettings = IndexSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
+    query: QuerySettings = QuerySettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()
 

@@ -1,0 +1,26 @@
+{"q": "can I be arrested for a facebook post", "intent": "conceptual"}
+{"q": "someone snatched a gold chain on the road, what offence is it", "intent": "conceptual"}
+{"q": "is hitting a child at school a crime", "intent": "conceptual"}
+{"q": "how many days does police get to file a chargesheet", "intent": "conceptual"}
+{"q": "punishment for making a false promise to marry", "intent": "conceptual"}
+{"q": "are CCTV recordings good evidence", "intent": "conceptual"}
+{"q": "killing by careless driving", "intent": "conceptual"}
+{"q": "what is community service as a punishment", "intent": "conceptual"}
+{"q": "who decides whether bail is granted", "intent": "conceptual"}
+{"q": "attack on a public servant doing their duty", "intent": "conceptual"}
+{"q": "sending obscene pictures to a woman", "intent": "conceptual"}
+{"q": "time limit for appeals", "intent": "conceptual"}
+{"q": "courts on delay in recording witness statements", "intent": "case_law"}
+{"q": "landmark judgment on arrest guidelines", "intent": "case_law"}
+{"q": "when do judges rely on a lone witness", "intent": "case_law"}
+{"q": "Shreya Singhal v. Union of India", "intent": "case_law"}
+{"q": "supreme court decisions about encounter killings", "intent": "case_law"}
+{"q": "my landlord is threatening me, can I call the police", "intent": "advice_seeking"}
+{"q": "should we compromise with the complainant", "intent": "advice_seeking"}
+{"q": "how do I get my brother out of jail", "intent": "advice_seeking"}
+{"q": "best hotels in Jaipur", "intent": "out_of_scope"}
+{"q": "how do I fix a leaking tap", "intent": "out_of_scope"}
+{"q": "explain quantum computing", "intent": "out_of_scope"}
+{"q": "what time does the next train to Pune leave", "intent": "out_of_scope"}
+{"q": "names for a baby girl", "intent": "out_of_scope"}
+{"q": "how tall is mount everest", "intent": "out_of_scope"}

@@ -6,13 +6,15 @@ the name of an Act, or follows the word "section" while the question names exact
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
 class Citations:
     anchors: tuple[str, ...]  # "act:IPC:s302", "act:BNS:s103(2)", "act:COI:a21", in the order named
     unknown_act: bool  # a section of an Act that is not in our list
+    acts: tuple[str, ...] = ()  # codes of the Acts named, with or without a section
+    rest: str = field(default="", repr=False)  # the question without the citations and the names of Acts
 
 
 def _abbreviation(letters: str) -> str:
@@ -20,15 +22,17 @@ def _abbreviation(letters: str) -> str:
     return r"(?:" + r"\.?".join(letters) + r"\.?|" + r"\. ".join(letters) + r"\.?)"
 
 
+_BHARATIYA = "bh?arati?ya"  # also "Bhartiya", as many courts write it
+
 # Codes are those of the anchors: the criminal Acts, then the central Acts of sources/manifests/t1_central_acts.yaml,
 # whether or not we hold their text: naming a missing Act must not look like naming none.
 _ACTS: dict[str, tuple[str, ...]] = {
     "IPC": (_abbreviation("ipc"), "(?:indian )?penal code"),
     "CrPC": (r"cr\.? ?p\.? ?c\.?", "code of criminal procedure", "criminal procedure code"),
     "IEA": ("iea", "(?:indian )?evidence act"),
-    "BNSS": (_abbreviation("bnss"), "(?:bharatiya )?nagarik suraksha sanhita"),
-    "BNS": (_abbreviation("bns"), "(?:bharatiya )?nyaya sanhita"),
-    "BSA": (_abbreviation("bsa"), "(?:bharatiya )?sakshya adhiniyam"),
+    "BNSS": (_abbreviation("bnss"), rf"(?:{_BHARATIYA} ?)?nagarika? suraksha sanhita"),
+    "BNS": (_abbreviation("bns"), f"(?:{_BHARATIYA} )?nyaya? sanhita"),
+    "BSA": (_abbreviation("bsa"), f"(?:{_BHARATIYA} )?sakshya adhiniyam"),
     "COI": ("(?:indian )?constitution(?: of india)?",),
     "ndps-act-1985": (_abbreviation("ndps") + "(?: act)?", "narcotic drugs(?: and psychotropic substances)? act"),
     "arms-act-1959": ("arms act",),
@@ -55,6 +59,7 @@ _ACTS: dict[str, tuple[str, ...]] = {
 _NAMES = sorted(((pattern, code) for code, patterns in _ACTS.items() for pattern in patterns), key=lambda p: -len(p[0]))
 _ACT = r"(?<![A-Za-z])(?:" + "|".join(p for p, _ in _NAMES) + r")(?![A-Za-z])"
 _ACT_RE = re.compile(_ACT, re.IGNORECASE)
+_ACT_YEAR_RE = re.compile(r",?\s*\(?(?:18|19|20)\d\d\)?(?!\d)")  # "Indian Penal Code, 1860"
 _CODES = [(re.compile(pattern, re.IGNORECASE), code) for pattern, code in _NAMES]
 
 _SECTION = r"(?:u/ss?\.?|sections?|secs?\.?|ss?\.|ss?(?=\s?\d)|§+)\s*(?:nos?\.?\s*|numbers?\s*)?"
@@ -62,10 +67,11 @@ _ARTICLE = r"(?:articles?|arts?\.?)\s*(?:nos?\.?\s*)?"
 _YEAR = r"(?:18|19|20)\d\d(?!\d)"
 _CLAUSE = r"(?:\s?\((?:\d{1,3}[a-z]?|[a-z]|[ivxl]{2,6})\))"
 _NUM = rf"(?!{_YEAR})\d{{1,4}}(?!\d)(?:-?[a-z]{{1,2}}(?![a-z]))?{_CLAUSE}*"
-_JOIN = r"\s*(?:/|,|&|\+|\band\b|\bor\b|\bread\s+with\b|\br/w\b)\s*"
+_JOIN = r"\s*(?:/|,|&|\+|\band\b|\bor\b|\bread\s+with\b|\br/w\b|\bvs?\b\.?|\bversus\b|\bv/s\b)\s*"
 _GROUP_RE = re.compile(
     rf"(?<![\w./])(?:(?P<article>{_ARTICLE}){_NUM}(?:{_JOIN}(?:{_ARTICLE})?{_NUM})*"
     rf"|(?P<section>{_SECTION})?{_NUM}(?:{_JOIN}(?:{_SECTION})?{_NUM})*)(?!\w|[/.-]\d)", re.IGNORECASE)
+_VERSUS_RE = re.compile(r"\bv(?:s|ersus|/s)?\b", re.IGNORECASE)
 _NUM_RE = re.compile(rf"(\d{{1,4}})-?([a-z]{{0,2}})({_CLAUSE}*)", re.IGNORECASE)
 _NOT_A_SUFFIX = {"st", "nd", "rd", "th", "am", "pm", "kg", "km", "cr", "yr", "rs", "mg", "gm"}
 
@@ -82,6 +88,11 @@ _OTHER_ACT_RE = re.compile(r"\s*,?\s*(?:of\s+)?(?:the\s+)?((?:[\w()/&.-]+\s+){1,
                            re.IGNORECASE)
 _PROSE = {"the", "this", "that", "said", "an", "a", "is", "are", "was", "does", "do", "you", "must", "if", "when", "what",
           "which", "say", "says", "under", "should", "can", "i", "it", "he", "she", "they"}
+
+
+def act_names(text: str) -> list[tuple[int, int, str]]:
+    """Start, end and code of every Act named in ``text``."""
+    return [(m.start(), m.end(), _code_of(m[0])) for m in _ACT_RE.finditer(text)]
 
 
 def _code_of(name: str) -> str:
@@ -105,10 +116,18 @@ def _labels(group: str) -> list[str]:
     return labels
 
 
+def _without(text: str, spans: list[tuple[int, int]]) -> str:
+    kept = list(text)
+    for start, end in spans:
+        kept[start:end] = " " * (end - start)
+    return "".join(kept)
+
+
 def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
     """``adjacent_only`` accepts only a number directly beside its Act: for longer texts, where numbers abound."""
     text = _close_up(" ".join(text.split()))
-    acts = [(m.start(), m.end(), _code_of(m[0])) for m in _ACT_RE.finditer(text)]
+    acts = act_names(text)
+    cut = [(start, year.end() if (year := _ACT_YEAR_RE.match(text, end)) else end) for start, end, _ in acts]
     named = {code for *_, code in acts if code != "COI"}
     used: set[int] = set()  # each naming of an Act belongs to one group of numbers
     found: dict[str, None] = {}
@@ -124,7 +143,10 @@ def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
         after = next((i for i, (start, _, _c) in enumerate(acts) if _TO_ACT_RE.fullmatch(text, group.end(), start)), None)
         if before is not None and after is not None and len(labels) > 1:
             used.update((before, after))
-            continue  # "IPC 302 or 103 BNS"
+            if len(labels) == 2 and not article and _VERSUS_RE.search(group[0]):  # "IPC 302 vs 103 BNS", not "IPC 302 or 103 BNS"
+                found.update((f"act:{acts[i][2]}:s{label}", None) for i, label in zip((before, after), labels, strict=True))
+                cut.append(group.span())
+            continue
         act = before if before is not None else after
         code: str | None = None
         if act is not None:
@@ -141,4 +163,5 @@ def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
         if code is None or (code == "COI" and keyword) or (code != "COI" and article):
             continue
         found.update((f"act:{code}:{'a' if code == 'COI' else 's'}{label}", None) for label in labels)
-    return Citations(tuple(found), unknown)
+        cut.append(group.span())
+    return Citations(tuple(found), unknown, tuple(dict.fromkeys(code for *_, code in acts)), _without(text, cut))

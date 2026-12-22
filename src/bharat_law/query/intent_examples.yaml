@@ -1,0 +1,64 @@
+# Example questions for the nearest-centroid classifier (query/intent.py). It decides only what the rules leave open: questions
+# without a section, a case or a comparison. Do not copy questions from tests/fixtures/questions/intents.jsonl: that file checks this one.
+conceptual:
+  - what is the punishment for theft
+  - what are the elements of murder
+  - when is killing not murder
+  - can police search a house without a warrant
+  - how is a first information report registered
+  - what counts as cheating
+  - when is a confession admissible
+  - who can grant anticipatory bail
+  - is attempted suicide a crime
+  - what are the rights of an arrested person
+  - what is a cognizable offence
+  - how soon must an arrested person be produced before a magistrate
+  - can electronic records be used as evidence in court
+  - what is criminal conspiracy
+  - right of private defence of property
+  - at what age is a child criminally responsible
+  - fundamental right to a speedy trial
+  - what is the limitation period for filing a complaint
+  - power of the court to award compensation to a victim
+  - punishment for cheque bounce
+case_law:
+  - leading case on circumstantial evidence
+  - what have the courts decided about custodial torture
+  - important rulings on the right to privacy
+  - how do judges treat the evidence of a hostile witness
+  - courts on delay in lodging the first information report
+  - when do courts commute a death sentence to life imprisonment
+  - acquittal because the chain of evidence was incomplete
+  - rarest of rare cases doctrine
+  - conviction set aside in appeal for lack of evidence
+  - how have courts interpreted cruelty by a husband
+  - reversal of an acquittal by the appellate court
+  - reliance on the testimony of a single eyewitness
+advice_seeking:
+  - should I settle or go to court
+  - can I get out of this charge
+  - what do I tell the police about my brother
+  - somebody cheated me, how do I get my money back
+  - my boss is threatening me, what are my options
+  - I received a summons, what now
+  - is it better for me to confess
+  - help me write a reply to my wife's complaint
+  - which lawyer should I hire
+  - will my son be released
+out_of_scope:
+  - how to cook rice
+  - what is the capital of France
+  - recommend a movie for tonight
+  - fix the bug in this javascript code
+  - who is the prime minister of Japan
+  - latest football scores
+  - how to grow tomatoes at home
+  - tell me a joke
+  - cheap flights to Goa
+  - what is the meaning of life
+  - convert ten miles to kilometres
+  - write a poem about the sea
+  - best phone to buy this year
+  - how do I learn to play the guitar
+  - share price of a company today
+  - how does photosynthesis work

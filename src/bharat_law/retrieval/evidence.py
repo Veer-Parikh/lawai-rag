@@ -102,6 +102,21 @@ class CrosswalkIndex:
         code, section = _section(anchor)
         return self._old.get((code, base_section(section)), []) if section else []
 
+    def rows(self, anchor: str) -> list[CrosswalkRow]:
+        """Rows that name this provision, on either side. For a clause: the rows for that clause, or else those for the whole
+        section; a row for another clause says nothing about this one."""
+        code, section = _section(anchor)
+        if not section:
+            return []
+        asked = section.lower()
+        old = [(r, r.from_section) for r in self._after(anchor)]
+        new = [(r, r.to_section) for r in self._new.get((code, base_section(section)), [])]
+        rows = [(r, "".join((label or "").split()).lower()) for r, label in (*old, *new)]
+        if "(" not in asked:
+            return [r for r, _ in rows]
+        clause = [r for r, label in rows if "(" in label and (asked.startswith(label) or label.startswith(asked))]
+        return clause or [r for r, label in rows if "(" not in label]
+
     def successors(self, anchor: str) -> list[str]:
         """Anchors of the whole sections that took over a repealed one."""
         return list(dict.fromkeys(f"act:{r.to_code}:s{base_section(r.to_section)}" for r in self._after(anchor)
@@ -293,6 +308,13 @@ def _is_act(group: _Group) -> bool:
 class Collected:
     evidence: list[Evidence]
     absent: dict[str, str]  # anchor of a section or clause the question names -> why it is not shown
+
+
+def document_evidence(doc_id: str, store: ParentStore, crosswalk: CrosswalkIndex, *, today: date) -> list[Evidence]:
+    """The pages of a short document, such as a notification; empty if we do not have it."""
+    builder = _Builder(store, crosswalk, SearchFilters(), cited=(), today=today)
+    parents = store.get_parents(list(dict.fromkeys(c.parent_id for c in store.chunks_for(doc_id))))
+    return [builder._evidence(p, store.parent_payload(p), score=None) for p in parents]
 
 
 def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswalk: CrosswalkIndex,

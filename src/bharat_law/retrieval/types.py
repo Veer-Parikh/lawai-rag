@@ -94,6 +94,32 @@ class Gate:
 
 
 @dataclass(frozen=True)
+class Statement:
+    """One sentence of a template answer, with what proves it: anchors, an instrument, or a row of the crosswalk (rule R4)."""
+
+    text: str
+    sources: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DiffPart:
+    op: Literal["same", "removed", "added"]
+    text: str
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What the fast path says without an LLM. The full text of the provisions is in the evidence."""
+
+    kind: str  # the intent it answers
+    statements: tuple[Statement, ...]
+    diff: tuple[DiffPart, ...] = ()  # old wording against new, only for sections that correspond
+
+
+Route = Literal["fast", "search", "clarify", "refuse"]
+
+
+@dataclass(frozen=True)
 class RetrievalResult:
     candidates: list[Candidate]
     evidence: list[Evidence]
@@ -104,3 +130,5 @@ class RetrievalResult:
     reranked: bool
     warnings: tuple[str, ...] = ()
     lists: dict[str, list[Candidate]] = field(default_factory=dict)  # per search, for the inspector
+    route: Route = "search"  # what was done; the plan's route is what was intended
+    answer: Answer | None = None

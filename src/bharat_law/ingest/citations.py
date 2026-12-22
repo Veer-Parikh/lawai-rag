@@ -179,12 +179,12 @@ def cites_criminal_act(anchors: Iterable[str]) -> bool:
     return any(_CRIMINAL_ACT_RE.match(anchor) for anchor in anchors)
 
 
+def find_case_citations(text: str) -> list[tuple[int, int, str]]:
+    """Start, end and normalised form of every reported-case citation (AIR, SCC, INSC neutral citations, SCR), in order."""
+    return sorted((m.start(), m.end(), template.format(*m.groups()))
+                  for pattern, template in _CASE_PATTERNS for m in pattern.finditer(text))
+
+
 def extract_case_citations(text: str) -> list[str]:
-    """Reported-case citations (AIR, SCC, INSC neutral citations, SCR), normalised, in first-seen order."""
-    found: list[tuple[int, str]] = []
-    for pattern, template in _CASE_PATTERNS:
-        found += [(m.start(), template.format(*m.groups())) for m in pattern.finditer(text)]
-    seen: dict[str, None] = {}
-    for _, citation in sorted(found):
-        seen.setdefault(citation, None)
-    return list(seen)
+    """The normalised citations, in first-seen order."""
+    return list(dict.fromkeys(citation for *_, citation in find_case_citations(text)))

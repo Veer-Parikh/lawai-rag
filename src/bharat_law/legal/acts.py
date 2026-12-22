@@ -16,6 +16,7 @@ class Instrument:
     issued_on: date
     publisher: str
     url: str | None = None
+    document_id: str | None = None  # the instrument in our own corpus, if we have it
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,8 @@ ACTS: dict[str, Act] = {
             pdf_path="primary_statutes/current/bns/bns_2023.pdf",
             assented_on=date(2023, 12, 25),
             in_force_from=_NEW_LAWS_COMMENCED,
-            commencement=Instrument("Notification S.O. 850(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/"),
+            commencement=Instrument("Notification S.O. 850(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/",
+                                    "gazette:so-850e-bns-commencement"),
             source_url="https://www.indiacode.nic.in/",
             publisher=_LEGISLATIVE,
             predecessor="IPC",
@@ -83,7 +85,8 @@ ACTS: dict[str, Act] = {
             pdf_path="primary_statutes/current/bsa/bsa_2023.pdf",
             assented_on=date(2023, 12, 25),
             in_force_from=_NEW_LAWS_COMMENCED,
-            commencement=Instrument("Notification S.O. 849(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/"),
+            commencement=Instrument("Notification S.O. 849(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/",
+                                    "gazette:so-849e-bsa-commencement"),
             source_url="https://www.indiacode.nic.in/",
             publisher=_LEGISLATIVE,
             predecessor="IEA",

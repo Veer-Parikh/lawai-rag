@@ -1,0 +1,76 @@
+"""What a question names: provisions, Acts, dates, a court, cases. Rules only; what is unclear is left out."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+
+from bharat_law.ingest.citations import find_case_citations
+from bharat_law.legal.acts import ACTS
+from bharat_law.query.citations import read_citations
+from bharat_law.query.dates import Dates, read_dates
+from bharat_law.sources.domains import assign_domain
+
+SUPREME_COURT = "Supreme Court of India"  # as in the payload of the judgments
+_SUPREME = re.compile(r"\b(?:supreme|apex)\s+court\b", re.IGNORECASE)
+_SC = re.compile(r"\bSC\b(?!\s*/?\s*ST\b)")
+_HIGH = re.compile(r"\bhigh\s+court\s+(?:of\s+)?(?:judicature\s+)?(?:at|of)\s+(?P<after>[A-Z]\w+)|\b(?P<before>[A-Z]\w+)\s+(?:high\s+court|HC)\b",
+                   re.IGNORECASE)
+_NOT_A_PLACE = {"the", "a", "any", "which", "every", "each", "that", "this", "of", "in", "by", "or", "and", "to", "from", "same"}
+_BARE_SECTION = re.compile(r"(?<!\w)(?:sections?|secs?\.?|ss?\.|u/ss?\.?|dhara)\s*\d{1,3}[a-z]{0,2}\b", re.IGNORECASE)
+
+# Words that say nothing about the topic. The rest has to occur in a section before it counts as the answer.
+_EMPTY_WORDS = """
+a an the this that these those it its they them their he she his her him i we you your me my our us who whom whose which what when where why how
+is are was were be been being am do does did done has have had having can could may might shall should will would must need
+of in on at to for from by with without under over into upon about as per between among against within during after before since until till
+and or but not no nor so if then than also too only just any all some each every such same other another there here now today currently still
+tell say says said explain describe define definition defines give show state states mean means meaning meant require requires required
+provide provides provided deal deals dealt cover covers covered contain contains read reads please kindly want know find get see
+section sections article articles act acts law laws legal provision provisions code sanhita adhiniyam clause clauses sub subsection rule text full exact
+bare wording punishment punishments punishable penalty offence offences offense crime india indian new old number numbers no nos fir case
+force valid effect effective applicable apply applies happen happened committed commit called did ask question answer details detail information summary
+"""
+_EMPTY = frozenset(_EMPTY_WORDS.split())
+
+
+@dataclass(frozen=True)
+class Entities:
+    """Kept out of ``repr``, so a log line cannot leak the question (rule R5)."""
+
+    provisions: tuple[str, ...] = field(default=(), repr=False)  # anchors, in the order named
+    unknown_act: bool = field(default=False, repr=False)
+    acts: tuple[str, ...] = field(default=(), repr=False)  # codes, with or without a section
+    dates: Dates = field(default_factory=Dates, repr=False)
+    court: str | None = field(default=None, repr=False)
+    cases: tuple[str, ...] = field(default=(), repr=False)  # "AIR 1983 SC 473"
+    domain: str | None = field(default=None, repr=False)
+    words: tuple[str, ...] = field(default=(), repr=False)  # what is left to look for
+    bare_section: bool = field(default=False, repr=False)  # "section 302", and no Act anywhere
+
+
+def _court(text: str) -> str | None:
+    if _SUPREME.search(text) or _SC.search(text):
+        return SUPREME_COURT
+    for match in _HIGH.finditer(text):
+        place = match["after"] or match["before"]
+        if place.lower() not in _NOT_A_PLACE:
+            return f"High Court of {place.title()}"
+    return None
+
+
+def read_entities(text: str, today: date) -> Entities:
+    """``text`` is cleaned already (``normalize.clean``)."""
+    cases = find_case_citations(text)
+    for start, end, _ in cases:  # their years and numbers are not dates or sections
+        text = text[:start] + " " * (end - start) + text[end:]
+    dates = read_dates(text, today)
+    cited = read_citations(dates.rest)
+    rest = cited.rest
+    domain = "criminal" if any(code in ACTS for code in cited.acts) else assign_domain(title=" ".join((text, *cited.acts)), ministry=None,
+                                                                                       department=None)
+    return Entities(
+        provisions=cited.anchors, unknown_act=cited.unknown_act, acts=cited.acts, dates=dates, court=_court(text), cases=tuple(dict.fromkeys(c for *_, c in cases)),
+        domain=None if domain == "other" else domain,
+        words=tuple(dict.fromkeys(w for w in re.findall(r"[^\W\d_]{3,}", rest.lower()) if w not in _EMPTY)),
+        bare_section=not cited.anchors and not cited.unknown_act and not cited.acts and bool(_BARE_SECTION.search(rest)))

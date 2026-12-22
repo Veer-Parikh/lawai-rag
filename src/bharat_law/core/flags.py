@@ -36,7 +36,9 @@ class ChunkingFlags(BaseModel):
 
 
 class QueryFlags(BaseModel):
-    fast_path: bool = True
+    fast_path: bool = True  # lookups, mappings, dates and comparisons answered without a search
+    intent_model: bool = True  # nearest centroid where the rules are silent; off: "conceptual"
+    read_filters: bool = True  # dates, courts and years named in the question narrow the search
     rewrite_followups: bool = True
     multi_query: bool = False
     hyde: bool = False

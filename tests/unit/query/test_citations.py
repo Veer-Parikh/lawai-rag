@@ -12,6 +12,8 @@ from bharat_law.query.citations import read_citations
     ("difference between theft in IPC 378 and BNS 303", ["act:IPC:s378", "act:BNS:s303"]),
     ("IPC section 378 and BNS section 303", ["act:IPC:s378", "act:BNS:s303"]),
     ("302 IPC 103 BNS", ["act:IPC:s302", "act:BNS:s103"]),
+    ("302 vs 304 IPC", ["act:IPC:s302", "act:IPC:s304"]),
+    ("IPC 302 vs 103 BNS", ["act:IPC:s302", "act:BNS:s103"]),
     ("302 and 304 of the IPC", ["act:IPC:s302", "act:IPC:s304"]),
     ("u/s 302/34 IPC", ["act:IPC:s302", "act:IPC:s34"]),
     ("corresponds to 65B Evidence Act?", ["act:IEA:s65B"]),
