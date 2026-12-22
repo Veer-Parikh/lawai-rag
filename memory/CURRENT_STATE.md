@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-22 10:24 IST by Claude Opus 5.6_
+_Last updated: 2026-12-22 11:47 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0006). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0007). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -22,38 +22,50 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
     Standing Committee reports and the crosswalk primer (898 MB); T0 11 of 12 and T1 11 of 21 (since 2026-12-22). T4 High Courts are dry-run only (Bombay + Delhi, 2023–25: 35.4 GB).
   - Audit: [`docs/audits/2026-12-21-phase-1.md`](../docs/audits/2026-12-21-phase-1.md); dataset cards in `docs/data/`.
 
+- **Phase 2 (chunking and indexing)** is built, reviewed and running for T0 to T2; the Supreme Court corpus is chunked, and
+  being embedded:
+  - 1.42M chunks from 38,568 documents (cap 3M) in `D:/bharat-law/data/chunks/v1.sqlite3`;
+  - Qdrant collection `chunks_v1` behind the alias `chunks`: all of T0, T1 and T2 with text, plus the first few hundred judgments;
+  - 2,363 of 2,365 sections of the six criminal Acts come first in BM25 for their own citation;
+  - no API route searches the index yet (Phase 4).
+  - Audit: [`docs/audits/2026-12-22-phase-2.md`](../docs/audits/2026-12-22-phase-2.md); learn notes `docs/learn/chunking.md`,
+    `docs/learn/embeddings-and-indexing.md`.
+
 The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
 
 ## Local environment (this machine)
 
 - `.venv` with Python 3.12, the package installed editable with dev extras.
 - Docker Desktop; the compose stack (Qdrant, Redis, Jaeger, Prometheus, Grafana) listens on `127.0.0.1` only.
-- **Disk:** C: about 8 GB free, D: about 168 GB. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
+- **Disk:** C: about 7 GB free, D: about 165 GB. Docker keeps its disk image (Qdrant's data) on C:. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
   stores stay in the repo's `data/state` (gitignored). Logs of the Phase 1 runs are in `D:/bharat-law/logs/`.
 - `.env` has `BL_AUTH__SECRET` and `BL_CORS_ORIGINS`. **`BL_GEMINI__API_KEY` and `BL_AUTH__ADMIN_PASSWORD` are not set.**
 - Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
 
-## Verified (2026-12-21, end of Phase 1)
+## Verified (2026-12-22, Phase 2)
 
-- `pytest`: 306 passed, 6 deselected. `pytest -m infra`: 6 passed. `ruff check src tests` and `mypy` are clean.
-- `report --check-provenance` exit 0 over 38,718 documents; no hash mismatch during normalisation.
-- Final whole-branch review: "with fixes", no Critical; seven Important findings plus one re-graded minor fixed
-  test-first (`0284041`); the rest are deferred minors listed in the audit.
+- `pytest`: 447 passed. `pytest -m infra`: 24 passed. Network embedder test passed. `ruff` and `mypy` clean.
+- A fresh whole-branch review found two critical and nine important defects; all fixed test-first except the limitations
+  listed in the audit.
 
 ## Blockers
 
-1. **Owner manual downloads (11 of 36 left):** 25 imported and normalised on 2026-12-22 (11 T0, 11 T1, 3 T2; five from
-   other government sites, ADR-0006). Missing: S.O. 848(E) and ten T1 Acts, including UAPA, NDPS, Arms, SC/ST and
-   Motor Vehicles (`python -I -m bharat_law.ingest.inbox --checklist`).
+1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, about 14 h, low priority). Log:
+   `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on C:, which
+   has 6 GB free; the script stops extending the index below 4 GB free and keeps the vectors on D:.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
    [`docs/audits/2026-12-21-crosswalk-spot-check.md`](../docs/audits/2026-12-21-crosswalk-spot-check.md).
 3. **Gemini free-tier key:** needed from Phase 5 onward.
 
 ## Next
 
-1. **Phase 2, chunking, embedding and indexing**: write its detailed plan from the roadmap. It can start on
-   the text in place now and pick up the missing Acts later.
-2. Phases 3–11 follow the roadmap.
+1. When the T3 run says "all judgments are embedded": check the last `index` line has no `problems`, note the final counts in
+   the audit and `docs/data/t3.md`, then merge Phase 2 into `main`.
+2. **Phase 3** (Qdrant benchmarks: HNSW, quantization, filters): write its detailed plan from the roadmap. It needs a few hundred
+   thousand judgment vectors to be meaningful.
+3. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
+   (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
+4. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
 
 ## Open decisions
 

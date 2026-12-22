@@ -99,7 +99,12 @@ Two choices in `create_collection`:
 
 ## What we saw
 
-<!-- MEASURED:indexing -->
+- Embedding: 27.4 chunks/s, so 14 hours for 1.39 million judgment chunks. The order matters: the judgments citing the criminal Acts
+  are done after 4.6 hours.
+- Upload: 800 to 1,100 points/s. Qdrant used less than 250 MB of memory for 39,000 points.
+- Disk: 3.5 KB per point in Qdrant. The dense vector is 1.5 KB of that; the BM25 weights and payload indexes are most of the rest.
+- Asking BM25 for "s. N <Act>" for all 2,365 sections of the six criminal Acts puts the right section first 2,363 times. Dense search
+  finds almost none of the references we tried by hand, but answers "killing someone in a sudden fight" without a section number.
 
 ## Try it
 

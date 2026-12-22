@@ -99,7 +99,9 @@ that is all the chunk claims.
 
 ## What we saw
 
-<!-- MEASURED:chunking -->
+- 1.42 million chunks from 38,568 documents, against a cap of 3 million. The Acts give 13,036, the reports 18,360, the judgments the rest.
+- Chunks average 244 tokens in judgments and 111 in the Acts: most sub-sections are short, so their parent matters.
+- The whole Supreme Court corpus takes about 15 minutes to chunk. Embedding it takes 14 hours. Get the text right first.
 
 ## Try it
 

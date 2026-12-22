@@ -67,6 +67,9 @@ python -I -m bharat_law.ingest.embed --tier t3 --max-minutes 60     # slow on a 
 python -I -m bharat_law.ingest.index [--no-publish]                 # upsert, build HNSW, verify, move the alias
 ```
 
+`bash scripts/embed_t3.sh [minutes per round] [GB free on C:]` alternates `embed` and `index` for the Supreme Court corpus (about 14 h);
+stop it with Ctrl-C at any time.
+
 `index` exits 1 and leaves the alias alone when verification fails; the problems are in the JSON it prints. Background:
 [embeddings and indexing](../learn/embeddings-and-indexing.md).
 

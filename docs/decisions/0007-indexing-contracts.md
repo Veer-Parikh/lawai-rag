@@ -57,6 +57,7 @@ match exactly, and BM25 has to treat documents and queries alike. The spec left 
 - Phase 3 can rebuild collections with other settings from the stored vectors in minutes instead of hours.
 - Changing chunking code after a run needs a new version constant (`VERSION`, `PROSE_VERSION`), or finished documents are
   skipped. Changing the embedding model needs a new `corpus_version`.
+- After re-chunking, run `embed` before `index`: `index` withdraws points whose chunks changed and have no vectors yet.
 - BM25 depends on Qdrant ≥ 1.15.2 (server-side inference). Moving to another store would need a client-side BM25.
 - The first verification of an incremental update happens after the write: `index` adds to the live collection. A change
   that touches many documents should build a new `corpus_version` instead.
