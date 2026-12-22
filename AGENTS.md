@@ -86,10 +86,12 @@ src/bharat_law/
                 chunking/ (statute hierarchy, judgment and report windows), models + parent_store (chunks and parents, SQLite),
                 legal_text (BM25 normalisation), embedder (ONNX int8), vector_store (vectors by text hash), and the
                 resumable stages chunk, embed, index (CLIs; index verifies, then moves the alias)
-  query/        types.py (QueryPlan: text, cited sections, filters), citations.py (sections a question names; intent and rewriting arrive in Phase 5)
+  query/        plan.py (Planner: question -> QueryPlan with a route), normalize, citations, dates, entities (what a question names), intent
+                (rules, then centroids of intent_examples.yaml), transforms (follow-up rewriting, multi-query, HyDE), sessions (in memory),
+                fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
                 fusion, rerank, evidence with legal status, trim, gate), filters.py (as_of dates), types.py
-  benchmarks/   smoke.py (51 questions against the live index)
+  benchmarks/   smoke.py (71 questions against the live index)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
@@ -100,7 +102,7 @@ tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```
 
-Planned packages (roadmap): understanding in `query/` (Phase 5), `cache/` (Phase 6), `guardrails/` (Phase 7), `evals/` (Phase 10).
+Planned packages (roadmap): `cache/` (Phase 6), `guardrails/` (Phase 7), `evals/` (Phase 10).
 Request flow and stores: [`docs/architecture/overview.md`](docs/architecture/overview.md),
 [`docs/architecture/data-contracts.md`](docs/architecture/data-contracts.md),
 [`docs/architecture/api-reference.md`](docs/architecture/api-reference.md).

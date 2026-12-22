@@ -58,6 +58,8 @@ _COURT_SAYS = _any(r"\bcourts?(?: of [A-Z]\w+)? (?:on|about|held|hold|holds|said
 _PARTIES = re.compile(r"\b[A-Z][\w.]*(?: [A-Z&][\w.]*)* (?:[vV]\.?|[vV]ersus|[vV]s\.?) (?=[A-Z])")
 _PARTY = _any(r"\b(?:state|union|government|govt|commissioner|republic|anr|ors|others|another|ltd|director|cbi)\b")
 _BACK = _any(r"^(?:and|but|also|so|then|what about|how about|what if)\b", r"\b(?:that|this|it|its|those|these|they|them|the same|such|above)\b")
+_NO_TOPIC = _any(r"(?:non)?(?:bail|cogni[sz]|compound)able", r"more|further|again|else|held|difference|differ|compared?|corresponding",
+                 r"(?:judg(?:e)?ment|ruling|decision)s?|cases|court|supreme|high")
 _LEGAL = _any(r"\b(?:law|laws|legal(?:ly)?|illegal|lawful|court|courts|judge|judges|police|crimes?|criminal|offen[cs]es?|punish\w*|penalt\w*|arrest\w*|"
               r"bail|fir|trial|accused|convict\w*|acquit\w*|evidence|witness\w*|murder\w*|theft|rape\w*|assault\w*|fraud|cheat\w*|dowry|custody|"
               r"warrant\w*|magistrate|appeal\w*|complaint\w*|sentence\w*|imprison\w*|jail|prison\w*|rights?|constitution\w*|act|section|statute\w*|"
@@ -77,6 +79,9 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
     laws = [a for a in e.acts if a in ACTS]
     reasoning = _REASONING.search(text) is not None
 
+    # "should I do that", "what was held in it": what is meant has to be known before anything else can be decided
+    if not (named or e.acts or e.cases or e.unknown_act) and _points_back(text, e, has_history=has_history):
+        return "follow_up"
     if _ADVICE.search(_POLITE.sub(" ", text)):
         return "advice_seeking"
     if e.cases or _is_case_name(text, e):
@@ -96,7 +101,8 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
     if named and not reasoning and len(e.words) <= (0 if _ASKS_MORE.search(text) else _MAX_LOOKUP_WORDS):
         dated = filters.as_of or e.dates.end or e.dates.problem
         return "temporal_status" if dated and laws else "exact_lookup"
-    if not named and not e.unknown_act and _refers_back(text, e, has_history=has_history):
+    if not named and not e.unknown_act and (_points_back(text, e, has_history=has_history) or
+                                            has_history and (e.bare_section or not e.words)):
         return "follow_up"
     if e.bare_section and not reasoning and len(e.words) <= _MAX_LOOKUP_WORDS:
         return "exact_lookup"
@@ -111,12 +117,13 @@ def _is_case_name(text: str, entities: Entities) -> bool:
     return bool(match and not entities.acts and (_PARTY.search(text) or re.search(r" [vV]\.? $", match[0])))
 
 
-def _refers_back(text: str, entities: Entities, *, has_history: bool) -> bool:
+def _points_back(text: str, entities: Entities, *, has_history: bool) -> bool:
     """Without an earlier question, only what makes no sense alone is a follow-up."""
+    if not _BACK.search(text):
+        return False
     if has_history:
-        return entities.bare_section or bool(_BACK.search(text)) and len(entities.words) <= _MAX_LOOKUP_WORDS or not entities.words
-    alone = [w for w in entities.words if not re.fullmatch(r"(?:non)?(?:bail|cogni[sz]|compound)able|more|further|again|else", w)]
-    return bool(_BACK.search(text)) and not alone and not entities.bare_section
+        return len(entities.words) <= _MAX_LOOKUP_WORDS
+    return not entities.bare_section and all(_NO_TOPIC.fullmatch(w) for w in entities.words)
 
 
 @functools.cache

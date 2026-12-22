@@ -58,6 +58,10 @@ def plan(question, *, filters=None, **options):
     ("Supreme Court on bail", "case_law", "search"),
     ("should I plead guilty", "advice_seeking", "search"),
     ("and what is the punishment for that?", "follow_up", "clarify"),
+    ("what was held in it?", "follow_up", "clarify"),
+    ("should I do that?", "follow_up", "clarify"),
+    ("what is the difference between them?", "follow_up", "clarify"),
+    ("any Supreme Court judgment on that?", "follow_up", "clarify"),
     ("section 302", "exact_lookup", "clarify"),
 ])
 def test_every_intent_has_its_route(question, intent, route):
@@ -165,6 +169,32 @@ def test_a_follow_up_is_rewritten_and_planned_like_any_question():
     assert second.cited == ("act:IPC:s302",)
     assert ("rewrite", second.text) in [(s.name, s.detail) for s in second.steps]
     assert len(llm.requests) == 1 and first.raw_hash != second.raw_hash
+
+
+@pytest.mark.parametrize(("first", "follow_up", "rewritten"), [
+    ("What does section 420 IPC say?", "and under the new law?", "What does the corresponding section under the new law say?"),
+    ("Section 302 IPC", "and under the BNS?", "What does the corresponding section of the BNS say?"),
+    ("Section 302 IPC", "and what is the punishment for that?", "What is the punishment for that offence?"),
+    ("when can police arrest without a warrant", "does that apply to women?", "Does that apply to women?"),
+])
+def test_a_rewrite_that_lost_the_subject_is_not_searched_as_if_it_were_complete(first, follow_up, rewritten):
+    made, _ = planner({"question": rewritten})
+    second = converse(made, first, follow_up)[1]
+    assert second.route == "clarify" or "as typed" in " ".join(second.warnings)
+    assert all(s.name != "rewrite" for s in second.steps)
+
+
+@pytest.mark.parametrize(("first", "follow_up", "rewritten"), [
+    ("Is the BNS in force?", "and the BNSS?", "Is the BNSS in force?"),
+    ("What is the punishment for murder?", "what about theft?", "What is the punishment for theft?"),
+    ("Section 302 IPC", "and 304?", "What does section 304 IPC say?"),
+    ("when can police arrest without a warrant", "and at night?", "Can police arrest without a warrant at night?"),
+    ("Lalita Kumari v. Government of Uttar Pradesh", "what was held in it?", "What was held in Lalita Kumari v. Government of Uttar Pradesh?"),
+])
+def test_a_rewrite_with_a_subject_is_used(first, follow_up, rewritten):
+    made, _ = planner({"question": rewritten})
+    second = converse(made, first, follow_up)[1]
+    assert ("rewrite", rewritten) in [(s.name, s.detail) for s in second.steps] and second.route != "clarify"
 
 
 def test_the_rewritten_question_is_remembered():

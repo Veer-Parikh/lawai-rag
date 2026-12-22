@@ -37,5 +37,6 @@ Two decision records exist:
 | [0007](0007-indexing-contracts.md) | Accepted | Indexing contracts: server-side BM25, ONNX Runtime directly, a reusable vector store, verified alias |
 | [0008](0008-retrieval-pipeline.md) | Accepted | Retrieval pipeline: a small reranker, looked-up sections, reserved places for Acts, `POST /search` |
 | [0009](0009-high-court-subset.md) | Accepted | The High Court subset is Delhi, 2023 to 2025, criminal cases only |
+| [0010](0010-query-understanding.md) | Accepted | Query understanding: rules first, answers from records, an LLM only for follow-ups |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

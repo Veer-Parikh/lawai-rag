@@ -32,9 +32,9 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `legal/` | The reference layer that makes this a change monitor rather than a chatbot (below). |
 | `sources/` | Where documents come from (Phase 1): `registry.py` (host allowlist + per-host access policy from `manifests/access.yaml`; manual-only hosts are refused before any request), `http.py` (`PoliteClient`: per-host spacing, retries with Retry-After, Range resume, redirect checks, magic-byte checks), `raw.py` (immutable `RawStore`, disk floor), `manifests.py` + `manifests/*.yaml` (curated T0–T2 lists), adapters `t0.py`, `t1.py`, `t2.py` (Law Commission crawler), `sc_aws.py` / `hc_aws.py` (AWS Open Data judgments), `domains.py`, `watch.py` (change watch), and `crosswalk_tables.py` (rebuilds the crosswalk seed). |
 | `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2: `chunking/` (one strategy per kind of text), `chunk.py`, `embed.py`, `index.py` (the three stages), `parent_store.py`, `vector_store.py`, `embedder.py` (ONNX), `legal_text.py` (normalisation for BM25). |
-| `query/` | `types.py`: `QueryPlan` from raw text; `citations.py`: the sections a question names. Phase 5 adds intent and rewriting. |
+| `query/` | `plan.py` (`Planner.plan`) turns a question into a `QueryPlan`: `normalize.py`, `citations.py`, `dates.py`, `entities.py` read it, `intent.py` classifies it, `transforms.py` rewrites follow-ups with Gemini, `sessions.py` holds earlier questions in memory. `fastpath.py` answers lookups from the records; `textdiff.py` compares two sections. |
 | `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `evidence.py`, `trim.py` and `gate.py`; `filters.py` holds the legal-date conditions. |
-| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 51 questions against the live index. |
+| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 71 questions against the live index. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -46,7 +46,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
   copy in the document registry (`indiacode:<CODE>`, falling back to the legacy corpus path), split into
   sections by `provisions.py`. Stored in `state_dir/catalog.sqlite3`.
 - `crosswalk.py`: old↔new correspondences (`equivalent|modified|omitted|new`), seeded from
-  `legal/data/crosswalk.json` (1,421 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins
+  `legal/data/crosswalk.json` (1,387 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins
   mark rows verified.
 - `timeline.py`, `graph.py`, `evidence.py`, `documents.py`: dated provision history, predecessor links, and
   the status and source-authority enums.
@@ -82,6 +82,17 @@ Every route is a root span (FastAPI instrumentation). Pipeline steps open child 
 `bl_stage_errors_total`. Log lines carry `trace_id`/`span_id`. `GET /health` returns `config_hash`, a
 fingerprint of the effective settings, so runs with different flags can be told apart.
 Walkthrough: [docs/learn/observability.md](../learn/observability.md).
+
+## Query understanding (Phase 5)
+
+```text
+question ─► clean ─► entities ─► intent (rules, then nearest centroid) ─► route: fast | search | clarify | refuse
+                                      ▲ follow-up in a session: rewritten by Gemini first
+```
+
+`fast` answers lookups, mappings, dates and comparisons from the chunk store and the crosswalk, without a search or a model, and falls back
+to the search when it is not certain. Decisions: [ADR-0010](../decisions/0010-query-understanding.md). Background:
+[query understanding](../learn/query-understanding.md).
 
 ## Retrieval (Phase 4)
 

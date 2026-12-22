@@ -7,6 +7,7 @@ Most questions need rules only. The embedding model is asked about wording, the 
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -32,6 +33,7 @@ logger = get_logger(__name__)
 Embed = Callable[[Sequence[str]], Awaitable[Sequence[np.ndarray]]]
 
 _JUDGMENTS = ("t3", "t4")
+_POINTS_BACK = re.compile(r"\b(?:that|this|it|its|those|these|they|them|the same|such)\b", re.IGNORECASE)
 _NO_TOPIC = "This looks like a follow-up to an earlier question. Please ask it in full."
 _WHICH_ACT = "Which Act is meant? Please name it with the section, for example “section 302 IPC” or “section 302 BNS”."
 _OUT_OF_SCOPE = "This does not look like a question about Indian law, which is all this tool covers."
@@ -103,17 +105,33 @@ class Planner:
         if history and self._flags.rewrite_followups:
             try:
                 text = await self._transforms.standalone(draft.text, history)
+                entities = read_entities(text, self._today())
+                intent = by_rules(entities, text, filters, has_history=False)
+                if not self._has_subject(text, entities, intent, draft.text if alone != "follow_up" else None, history):
+                    raise TransformFailed("The rewritten question did not say what it is about.")
             except TransformFailed as exc:
                 problem = f" ({exc})"
             else:
-                draft.text, draft.entities = text, read_entities(text, self._today())
-                draft.steps.append(Step("rewrite", text))
-                intent = by_rules(draft.entities, text, filters, has_history=False)
-                return (intent, None) if intent != "follow_up" else (intent, _NO_TOPIC)
+                if text != draft.text:
+                    draft.steps.append(Step("rewrite", text))
+                draft.text, draft.entities = text, entities
+                return intent, None
         if alone == "follow_up":  # nothing in it says what it is about: never guess
             return alone, _NO_TOPIC + problem
         draft.warnings.append(f"The question was not linked to the earlier ones, and is searched as typed.{problem}")
         return alone, None
+
+    def _has_subject(self, text: str, entities: Entities, intent: Intent | None, typed: str | None, history: Sequence[str]) -> bool:
+        """Does a rewritten follow-up say what it is about? "What does the corresponding section say?" does not: a search would find
+        something, and it would look like an answer. ``typed`` is the follow-up if it has a subject of its own ("what about theft?")."""
+        if intent == "follow_up":
+            return False
+        if entities.provisions or entities.cases or intent == "temporal_status" or intent == "compare" and len(entities.acts) > 1:
+            return True
+        if typed is not None and (text == typed or not _POINTS_BACK.search(text)):
+            return True
+        earlier = {word for question in history for word in read_entities(question, self._today()).words}
+        return not earlier.isdisjoint(entities.words)
 
     async def _by_wording(self, text: str) -> tuple[Intent, str]:
         if not self._flags.intent_model:

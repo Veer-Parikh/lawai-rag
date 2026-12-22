@@ -48,7 +48,11 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `128` / `5` | Fusion and search effort |
 | `BL_RETRIEVAL__RERANK_MAX_TOKENS` / `__RERANK_BATCH` / `__SKIP_MARGIN` / `__SKIP_CHECK` | `256` / `8` / `0.2` / `3` | Reranking, and when to skip it |
 | `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `2` / `2` / `2500` | Size of the evidence |
+| `BL_RETRIEVAL__STATUTE_EVIDENCE` | `2` | Places in the evidence kept for sections of Acts; 1 when judgments are asked for |
 | `BL_RETRIEVAL__THREADS` | `4` | Threads per model call |
+| `BL_QUERY__MODEL` / `__LLM_TIMEOUT_S` / `__REWRITES` | Gemini's / `15` / `3` | Model and time limit for rewriting; wordings per multi-query |
+| `BL_QUERY__INTENT_LEAD` / `__SCOPE_LEAD` | `0.03` / `0.05` | How clearly an intent, or a refusal, must lead |
+| `BL_QUERY__SESSION_TURNS` / `__SESSION_TTL_S` / `__MAX_SESSIONS` | `3` / `1800` / `1000` | Earlier questions kept in memory |
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
@@ -148,6 +152,23 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `kind` | keyword | As above |
 | `doc_id` | keyword, no HNSW links | Used to replace a document's points |
 | `parent_id`, `anchor`, `chunker` | none | Lead back to the `ParentStore` |
+
+## Query plan (`query/types.py`, Phase 5)
+
+`Planner.plan(question)` returns a `QueryPlan`; the search and the API read nothing else. `repr` and logs show only `raw_hash`.
+
+| Field | Meaning |
+| --- | --- |
+| `intent`, `decided_by` | One of nine intents; decided by `rules`, by the `model` (nearest centroid) or by `default` |
+| `route`, `reason` | `fast`, `search`, `clarify`, `refuse`; the reason is for the user |
+| `text` | What is searched: cleaned, rewritten if it was a follow-up, without a date that became a filter |
+| `entities`, `cited`, `unknown_act` | Acts, sections, dates, court, cases, legal domain |
+| `filters` | For everything shown, including the legal status of the evidence |
+| `search_filters` | Narrower filters (court, years) for the main search of a question about judgments |
+| `variants`, `passage` | Multi-query and HyDE; search keys, never evidence |
+| `steps`, `warnings` | What was changed or read, and what the user must know |
+
+Earlier questions of a session (`query/sessions.py`) are held in memory only and end with the process.
 
 ## Evidence (`retrieval/types.py`, Phase 4)
 
