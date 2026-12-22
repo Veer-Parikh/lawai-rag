@@ -5,6 +5,7 @@ import pytest
 from bharat_law.ingest.models import Chunk, Parent
 from bharat_law.ingest.parent_store import ParentStore
 from bharat_law.legal.crosswalk import CrosswalkStore
+from bharat_law.retrieval.evidence import CrosswalkIndex
 from bharat_law.retrieval.types import Candidate
 
 ACT = {"tier": "t0", "doc_type": "act", "domain": "criminal"}
@@ -64,4 +65,4 @@ def library(tmp_path):
 
 @pytest.fixture(scope="session")
 def crosswalk():
-    return CrosswalkStore(":memory:").all()
+    return CrosswalkIndex(CrosswalkStore(":memory:").all())

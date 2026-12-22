@@ -58,3 +58,11 @@ def test_a_date_question_about_an_act_without_history_is_medium_at_most():
     coi = item("act:COI:a21", status="consolidated_text")
     assert tier([coi]) == "HIGH"
     assert tier([coi], as_of=date(2020, 1, 1)) == "MEDIUM"
+
+
+def test_a_named_section_that_is_shown_needs_no_relevance_score():
+    # the reranker cannot read "u/s 304 I.P.C."; the lookup already answered whether this is the right section
+    for score in (None, .003):
+        assert tier([item("act:IPC:s304", score=score, status="repealed")], ("act:IPC:s304",)) == "HIGH"
+    assert tier([item("act:IPC:s498A", score=None, status="undated")], ("act:IPC:s498A",)) == "MEDIUM"
+    assert tier([item("sc:1:p4", score=.003, status="judgment", text="Section 304 IPC")], ("act:IPC:s304",)) == "LOW"

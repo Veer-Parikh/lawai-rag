@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 
-from bharat_law.ingest.citations import extract_cited_sections
+from bharat_law.ingest.citations import extract_query_sections
 from bharat_law.retrieval.types import SearchFilters
 
 
@@ -23,4 +23,4 @@ def plan_from_text(text: str, filters: SearchFilters | None = None) -> QueryPlan
     if not text:
         raise ValueError("the question is empty")
     return QueryPlan(raw_hash=hashlib.sha256(text.encode("utf-8")).hexdigest(), text=text,
-                     cited=tuple(extract_cited_sections(text)), filters=filters or SearchFilters())
+                     cited=tuple(extract_query_sections(text)), filters=filters or SearchFilters())

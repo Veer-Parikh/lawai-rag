@@ -94,6 +94,10 @@ class ParentStore:
                                (parent.doc_id, parent.parent_id)).fetchone()
         return json.loads(row[0]) if row else {}
 
+    def chunks_of(self, parent: Parent) -> list[Chunk]:
+        """A parent's own chunks, in document order."""
+        return self._chunks("doc_id = ? AND parent_id = ? ORDER BY seq", parent.doc_id, parent.parent_id)
+
     def get_chunks(self, chunk_ids: list[str]) -> dict[str, Chunk]:
         """Chunks by id; unknown ids are left out."""
         found: dict[str, Chunk] = {}

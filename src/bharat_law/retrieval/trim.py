@@ -23,7 +23,7 @@ _COMMON = frozenset((
     "how", "in", "is", "it", "its", "may", "of", "on", "or", "shall", "should", "such", "that", "the", "there",
     "this", "to", "under", "was", "were", "what", "when", "where", "which", "who", "will", "with",
 ))
-_SHORTENED = "Shortened: only the matched clauses are shown."
+_SHORTENED = "Shortened: the matched clauses come first, other parts of the section are missing."
 
 
 def _words(text: str) -> set[str]:

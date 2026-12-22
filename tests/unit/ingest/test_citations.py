@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from bharat_law.ingest.citations import extract_case_citations, extract_cited_sections
+from bharat_law.ingest.citations import extract_case_citations, extract_cited_sections, extract_query_sections
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "citations" / "sentences.jsonl"
 
@@ -75,3 +75,24 @@ def test_fixture_has_at_least_fifty_sentences():
 def test_fixture_precision_is_at_least_095():
     precision, recall = _scores()
     assert precision >= 0.95 and recall >= 0.85, (precision, recall)   # recall floor; both go in the T3 card
+
+
+@pytest.mark.parametrize(("question", "anchors"), [
+    ("new law equivalent of 498A IPC", ["act:IPC:s498A"]),
+    ("What does BNS 103(2) say?", ["act:BNS:s103(2)"]),
+    ("difference between theft in IPC 378 and BNS 303", ["act:IPC:s378", "act:BNS:s303"]),
+    ("IPC section 378 and BNS section 303", ["act:IPC:s378", "act:BNS:s303"]),
+    ("302 IPC 103 BNS", ["act:IPC:s302", "act:BNS:s103"]),
+    ("302 and 304 of the IPC", ["act:IPC:s302", "act:IPC:s304"]),
+    ("corresponds to 65B Evidence Act?", ["act:IEA:s65B"]),
+    ("u/s 304 I.P.C.", ["act:IPC:s304"]),
+    ("BNS 2023 section 103", ["act:BNS:s103"]),
+    ("Article 21 of the Constitution", ["act:COI:a21"]),
+    ("what changed in the BNS 2023", []),
+    ("Evidence Act 1872", []),
+    ("IPC 302 or 103 BNS", []),  # 302 or 103 of which Act? never guessed
+    ("7 years under the IPC", []),
+    ("section 138 Negotiable Instruments Act", []),
+])
+def test_sections_named_in_a_question(question, anchors):
+    assert extract_query_sections(question) == anchors

@@ -77,7 +77,7 @@ def test_text_without_a_dated_history_says_so(build, library):
 
 
 def test_a_judgment_on_the_old_law_names_the_new_section(build, library):
-    case = build(library.found("sc:1|sc:1:p4"), cited=("act:IPC:s302",))[0]
+    case = build(library.found("sc:1|sc:1:p4"), cited=("act:IPC:s302",))[-1]  # after the section itself
     assert case.status == "judgment"
     assert case.notes[0].startswith("Cites IPC s. 302, now BNS s. 103(1)")
 
@@ -100,3 +100,58 @@ def test_switches(build, library):
     assert [e.relation for e in build(found, expand=False)] == [None]
     child = build(library.found("gazette:bns|act:BNS:s103(2)"), small_to_big=False)[0]
     assert (child.anchor, child.text) == ("act:BNS:s103(2)", "When a group acts!")
+
+
+def test_a_named_section_comes_first_even_if_no_search_found_it(build, library):
+    first, successor, case = build(library.found("sc:1|sc:1:p4"), cited=("act:IPC:s302",))
+    assert (first.anchor, first.score, first.status) == ("act:IPC:s302", None, "repealed")
+    assert successor.anchor == "act:BNS:s103" and case.anchor == "sc:1:p4"
+    assert build(cited=("act:IPC:s999",)) == []
+    assert build(cited=("act:IPC:s302",), exact=False) == []
+
+
+def test_a_named_section_keeps_the_score_of_the_match(build, library):
+    items = build(library.found("indiacode:IPC|act:IPC:s304", .003), cited=("act:IPC:s304",), min_score=.5)
+    assert [(e.anchor, e.score) for e in items if e.relation is None] == [("act:IPC:s304", .003)]
+
+
+def test_weak_matches_do_not_accompany_a_named_section(build, library):
+    items = build(library.found("lci:1|doc:lci:1:p1", .01), cited=("act:IPC:s304",), min_score=.5)
+    assert "doc:lci:1:p1" not in [e.anchor for e in items]
+
+
+def test_a_named_section_must_pass_the_filters(build):
+    assert build(filters=SearchFilters(as_of=date(2025, 1, 1)), cited=("act:IPC:s302",)) == []
+
+
+def test_the_status_of_a_named_clause_is_its_own(build, library):
+    hit = library.found("gazette:bns|act:BNS:s106(2)")
+    assert build(hit, cited=("act:BNS:s106(2)",))[0].status == "not_in_force"
+    assert build(hit, cited=("act:BNS:s106",))[0].status == "partly_in_force"
+
+
+def test_one_document_cannot_fill_the_evidence(build, library):
+    for n in range(2, 7):
+        library.add("sc:1", f"sc:1:p{n * 10}", f"Paragraph {n}.", {"tier": "t3", "authority": "judgment"})
+    assert len(build(*[library.found(f"sc:1|sc:1:p{n * 10}") for n in range(2, 7)])) == 2
+
+
+def test_the_law_keeps_a_place_among_many_judgments(build, library):
+    for n in range(2, 9):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"Judgment {n}.", {"tier": "t3", "authority": "judgment"})
+    hits = [library.found(f"sc:{n}|sc:{n}:p1", .99) for n in range(2, 9)]
+    law, weak = (library.found("gazette:bns|act:BNS:s103(1)", score) for score in (.8, .1))
+    with_law = [e.anchor for e in build(*hits, law, min_score=.5)]
+    assert len(with_law) == 5 and with_law[-1] == "act:BNS:s103"
+    assert "act:BNS:s103" not in [e.anchor for e in build(*hits, weak, min_score=.5)]
+    assert "act:BNS:s103" not in [e.anchor for e in build(*hits, law, min_score=.5, statute_places=False)]
+
+
+def test_text_added_without_a_match_can_still_be_cut_by_clause(build, library):
+    _, successor = build(library.found("indiacode:IPC|act:IPC:s302"))
+    assert successor.passages == ("Whoever commits murder shall be punished!", "When a group acts!")
+
+
+def test_passages_come_from_the_copy_that_is_shown(build, library):
+    item, = build(library.found("indiacode:BNS|act:BNS:s103(2)"))
+    assert item.doc_id == "gazette:bns" and item.passages == ("When a group acts!",)

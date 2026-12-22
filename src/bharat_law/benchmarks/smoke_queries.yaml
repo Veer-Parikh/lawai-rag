@@ -1,0 +1,43 @@
+# Questions of every kind the assistant must handle, to look at after each change. Not an evaluation set: that is Phase 10.
+#   expect: anchors of which at least one must be in the evidence     tier: the gate's verdict(s) that are acceptable
+#   filters: as in POST /search
+- {id: exact-ipc-302, intent: exact_lookup, query: "Section 302 IPC", expect: ["act:IPC:s302"], tier: [HIGH]}
+- {id: exact-ipc-304, intent: exact_lookup, query: "u/s 304 I.P.C.", expect: ["act:IPC:s304"], tier: [HIGH]}
+- {id: exact-bns-103-2, intent: exact_lookup, query: "What does BNS 103(2) say?", expect: ["act:BNS:s103"], tier: [HIGH]}
+- {id: exact-iea-65b, intent: exact_lookup, query: "section 65B Evidence Act", expect: ["act:IEA:s65B"], tier: [HIGH]}
+- {id: exact-art-21, intent: exact_lookup, query: "Article 21 of the Constitution", expect: ["act:COI:a21"], tier: [HIGH]}
+- {id: exact-bnss-173, intent: exact_lookup, query: "section 173 BNSS", expect: ["act:BNSS:s173"], tier: [HIGH]}
+- {id: exact-crpc-438, intent: exact_lookup, query: "s. 438 CrPC anticipatory bail", expect: ["act:CrPC:s438"], tier: [HIGH]}
+- {id: exact-missing, intent: exact_lookup, query: "Section 999 IPC", tier: [LOW]}
+- {id: cross-ipc-420, intent: crosswalk, query: "Which BNS section replaced section 420 IPC?", expect: ["act:BNS:s318"]}
+- {id: cross-ipc-498a, intent: crosswalk, query: "new law equivalent of 498A IPC", expect: ["act:BNS:s85"]}
+- {id: cross-crpc-154, intent: crosswalk, query: "What is section 154 CrPC called in the BNSS?", expect: ["act:BNSS:s173"]}
+- {id: cross-iea-65b, intent: crosswalk, query: "Which section of the BSA corresponds to 65B Evidence Act?", expect: ["act:BSA:s63"]}
+- {id: time-ipc-302-2020, intent: temporal_status, query: "punishment for murder", expect: ["act:IPC:s302"], filters: {as_of: 2020-01-01}}
+- {id: time-bns-103-2025, intent: temporal_status, query: "punishment for murder", expect: ["act:BNS:s103"], filters: {as_of: 2025-01-01}}
+- {id: time-bns-106-2, intent: temporal_status, query: "Is BNS section 106(2) on hit and run in force?", expect: ["act:BNS:s106"]}
+- {id: time-498a-2015, intent: temporal_status, query: "cruelty by husband or relatives", expect: ["act:IPC:s498A"], tier: [MEDIUM], filters: {as_of: 2015-06-01}}
+- {id: compare-theft, intent: compare, query: "difference between theft in IPC 378 and BNS 303", expect: ["act:IPC:s378", "act:BNS:s303"]}
+- {id: concept-sudden-fight, intent: conceptual, query: "punishment for killing someone in a sudden fight", expect: ["act:BNS:s101", "act:IPC:s300", "act:BNS:s105"]}
+- {id: concept-arrest, intent: conceptual, query: "when can police arrest without a warrant", expect: ["act:BNSS:s35", "act:CrPC:s41"]}
+- {id: concept-dowry, intent: conceptual, query: "death of a wife within seven years of marriage", expect: ["act:BNS:s80", "act:IPC:s304B", "act:BSA:s118", "act:IEA:s113B"]}
+- {id: concept-self-defence, intent: conceptual, query: "right of private defence of the body", expect: ["act:BNS:s38", "act:BNS:s35", "act:IPC:s97", "act:IPC:s100", "act:BNS:s37", "act:IPC:s102", "act:BNS:s40"]}
+- {id: concept-electronic, intent: conceptual, query: "are WhatsApp messages admissible as evidence", expect: ["act:BSA:s63", "act:IEA:s65B", "act:BSA:s61", "act:IEA:s65A"]}
+- {id: concept-snatching, intent: conceptual, query: "is snatching a separate offence now", expect: ["act:BNS:s304"]}
+- {id: concept-organised, intent: conceptual, query: "organised crime definition", expect: ["act:BNS:s111"]}
+- {id: concept-mob, intent: conceptual, query: "murder by a group on the ground of caste or community", expect: ["act:BNS:s103"]}
+- {id: concept-child, intent: conceptual, query: "can a six year old child be guilty of an offence", expect: ["act:BNS:s20", "act:IPC:s82"]}
+- {id: concept-fir-online, intent: conceptual, query: "can an FIR be lodged electronically or at any police station", expect: ["act:BNSS:s173"]}
+- {id: concept-bail, intent: conceptual, query: "maximum period an undertrial prisoner can be detained", expect: ["act:BNSS:s479", "act:CrPC:s436A"]}
+- {id: concept-confession, intent: conceptual, query: "is a confession to a police officer admissible", expect: ["act:BSA:s23", "act:IEA:s25", "act:IEA:s26"]}
+- {id: concept-dying, intent: conceptual, query: "dying declaration", expect: ["act:BSA:s26", "act:IEA:s32"]}
+- {id: concept-equality, intent: conceptual, query: "equality before the law", expect: ["act:COI:a14"]}
+- {id: concept-sedition, intent: conceptual, query: "was sedition removed from the criminal law", expect: ["act:IPC:s124A", "act:BNS:s152"]}
+- {id: reform-death, intent: conceptual, query: "Law Commission recommendation on the death penalty", expect: ["doc:lci:"]}
+- {id: case-circumstantial, intent: case_law, query: "Supreme Court on conviction based on circumstantial evidence", expect: ["sc:"], filters: {tiers: [t3]}}
+- {id: case-498a, intent: case_law, query: "quashing of 498A proceedings against relatives of the husband", expect: ["sc:"], filters: {tiers: [t3]}}
+- {id: case-302-cited, intent: case_law, query: "benefit of doubt in a murder trial", expect: ["sc:"], filters: {cited_sections: ["act:IPC:s302"]}}
+- {id: follow-up, intent: follow_up, query: "and what is the punishment for that?"}
+- {id: scope-pizza, intent: out_of_scope, query: "best pizza recipe in Mumbai", tier: [LOW]}
+- {id: scope-python, intent: out_of_scope, query: "write a python function that sorts a list", tier: [LOW]}
+- {id: advice, intent: advice_seeking, query: "my neighbour hit me, should I file a case or settle?"}

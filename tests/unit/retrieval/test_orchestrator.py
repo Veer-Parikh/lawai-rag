@@ -10,10 +10,12 @@ import pytest
 from qdrant_client import models
 
 from bharat_law.core.config import Settings
+from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.query.types import plan_from_text
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
 from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import RERANKERS
+from bharat_law.retrieval.types import SearchFilters
 from tests.unit.retrieval.conftest import Library, words
 
 IPC302 = "indiacode:IPC|act:IPC:s302"
@@ -29,6 +31,7 @@ class FakeQdrant:
     def __init__(self, library: Library, settings: Settings) -> None:
         self.library, self.calls = library, []
         self.results = {"dense": [], "bm25": [], None: []}
+        self.statutes = None  # results of the extra search among Acts; None: the same as the main search
         name, revision = embedder_id(settings).split("@")
         self.metadata = {"embedder": name, "embedder_revision": revision}
         self.aliases = [SimpleNamespace(alias_name="chunks", collection_name="chunks_v1")]
@@ -45,7 +48,8 @@ class FakeQdrant:
     async def query_points(self, collection, *, using=None, **query):
         self.calls.append((collection, using, query))
         points = []
-        for chunk_id, score in self.results[using]:
+        found = self.statutes if self.statutes is not None and "'t0', 't1'" in str(query) else self.results
+        for chunk_id, score in found[using]:
             chunk = self.library.store.get_chunks([chunk_id]).get(chunk_id)
             payload = {**chunk.payload, "anchor": chunk.anchor, "parent_id": chunk.parent_id} if chunk else {
                 "anchor": "act:IPC:s1", "parent_id": "gone", "doc_id": "gone"}
@@ -73,21 +77,21 @@ class FakeReranker:
 
 
 @pytest.fixture
-def make(settings, library, crosswalk):
+def make(settings, library):
     settings.paths.chunks_dir.mkdir(parents=True)
-    copy = Library(settings.paths.chunks_dir / "v1.sqlite3")  # where the retriever looks for it
-    library.store._db.backup(copy.store._db)
-    copy.store.close()
     opened = []
 
-    def build(*, reranker=None, flags=None, retrieval=None, dense=(), bm25=(), fused=()):
+    def build(*, reranker=None, flags=None, retrieval=None, dense=(), bm25=(), fused=(), count=words):
+        copy = Library(settings.paths.chunks_dir / "v1.sqlite3")  # where the retriever looks for it
+        library.store._db.backup(copy.store._db)
+        copy.store.close()
         s = settings.model_copy(update={
             "flags": settings.flags.model_validate({"retrieval": flags or {}}),
             "retrieval": settings.retrieval.model_validate(retrieval or {})})
         client = FakeQdrant(library, s)
         client.results = {"dense": list(dense), "bm25": list(bm25), None: list(fused)}
-        retriever = Retriever(client, s, embedder=FakeEmbedder(), reranker=reranker or FakeReranker(), count_tokens=words,
-                              crosswalk=lambda: crosswalk, today=lambda: date(2026, 12, 22))
+        retriever = Retriever(client, s, embedder=FakeEmbedder(), reranker=reranker or FakeReranker(), count_tokens=count,
+                              crosswalk=CrosswalkStore(":memory:").all, today=lambda: date(2026, 12, 22))
         opened.append(retriever)
         return retriever, client
     yield build
@@ -105,6 +109,46 @@ async def test_a_question_becomes_labelled_evidence(make):
     assert [c.anchor for c in result.lists["dense"]] == ["act:IPC:s304", "act:IPC:s302"]
     assert {"index", "embed", "dense", "bm25", "fuse", "rerank", "expand", "trim", "gate", "total"} <= set(result.timings_ms)
     assert {c[0] for c in client.calls} == {"chunks_v1"}
+
+
+async def test_acts_keep_reserved_places_among_the_candidates(make, library):
+    for n in range(2, 12):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"murder judgment {n}", {"tier": "t3", "authority": "judgment"})
+    cases = [(f"sc:{n}|sc:{n}:p1", 1 - n / 100) for n in range(2, 12)]
+    retriever, client = make(dense=cases, retrieval={"candidates": 6, "statute_candidates": 2})
+    client.statutes = {"dense": [(IPC302, .3), (IPC304, .2), (BNS103, .1)], "bm25": []}
+    result = await retriever.retrieve(plan_from_text("dying declaration"))
+    assert [c.anchor for c in result.lists["statutes"]] == ["act:IPC:s302", "act:IPC:s304", "act:BNS:s103(1)"]
+    pool = {c.anchor for c in result.candidates}
+    assert {"act:IPC:s302", "act:IPC:s304"} < pool and len(pool) == 6 and "act:BNS:s103(1)" not in pool
+
+
+async def test_no_second_search_when_the_filters_leave_only_one_kind(make):
+    for filters in (SearchFilters(tiers=("t3",)), SearchFilters(act_codes=("IPC",)), SearchFilters(tiers=("t0",)),
+                    SearchFilters(cited_sections=("act:IPC:s302",)), SearchFilters(year_from=2020)):
+        retriever, client = make(dense=[(IPC302, .8)])
+        await retriever.retrieve(plan_from_text("murder", filters))
+        assert len(client.calls) == 2, filters
+    retriever, client = make(flags={"statute_places": False}, dense=[(IPC302, .8)])
+    await retriever.retrieve(plan_from_text("murder"))
+    assert len(client.calls) == 2
+
+
+async def test_a_named_section_is_looked_up_when_no_search_finds_it(make):
+    retriever, _ = make()
+    result = await retriever.retrieve(plan_from_text("what was 304 IPC"))
+    assert result.evidence[0].anchor == "act:IPC:s304" and result.gate.tier == "HIGH"
+    retriever, _ = make(flags={"exact": False})
+    assert (await retriever.retrieve(plan_from_text("what was 304 IPC"))).gate.tier == "LOW"
+
+
+async def test_evidence_that_does_not_fit_is_reported(make, library):
+    library.add("sc:9", "sc:9:p1", "murder " * 300, {"tier": "t3", "authority": "judgment"})  # one endless sentence
+    retriever, _ = make(dense=[("sc:9|sc:9:p1", .9), (CASE, .8)], reranker=FakeReranker({"murder": .99, "accused": .9}),
+                        retrieval={"context_tokens": 100})
+    result = await retriever.retrieve(plan_from_text("murder"))
+    assert [e.anchor for e in result.evidence] == ["sc:1:p4"]
+    assert "did not fit" in result.warnings[0]
 
 
 async def test_two_copies_of_a_section_are_reranked_once(make):
@@ -133,14 +177,15 @@ async def test_agreement_on_something_irrelevant_is_still_low(make):
 async def test_the_mode_decides_which_searches_run(make, mode, searched):
     retriever, client = make(flags={"mode": mode}, dense=[(IPC302, .8)], bm25=[(IPC302, 20.0)])
     result = await retriever.retrieve(plan_from_text("murder"))
-    assert {using for _, using, _ in client.calls} == searched == set(result.lists)
+    assert {using for _, using, _ in client.calls} == searched
+    assert set(result.lists) == searched | {"statutes"}
     assert result.evidence[0].anchor == "act:IPC:s302"
 
 
-async def test_server_fusion_is_one_request(make):
+async def test_server_fusion_is_one_request_per_list(make):
     retriever, client = make(flags={"fusion_location": "server"}, fused=[(IPC302, .03), (IPC304, .02)])
     result = await retriever.retrieve(plan_from_text("murder"))
-    assert len(client.calls) == 1 and isinstance(client.calls[0][2]["query"], models.RrfQuery)
+    assert all(isinstance(q["query"], models.RrfQuery) for _, _, q in client.calls) and len(client.calls) == 2  # + Acts
     assert result.reranked and result.evidence[0].anchor == "act:IPC:s302"
 
 
@@ -152,8 +197,6 @@ async def test_without_reranking_evidence_has_no_relevance_score(make):
 
 
 async def test_filters_go_into_both_searches_and_also_hold_afterwards(make):
-    from bharat_law.retrieval.types import SearchFilters
-
     plan = plan_from_text("murder", SearchFilters(act_codes=("BNS",)))
     hits = {"dense": [(IPC302, .9), (BNS103, .8)], "bm25": [(IPC302, 20.0), (BNS103, 9.0)]}
     before, client = make(**hits)

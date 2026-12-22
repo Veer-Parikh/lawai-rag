@@ -130,6 +130,7 @@ class RetrievalSettings(BaseModel):
 
     per_search: int = Field(default=50, ge=1)  # results asked from each of dense and BM25
     candidates: int = Field(default=30, ge=1)  # kept after fusion and given to the reranker
+    statute_candidates: int = Field(default=10, ge=0)  # of those, places kept for sections of Acts
     rerank_top: int = Field(default=8, ge=1)
     rrf_k: int = Field(default=60, ge=1)
     dense_weight: float = Field(default=0.5, ge=0, le=1)  # weighted fusion only
@@ -141,6 +142,7 @@ class RetrievalSettings(BaseModel):
     skip_check: int = Field(default=3, ge=1)  # scored for the evidence gate even when reranking is skipped
     max_expansions: int = Field(default=2, ge=0)
     max_evidence: int = Field(default=5, ge=1)
+    max_per_document: int = Field(default=2, ge=1)  # passages of one judgment or report
     context_tokens: int = Field(default=2500, ge=100)
     threads: int = Field(default=4, ge=1)  # per model call
 

@@ -14,6 +14,8 @@ class RetrievalFlags(BaseModel):
     fusion: Literal["rrf", "weighted"] = "rrf"
     fusion_location: Literal["client", "server"] = "client"
     prefilter: bool = True
+    exact: bool = True  # look up the sections a question names, whatever the searches find
+    statute_places: bool = True  # keep places for Acts among the candidates and the evidence
     rerank: Literal["policy", "always", "never"] = "policy"
     small_to_big: bool = True
     expansion: bool = True

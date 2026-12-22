@@ -69,7 +69,9 @@ def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *
     return status, notes
 
 
-class _Crosswalk:
+class CrosswalkIndex:
+    """The crosswalk rows by old and by new section."""
+
     def __init__(self, rows: Iterable[CrosswalkRow]) -> None:
         self._old: dict[tuple[str, str], list[CrosswalkRow]] = {}
         self._new: dict[tuple[str, str], list[CrosswalkRow]] = {}
@@ -133,7 +135,7 @@ def _groups(candidates: Sequence[Candidate], *, small_to_big: bool) -> list[_Gro
 
 
 class _Builder:
-    def __init__(self, store: ParentStore, crosswalk: _Crosswalk, filters: SearchFilters, *, cited: Sequence[str],
+    def __init__(self, store: ParentStore, crosswalk: CrosswalkIndex, filters: SearchFilters, *, cited: Sequence[str],
                  today: date) -> None:
         self._store, self._crosswalk, self._filters = store, crosswalk, filters
         self._cited, self._today = cited, today
@@ -156,8 +158,8 @@ class _Builder:
         return self._crosswalk.notes(anchor) if anchor.startswith("act:") else []
 
     def _evidence(self, parent: Parent, payload: dict[str, Any], **values: Any) -> Evidence:
-        matched = values.get("matched", ())
-        status, notes = legal_status(payload, parent.anchor, matched, as_of=self._filters.as_of, today=self._today)
+        clauses = values.pop("clauses", values.get("matched", ()))
+        status, notes = legal_status(payload, parent.anchor, clauses, as_of=self._filters.as_of, today=self._today)
         return Evidence(anchor=parent.anchor, title=parent.title, text=parent.text, doc_id=parent.doc_id,
                         authority=str(payload.get("authority", "")), status=status, tokens=parent.token_count,
                         notes=(*notes, *self._notes(parent.anchor, payload, status)), **values)
@@ -173,10 +175,27 @@ class _Builder:
         if chosen is None:
             return None
         parent, payload, also_in = chosen
-        chunks = self._store.get_chunks([c.chunk_id for c in group.members])
-        return self._evidence(parent, payload, score=group.best.score, also_in=also_in,
-                              matched=tuple(dict.fromkeys(c.anchor for c in group.members)),
-                              passages=tuple(chunks[c.chunk_id].text for c in group.members if c.chunk_id in chunks))
+        matched = tuple(dict.fromkeys(c.anchor for c in group.members))
+        return self._evidence(parent, payload, score=group.best.score, also_in=also_in, matched=matched,
+                              passages=self._passages(parent, matched, others=False))
+
+    def named(self, provision: str, group: _Group | None) -> Evidence | None:
+        """A section the question names, whether or not a search found it."""
+        chosen = self._choose(self._store.parents_by_anchor([provision]).get(provision, []))
+        if chosen is None:
+            return None
+        parent, payload, also_in = chosen
+        asked = tuple(a for a in self._cited if provision_of(a) == provision and a != provision)
+        matched = tuple(dict.fromkeys([*asked, *(c.anchor for c in group.members)] if group else asked))
+        # the status is that of the clauses asked about, not of those a search happened to find
+        return self._evidence(parent, payload, score=group.best.score if group else None, also_in=also_in,
+                              matched=matched, clauses=asked, passages=self._passages(parent, matched, others=True))
+
+    def _passages(self, parent: Parent, anchors: Sequence[str], *, others: bool) -> tuple[str, ...]:
+        """Texts of the parent's chunks at ``anchors``, in that order; then, if asked for, the other chunks."""
+        chunks = self._store.chunks_of(parent)
+        wanted = [c.text for a in anchors for c in chunks if c.anchor == a or c.anchor.startswith((f"{a}(", f"{a}:"))]
+        return tuple(dict.fromkeys([*wanted, *(c.text for c in chunks if others)]))
 
     def chunk(self, candidate: Candidate) -> Evidence | None:
         """The found chunk alone (``small_to_big`` off)."""
@@ -191,21 +210,58 @@ class _Builder:
         wanted = [a for a in self._crosswalk.successors(evidence.anchor) if a not in known]
         found = self._store.parents_by_anchor(wanted)
         chosen = [c for a in wanted if a in found and (c := self._choose(found[a]))]
-        return [self._evidence(parent, payload, score=None, also_in=also_in, relation="successor")
+        return [self._evidence(parent, payload, score=None, also_in=also_in, relation="successor",
+                               passages=self._passages(parent, (), others=True))
                 for parent, payload, also_in in chosen]
 
 
-def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswalk: Iterable[CrosswalkRow],
+def _select(groups: Sequence[_Group], *, places: int, per_document: int, statute: bool) -> list[_Group]:
+    """The best groups, not too many from one judgment or report. With ``statute``, the best section of an Act takes the
+    last place if none is among them: explanations alone are not the law (rule R1)."""
+    chosen: list[_Group] = []
+    taken: dict[str, int] = {}
+    for group in groups:
+        doc_id = group.best.doc_id
+        if len(chosen) == places:
+            break
+        if not _is_act(group):
+            if taken.get(doc_id, 0) == per_document:
+                continue
+            taken[doc_id] = taken.get(doc_id, 0) + 1
+        chosen.append(group)
+    law = next((g for g in groups if _is_act(g)), None)
+    if statute and chosen and law is not None and not any(_is_act(g) for g in chosen):
+        chosen[places - 1:] = [law]
+    return chosen
+
+
+def _is_act(group: _Group) -> bool:
+    return provision_of(group.best.anchor) is not None
+
+
+def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswalk: CrosswalkIndex,
                    filters: SearchFilters, settings: RetrievalSettings, *, cited: Sequence[str], today: date,
-                   min_score: float, small_to_big: bool = True, expand: bool = True) -> list[Evidence]:
-    """At most ``max_evidence`` items, best first, each repealed section followed by its successor.
+                   min_score: float, small_to_big: bool = True, expand: bool = True, exact: bool = True,
+                   statute_places: bool = True) -> list[Evidence]:
+    """At most ``max_evidence`` items: the sections the question names, then the best matches; each repealed section is
+    followed by its successor.
 
     Matches below ``min_score`` are left out when something better exists: weak context distracts more than it helps.
     """
-    strong = [c for c in candidates if c.score >= min_score]
-    builder = _Builder(store, _Crosswalk(crosswalk), filters, cited=cited, today=today)
+    builder = _Builder(store, crosswalk, filters, cited=cited, today=today)
+    groups = _groups(candidates, small_to_big=small_to_big)
     found: list[Evidence] = []
-    for group in _groups(strong or candidates, small_to_big=small_to_big)[:settings.max_evidence]:
+    if exact:
+        by_provision = {provision_of(g.best.anchor): g for g in reversed(groups)}
+        for provision in dict.fromkeys(p for a in cited if (p := provision_of(a))):
+            if (named := builder.named(provision, by_provision.get(provision))) is not None:
+                found.append(named)
+        found = found[:settings.max_evidence]
+    known = {provision_of(e.anchor) or e.anchor for e in found}
+    rest = [g for g in groups if provision_of(g.best.anchor) not in known]
+    strong = [g for g in rest if g.best.score >= min_score]
+    for group in _select(strong if strong or found else rest, places=settings.max_evidence - len(found),
+                         per_document=settings.max_per_document, statute=statute_places and not found):
         item = builder.section(group) if small_to_big else builder.chunk(group.best)
         if item is not None:
             found.append(item)

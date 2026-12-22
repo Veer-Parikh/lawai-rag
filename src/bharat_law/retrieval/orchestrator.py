@@ -2,6 +2,9 @@
 
     index -> embed -> dense + bm25 -> fuse -> rerank -> expand -> trim -> gate
 
+The searches run twice: over everything, and over the Acts alone, which keep some places among the candidates. Judgments
+outnumber sections of Acts by far, and would push the law itself out (rule R1).
+
 Every step is a ``stage("retrieve.<step>")`` and a number in ``timings_ms``. Models and SQLite run in worker threads, so
 the event loop stays free. Any step can be switched off in ``Flags.retrieval``.
 """
@@ -11,7 +14,7 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Protocol
@@ -28,18 +31,19 @@ from bharat_law.ingest.embedder import CountTokens
 from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.crosswalk import CrosswalkRow
 from bharat_law.query.types import QueryPlan
-from bharat_law.retrieval.evidence import build_evidence
+from bharat_law.retrieval.evidence import CrosswalkIndex, build_evidence
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
 from bharat_law.retrieval.gate import assess
 from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import can_skip, make_reranker, reranker_spec
 from bharat_law.retrieval.search import Searcher
 from bharat_law.retrieval.trim import trim
-from bharat_law.retrieval.types import Candidate, Evidence, RetrievalResult
+from bharat_law.retrieval.types import Candidate, Evidence, RetrievalResult, SearchFilters
 
 logger = get_logger(__name__)
 
-_INDEX_TTL_S = 30.0  # how long a moved alias may go unnoticed
+_TTL_S = 30.0  # how long a moved alias, or an edited crosswalk row, may go unnoticed
+_ACT_TIERS = ("t0", "t1")
 _OUTAGES = (grpc.RpcError, ApiException, OSError)  # OSError covers refused connections and timeouts
 
 
@@ -63,6 +67,34 @@ class _Index:
     checked_at: float
 
 
+def _acts_only(filters: SearchFilters) -> SearchFilters | None:
+    """The filters narrowed to Acts; None if they already leave only Acts, or none at all."""
+    acts = tuple(t for t in filters.tiers if t in _ACT_TIERS)
+    if filters.tiers and len(acts) in (0, len(filters.tiers)):
+        return None
+    if filters.act_codes or filters.sections or filters.courts or filters.cited_sections:
+        return None
+    if filters.year_from is not None or filters.year_to is not None:  # judgments have years, sections do not
+        return None
+    return filters.model_copy(update={"tiers": acts or _ACT_TIERS})
+
+
+def _with_places(everything: Sequence[Candidate], statutes: Sequence[Candidate], *, places: int,
+                 limit: int) -> list[Candidate]:
+    """The best ``limit`` candidates, among them the best ``places`` chunks of Acts."""
+    merged = drop_copies([*everything, *(s for s in statutes if s.chunk_id not in {c.chunk_id for c in everything})])
+    kept = {c.anchor for c in drop_copies(statutes)[:places]}
+    free = limit - sum(c.anchor in kept for c in merged)
+    result = []
+    for candidate in merged:
+        if candidate.anchor in kept:
+            result.append(candidate)
+        elif free > 0:
+            result.append(candidate)
+            free -= 1
+    return result
+
+
 class Retriever:
     """One per process. Models load on the first search unless they are passed in."""
 
@@ -78,6 +110,7 @@ class Retriever:
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="retrieval")
         self._lock = asyncio.Lock()
         self._index: _Index | None = None
+        self._mapping: tuple[CrosswalkIndex, float] | None = None
 
     async def close(self) -> None:
         self._pool.shutdown(wait=True)
@@ -111,7 +144,7 @@ class Retriever:
 
             skip = self._flags.rerank == "policy" and can_skip(lists.get("dense", []), lists.get("bm25", []),
                                                                margin=self._limits.skip_margin)
-            candidates = fused[:self._limits.rerank_top]
+            candidates = fused
             if self._flags.rerank != "never" and fused:
                 pool = fused[:self._limits.skip_check] if skip else fused
                 with timed("rerank") as inner:
@@ -121,14 +154,17 @@ class Retriever:
                 evidence = await self._run(self._expand, candidates, index.store, plan)
             with timed("trim"):
                 if self._flags.trim:
-                    evidence = await self._run(self._trim, evidence, plan.text)
+                    kept = await self._run(self._trim, evidence, plan.text)
+                    if len(kept) < len(evidence):
+                        warnings.append(f"{len(evidence) - len(kept)} piece(s) of evidence did not fit the size limit.")
+                    evidence = kept
             with timed("gate"):
                 gate = assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of)
             span.set_attribute("tier", gate.tier)
             span.set_attribute("evidence", len(evidence))
         timings["total"] = round((time.perf_counter() - started) * 1000, 2)
         logger.info("retrieved %d for %s: %s in %.0f ms", len(evidence), plan.raw_hash[:12], gate.tier, timings["total"])
-        return RetrievalResult(candidates=candidates, evidence=evidence, gate=gate, timings_ms=timings,
+        return RetrievalResult(candidates=candidates[:self._limits.rerank_top], evidence=evidence, gate=gate, timings_ms=timings,
                                config_hash=self._config_hash, corpus_version=index.corpus_version,
                                reranked=self._flags.rerank != "never" and not skip and bool(fused),
                                warnings=tuple(warnings), lists=lists)
@@ -147,7 +183,7 @@ class Retriever:
         """The collection behind the alias and the chunk store of the same corpus version."""
         async with self._lock:
             current = self._index
-            if current is not None and time.monotonic() - current.checked_at < _INDEX_TTL_S:
+            if current is not None and time.monotonic() - current.checked_at < _TTL_S:
                 return current
             alias = self._settings.index.alias
             aliases = (await self._ask(self._client.get_aliases())).aliases
@@ -193,42 +229,62 @@ class Retriever:
             with timed("embed"):
                 vector = await self._run(self._embedder.embed_query, plan.text)
 
-        async def dense() -> list[Candidate]:
-            with timed("dense"):
-                return await self._ask(searcher.dense(vector, plan.filters))
+        async def dense(filters: SearchFilters) -> list[Candidate]:
+            return await self._ask(searcher.dense(vector, filters))
 
-        async def bm25() -> list[Candidate]:
-            with timed("bm25"):
-                return await self._ask(searcher.bm25(plan.text, plan.filters))
+        async def bm25(filters: SearchFilters) -> list[Candidate]:
+            return await self._ask(searcher.bm25(plan.text, filters))
+
+        async def fused(filters: SearchFilters, found: dict[str, list[Candidate]] | None = None) -> list[Candidate]:
+            """One fused list; the separate ones go into ``found``. Only the main search (with ``found``) is timed."""
+            if mode == "hybrid" and self._flags.fusion_location == "server":
+                with timed("hybrid") if found is not None else nullcontext():
+                    return await self._ask(searcher.server_hybrid(vector, plan.text, filters))
+
+            async def one(name: str) -> list[Candidate]:
+                with timed(name) if found is not None else nullcontext():
+                    return await (dense if name == "dense" else bm25)(filters)
+            names = ["dense", "bm25"] if mode == "hybrid" else [mode]
+            lists = dict(zip(names, await asyncio.gather(*(one(name) for name in names)), strict=True))
+            if found is not None:
+                found.update(lists)
+            if mode == "hybrid" and self._flags.fusion == "weighted":
+                return weighted(lists["dense"], lists["bm25"], dense_weight=self._limits.dense_weight)
+            return rrf(list(lists.values()), k=self._limits.rrf_k)
+
+        async def among_acts(filters: SearchFilters) -> list[Candidate]:
+            with timed("statutes"):
+                return await fused(filters)
 
         lists: dict[str, list[Candidate]] = {}
-        if mode == "hybrid" and self._flags.fusion_location == "server":
-            with timed("hybrid"):
-                fused = await self._ask(searcher.server_hybrid(vector, plan.text, plan.filters))
+        acts = _acts_only(plan.filters) if self._flags.statute_places and self._limits.statute_candidates else None
+        if acts is None:
+            everything, statutes = await fused(plan.filters, lists), list[Candidate]()
         else:
-            if mode == "hybrid":
-                lists["dense"], lists["bm25"] = await asyncio.gather(dense(), bm25())
-            else:
-                lists[mode] = await (dense() if mode == "dense" else bm25())
-            with timed("fuse"):
-                if mode == "hybrid" and self._flags.fusion == "weighted":
-                    fused = weighted(lists["dense"], lists["bm25"], dense_weight=self._limits.dense_weight)
-                else:
-                    fused = rrf(list(lists.values()), k=self._limits.rrf_k)
-        return lists, drop_copies(fused)[:self._limits.candidates]
+            everything, statutes = await asyncio.gather(fused(plan.filters, lists), among_acts(acts))
+            lists["statutes"] = statutes
+        with timed("fuse"):
+            return lists, _with_places(everything, statutes, places=self._limits.statute_candidates,
+                                       limit=self._limits.candidates)
 
     async def _rerank(self, query: str, pool: list[Candidate], texts: list[str]) -> list[Candidate]:
         assert self._reranker is not None
         scores = await self._run(self._reranker.score, query, texts)
         scored = [replace(c, score=s, stage="reranked") for c, s in zip(pool, scores, strict=True)]
-        return sorted(scored, key=lambda c: -c.score)[:self._limits.rerank_top]
+        return sorted(scored, key=lambda c: -c.score)
 
     def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan) -> list[Evidence]:
         scored = self._flags.rerank != "never"
-        evidence = build_evidence(candidates, store, self._crosswalk(), plan.filters, self._limits, cited=plan.cited,
+        evidence = build_evidence(candidates, store, self._crosswalk_index(), plan.filters, self._limits, cited=plan.cited,
                                   today=self._today(), min_score=self._spec.medium if scored else 0.0,
-                                  small_to_big=self._flags.small_to_big, expand=self._flags.expansion)
+                                  small_to_big=self._flags.small_to_big, expand=self._flags.expansion,
+                                  exact=self._flags.exact, statute_places=self._flags.statute_places)
         return evidence if scored else [replace(e, score=None) for e in evidence]  # a fused score is not a relevance
+
+    def _crosswalk_index(self) -> CrosswalkIndex:
+        if self._mapping is None or time.monotonic() - self._mapping[1] >= _TTL_S:
+            self._mapping = CrosswalkIndex(self._crosswalk()), time.monotonic()
+        return self._mapping[0]
 
     def _trim(self, evidence: list[Evidence], query: str) -> list[Evidence]:
         assert self._count_tokens is not None

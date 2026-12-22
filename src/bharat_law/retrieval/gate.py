@@ -33,9 +33,14 @@ def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: Reranker
     found = [e for e in evidence if e.relation is None]
     if not found:
         return Gate("LOW", ("Nothing relevant was found.",), None)
+    named = {p for a in cited if (p := provision_of(a))}
+    shown = {provision_of(e.anchor) for e in found}
+    looked_up = bool(named) and named <= shown  # the right sections for sure: no relevance score is needed
     scores = [e.score for e in found if e.score is not None]
     top = max(scores) if scores else None
     tier: Tier = "MEDIUM" if top is None or spec.medium <= top < spec.high else "HIGH" if top >= spec.high else "LOW"
+    if looked_up:
+        tier = "HIGH"
     if tier == "LOW":
         return Gate("LOW", ("Nothing found is relevant enough to the question.",), top)
     reasons = [] if tier == "HIGH" else ["The best match is only partly relevant." if top is not None else
