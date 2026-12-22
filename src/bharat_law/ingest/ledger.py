@@ -1,4 +1,4 @@
-"""The per-stage ledger that makes acquisition and normalisation resumable and their failures visible."""
+"""The per-stage ledger that makes every ingestion step resumable and their failures visible."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,7 +8,7 @@ from typing import Literal
 
 from bharat_law.core.config import Settings
 
-Stage = Literal["fetch", "normalize"]
+Stage = Literal["fetch", "normalize", "chunk", "embed", "upsert"]
 StageStatus = Literal["ok", "failed", "skipped"]
 
 _SCHEMA = """
@@ -67,6 +67,17 @@ class StageLedger:
     def done(self, key: str, stage: Stage, sha256: str | None = None) -> bool:
         row = self._row(key, stage)
         return row is not None and row[0] == "ok" and (sha256 is None or row[1] == sha256)
+
+    def done_keys(self, stage: Stage) -> dict[str, str | None]:
+        """Every finished key of a stage with its content hash; one query instead of one per document."""
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                "SELECT key, sha256 FROM stage_ledger WHERE stage = ? AND status = 'ok'", (stage,)
+            ).fetchall()
+        finally:
+            connection.close()
+        return {key: sha for key, sha in rows}
 
     def failures(self, stage: Stage) -> list[tuple[str, str]]:
         connection = self._connect()

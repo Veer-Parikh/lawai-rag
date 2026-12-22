@@ -1,0 +1,89 @@
+"""The SQLite parent/chunk store: one file per corpus version, looked up by id and by anchor."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from bharat_law.core.config import Settings
+from bharat_law.ingest.models import Chunk, Parent
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS parents (
+    parent_id TEXT PRIMARY KEY, doc_id TEXT NOT NULL, anchor TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,
+    token_count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS parents_doc ON parents (doc_id);
+CREATE INDEX IF NOT EXISTS parents_anchor ON parents (anchor);
+CREATE TABLE IF NOT EXISTS chunks (
+    chunk_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL, doc_id TEXT NOT NULL, anchor TEXT NOT NULL, kind TEXT NOT NULL,
+    seq INTEGER NOT NULL, header TEXT NOT NULL, text TEXT NOT NULL, token_count INTEGER NOT NULL, chunker TEXT NOT NULL,
+    corpus_version TEXT NOT NULL, payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chunks_doc ON chunks (doc_id, seq);
+CREATE INDEX IF NOT EXISTS chunks_anchor ON chunks (anchor);
+"""
+_PARENT_COLUMNS = "parent_id, doc_id, anchor, title, text, token_count"
+_CHUNK_COLUMNS = ("chunk_id, parent_id, doc_id, anchor, kind, seq, header, text, token_count, chunker, corpus_version, "
+                  "payload")
+_MAX_PARAMS = 500
+
+
+class ParentStore:
+    """Holds one connection: the bulk stages write tens of thousands of documents."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=NORMAL")
+        self._db.executescript(_SCHEMA)
+
+    def close(self) -> None:
+        self._db.close()
+
+    def replace_document(self, doc_id: str, parents: list[Parent], chunks: list[Chunk]) -> None:
+        """Swap a document's rows in one transaction, so a reader never sees half a document."""
+        with self._db:
+            self._db.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+            self._db.execute("DELETE FROM parents WHERE doc_id = ?", (doc_id,))
+            self._db.executemany(
+                f"INSERT INTO parents ({_PARENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
+                [(p.parent_id, p.doc_id, p.anchor, p.title, p.text, p.token_count) for p in parents],
+            )
+            self._db.executemany(
+                f"INSERT INTO chunks ({_CHUNK_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(c.chunk_id, c.parent_id, c.doc_id, c.anchor, c.kind, c.seq, c.header, c.text, c.token_count, c.chunker,
+                  c.corpus_version, json.dumps(c.payload, sort_keys=True)) for c in chunks],
+            )
+
+    def get_parents(self, parent_ids: list[str]) -> list[Parent]:
+        """Parents in the order asked for; unknown ids are left out."""
+        found: dict[str, Parent] = {}
+        for start in range(0, len(parent_ids), _MAX_PARAMS):
+            batch = parent_ids[start:start + _MAX_PARAMS]
+            rows = self._db.execute(
+                f"SELECT {_PARENT_COLUMNS} FROM parents WHERE parent_id IN ({', '.join('?' * len(batch))})", batch)
+            found.update((row[0], Parent(*row)) for row in rows)
+        return [found[i] for i in parent_ids if i in found]
+
+    def chunks_for(self, doc_id: str) -> list[Chunk]:
+        return self._chunks("doc_id = ? ORDER BY seq", doc_id)
+
+    def by_anchor(self, anchor: str) -> list[Chunk]:
+        return self._chunks("anchor = ? ORDER BY doc_id, seq", anchor)
+
+    def _chunks(self, where: str, value: str) -> list[Chunk]:
+        rows = self._db.execute(f"SELECT {_CHUNK_COLUMNS} FROM chunks WHERE {where}", (value,))
+        return [Chunk(*row[:-1], payload=json.loads(row[-1])) for row in rows]
+
+    def counts(self) -> dict[str, int]:
+        row = self._db.execute(
+            "SELECT (SELECT COUNT(DISTINCT doc_id) FROM chunks), (SELECT COUNT(*) FROM parents), (SELECT COUNT(*) FROM chunks)"
+        ).fetchone()
+        return {"documents": row[0], "parents": row[1], "chunks": row[2]}
+
+
+def parent_store(settings: Settings, corpus_version: str | None = None) -> ParentStore:
+    return ParentStore(settings.paths.chunks_dir / f"{corpus_version or settings.index.corpus_version}.sqlite3")
