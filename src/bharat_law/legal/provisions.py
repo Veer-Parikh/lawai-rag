@@ -8,7 +8,8 @@ Indian statute PDFs set sections in two layouts:
   ``Murder. 101. Except in the cases ...``.
 
 India Code also marks inserted sections with an amendment footnote bracket:
-``2[113B. Presumption as to dowry death.``.
+``2[113B. Presumption as to dowry death.``. The footnote number may sit on the
+line above, leaving ``[113B.``.
 
 Both also contain numbered lines that are *not* sections: the arrangement of
 sections, amendment footnotes (``1. Subs. by Act 4 of 1938``) and numbered
@@ -23,19 +24,26 @@ from dataclasses import dataclass
 
 # A candidate section start at a line start, optionally preceded by up to five
 # words of marginal heading and/or an amendment-footnote bracket ("2[").
+# Footnote marks also turn up glued to the number ("1145." is section 145) and between the number and the heading
+# ("368. 1[Power of Parliament"); after an opening bracket the number's own dot may be missing ("[86 Classification").
 _CANDIDATE = re.compile(
     r"(?m)^[ \t]*"
     r"(?P<margin>[A-Z][\w,’'\-]*(?:[ \t]+[\w,’'\-]+){0,4}\.?[ \t]+)?"
-    r"(?:\d{1,2}\[)?"
-    r"(?P<num>\d{1,3})(?P<suffix>[A-Z]{0,3})\.[ \t]*(?=[A-Z“\"(\[‘'])"
+    r"(?:(?P<bracket>\d{0,2}\[)|\d(?=\d{3}[A-Z]{0,3}\.))?"
+    r"(?P<num>\d{1,3})(?P<suffix>[A-Z]{0,3})(?:\.|(?(bracket)(?=[ \t])|\.))"
+    r"[ \t]*(?:[—–]+[ \t]*|\n?\d{0,2}\n?\[(?=[A-Z]))?(?=[A-Z“\"(\[‘'])"
 )
 _FOOTNOTE_START = re.compile(
-    r"^(?:Subs|Ins|Omitted|Rep|Added|Renumbered|Vide|See|Cl|Certain|Words|The\s+words|"
+    r"^(?:Subs|Ins|Omitted|Rep|Added|Renumbered|Vide|See|Cl|Certain\s+words|The\s+words|"
+    r"Words?\s+(?:[“\"'‘]|and\s+(?:letters?|figures?|brackets?)|omitted|subs|ins)|"
     r"Inserted|Substituted|Now\s+see|For\s+the\s+words)\b"
 )
-_NOISE_LINE = re.compile(
-    r"(?im)^(?:.*THE GAZETTE OF IN.*|Sec\.\s*\d+\]?.*|_{5,}.*|\s*\d{1,3}\s*)$"
-)
+# The rule under a Gazette page header is a run of underscores, and the page's first line of text can follow it on
+# the same line: drop the header, keep that text.
+_GAZETTE_HEADER = re.compile(r"(?im)^.*THE GAZETTE OF IN(?:.*_{5,}|.*$)")
+_NOISE_LINE = re.compile(r"(?im)^(?:Sec\.\s*\d+\]?.*|\s*\d{1,3}\s*)$")
+_RULE = re.compile(r"_{5,}")
+_SCHEDULE_HEADING = re.compile(r"(?m)^[^\w\n]*(?:\d{1,2}\[)?(?:THE\s+)?(?:FIRST\s+)?SCHEDULE\b")
 # India Code: "Facts admitted need not be proved. –– No fact ..."
 _INDIA_CODE_HEADING = re.compile(r"^(?P<heading>[A-Z][^\n]{2,160}?)\.\s*(?:––|—|–)\s*")
 
@@ -52,7 +60,7 @@ class ParsedSection:
 
 
 def _clean(text: str) -> str:
-    text = _NOISE_LINE.sub("", text)
+    text = _RULE.sub("", _NOISE_LINE.sub("", _GAZETTE_HEADER.sub("", text)))
     # Amendment footnotes ("1. Subs. by Act 4 of 1938 ...") sit at page bottoms.
     lines = [
         line for line in text.split("\n")
@@ -140,8 +148,25 @@ def parse_sections(pages: list[str], *, min_sections: int = 5) -> list[ParsedSec
         heading = candidate.margin[:-1] if candidate.margin.endswith(".") else None
         heading_match = _INDIA_CODE_HEADING.match(body)
         if heading is None and heading_match and len(heading_match.group("heading").split()) <= 20:
-            heading = heading_match.group("heading").strip()
+            heading = heading_match.group("heading").strip().removesuffix("]")
             body = body[heading_match.end():].strip()
         page_number = max(i for i, offset in enumerate(offsets) if offset <= candidate.boundary) + 1
         sections.append(ParsedSection(number=candidate.label, heading=heading, text=body, page=page_number))
     return sections
+
+
+def split_schedules(pages: list[str]) -> tuple[list[str], list[tuple[int, str]]]:
+    """Separate an Act's sections from its schedules: (pages of sections, [(page number, schedule text), ...]).
+
+    Schedules are tables and forms, not sections; left in place they would all end up in the last section's text.
+    """
+    sections = parse_sections(pages)
+    if not sections:
+        return pages, []
+    for index in range(sections[-1].page - 1, len(pages)):
+        heading = _SCHEDULE_HEADING.search(pages[index])
+        if heading:
+            before, first = pages[index][:heading.start()], pages[index][heading.start():]
+            body = [*pages[:index], before] if before.strip() else pages[:index]
+            return body, [(index + 1, first), *((i + 1, pages[i]) for i in range(index + 1, len(pages)))]
+    return pages, []
