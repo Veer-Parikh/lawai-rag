@@ -6,7 +6,7 @@ proviso can turn a rule into its opposite. It stays whole if it can, and is othe
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 
 from bharat_law.ingest.chunking.windows import split_sentences
@@ -16,7 +16,7 @@ from bharat_law.retrieval.types import Evidence, provision_of
 CountTokens = Callable[[Sequence[str]], list[int]]
 
 _GAP = " … "
-_RESERVE = 150  # tokens kept for each later item when a long section asks for more than its share
+_RESERVE = 150  # tokens kept for each later judgment or report when a long section asks for more than its share
 _WORD = re.compile(r"\w+")
 _COMMON = frozenset((
     "a", "an", "and", "are", "as", "at", "be", "been", "by", "can", "do", "does", "for", "from", "has", "have",
@@ -68,22 +68,41 @@ def _statute(evidence: Evidence, budget: int, count_tokens: CountTokens) -> tupl
     return _select(lines, range(len(lines)), budget, count_tokens)
 
 
-def trim(evidence: Sequence[Evidence], query: str, count_tokens: CountTokens, *, budget: int) -> list[Evidence]:
-    """Best evidence first: what one item does not use passes on to the next. An item with no room at all is left out."""
+def trim(evidence: Sequence[Evidence], query: str, count_tokens: CountTokens, *, budget: int, named: Collection[str] = ()) -> list[Evidence]:
+    """Best evidence first: what one item does not use passes on to the next. A section that took over a repealed one comes before that one,
+    unless the question names the old section (``named``). An item with no room at all is left out."""
     wanted = content_words(query)
-    result: list[Evidence] = []
+    replaced = {e.successor_of for e in evidence if e.successor_of} - set(named)
+    order = sorted(range(len(evidence)), key=lambda i: (_pair(evidence, i), evidence[i].anchor in replaced))
+    needs = _needs(evidence, count_tokens)
+    result: dict[int, Evidence] = {}
     left = budget
-    for position, item in enumerate(evidence):
-        later = len(evidence) - position - 1
-        share = left // (later + 1)
+    for position, i in enumerate(order):
+        item, later = evidence[i], order[position + 1:]
+        room = max(left // (len(later) + 1), left - sum(needs[n] for n in later))
         statute = item.anchor.startswith("act:")
-        if item.tokens <= share or (statute and provision_of(item.anchor) and item.tokens <= left - later * _RESERVE):
-            result.append(item)
+        whole = room if statute and provision_of(item.anchor) else left // (len(later) + 1)
+        if item.tokens <= whole:
+            result[i] = item
             left -= item.tokens
             continue
+        share = min(room, max(left // (len(later) + 1), needs[i])) if statute else left // (len(later) + 1)
         text, tokens = (_statute(item, share, count_tokens) if statute else _prose(item, wanted, share, count_tokens))
         if text:
             notes = (*item.notes, _SHORTENED) if statute else item.notes
-            result.append(replace(item, text=text, tokens=tokens, trimmed=True, notes=notes))
+            result[i] = replace(item, text=text, tokens=tokens, trimmed=True, notes=notes)
             left -= tokens
-    return result
+    return [result[i] for i in sorted(result)]
+
+
+def _pair(evidence: Sequence[Evidence], i: int) -> int:
+    """The position of an item, or of the repealed section that it replaced: the two share their place in the order."""
+    old = evidence[i].successor_of
+    return next((n for n, e in enumerate(evidence) if e.anchor == old), i) if old else i
+
+
+def _needs(evidence: Sequence[Evidence], count_tokens: CountTokens) -> list[int]:
+    """What each item needs at least: a section its best clause with the marks of the gaps around it, anything else a few sentences."""
+    first = [e.passages[0] if e.passages and provision_of(e.anchor) else "" for e in evidence]
+    sizes = count_tokens([*first, _GAP.strip()])
+    return [min(e.tokens, size + 2 * sizes[-1] if text else _RESERVE) for e, text, size in zip(evidence, first, sizes, strict=False)]

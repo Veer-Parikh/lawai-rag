@@ -74,13 +74,15 @@ def fused_sections(lists: Iterable[Sequence[str]], k: int) -> list[str]:
 def law_order(scores: Mapping[str, float], signals: LawSignals, *, strong: float, cited_min: int, agreement: int,
               k: int = 60) -> list[str]:
     """Sections in the order in which they get places. ``scores`` are the reranker's, best first; ``strong`` is what it takes
-    to be sure. Sections that only one search found, and nobody names, are not in the result."""
+    to be sure. Sections that only one search found, or only one document names, are not in the result."""
     sure = [p for p, score in scores.items() if score >= strong]
     often = [p for p, law in signals.cited.items() if law.documents >= cited_min]
     searches = min(2, len(signals.searched))
 
     def supported(provision: str) -> bool:
-        return provision in signals.cited or sum(provision in ranked[:agreement] for ranked in signals.searched) >= searches
+        if provision in signals.cited and any(provision in ranked for ranked in signals.searched):
+            return True  # one document that names a section is a coincidence until a search finds it too
+        return provision in often or sum(provision in ranked[:agreement] for ranked in signals.searched) >= searches
 
     together = [p for p in fused_sections((*signals.searched, tuple(signals.cited)), k) if supported(p)]
     return list(dict.fromkeys([*sure[:1], *often[:1], *together, *sure[1:]]))

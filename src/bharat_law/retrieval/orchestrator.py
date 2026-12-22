@@ -37,7 +37,7 @@ from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.crosswalk import CrosswalkRow
 from bharat_law.query.fastpath import Fast, fast_answer
 from bharat_law.query.types import QueryPlan
-from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence
+from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence, cite
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
 from bharat_law.retrieval.gate import assess, doubt, mapping_doubts
 from bharat_law.retrieval.law_places import CitedLaw, LawSignals, cited_law, fused_sections, sections_of
@@ -208,9 +208,11 @@ class Retriever:
                 evidence = collected.evidence
             with timed("trim"):
                 if self._flags.trim:
-                    kept = await self._run(self._trim, evidence, plan.text)
+                    kept = await self._run(self._trim, evidence, plan)
                     if len(kept) < len(evidence):
-                        warnings.append(f"{len(evidence) - len(kept)} piece(s) of evidence did not fit the size limit.")
+                        shown = {(e.anchor, e.doc_id) for e in kept}
+                        left_out = dict.fromkeys(cite(e.anchor) if e.anchor.startswith("act:") else e.title or e.doc_id for e in evidence if (e.anchor, e.doc_id) not in shown)
+                        warnings.append(f"Left out, because the size limit was reached: {'; '.join(left_out)}.")
                     evidence = kept
             with timed("gate"):
                 doubts = [*plan.doubts, *(mapping_doubts(plan.cited, self._crosswalk_index()) if plan.intent == "crosswalk" else ())]
@@ -383,6 +385,6 @@ class Retriever:
             self._mapping = CrosswalkIndex(self._crosswalk()), time.monotonic()
         return self._mapping[0]
 
-    def _trim(self, evidence: list[Evidence], query: str) -> list[Evidence]:
+    def _trim(self, evidence: list[Evidence], plan: QueryPlan) -> list[Evidence]:
         assert self._count_tokens is not None
-        return trim(evidence, query, self._count_tokens, budget=self._limits.context_tokens)
+        return trim(evidence, plan.text, self._count_tokens, budget=self._limits.context_tokens, named={p for a in plan.cited if (p := provision_of(a))})

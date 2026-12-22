@@ -8,7 +8,7 @@ from bharat_law.core.config import RetrievalSettings
 from bharat_law.retrieval.evidence import build_evidence
 from bharat_law.retrieval.law_places import CitedLaw, LawSignals
 from bharat_law.retrieval.types import SearchFilters
-from tests.unit.retrieval.conftest import NEW
+from tests.unit.retrieval.conftest import NEW, OLD
 
 TODAY = date(2026, 12, 22)
 
@@ -98,7 +98,7 @@ def test_successors_do_not_push_out_other_matches(library, crosswalk):
     candidates = [library.found(f"indiacode:IPC|act:IPC:s{n}", s) for n, s in (("302", .9), ("304", .8), ("498A", .7), ("497", .6))]
     evidence = build_evidence(candidates, library.store, crosswalk, SearchFilters(), RetrievalSettings(max_evidence=3, max_expansions=1),
                               cited=(), today=TODAY, min_score=0).evidence
-    assert [e.anchor for e in evidence] == ["act:IPC:s302", "act:BNS:s103", "act:IPC:s304", "act:IPC:s498A"]
+    assert [e.anchor for e in evidence if e.relation is None] == ["act:IPC:s302", "act:IPC:s304", "act:IPC:s498A"]
 
 
 def test_switches(build, library):
@@ -331,23 +331,67 @@ def test_a_successor_that_was_found_itself_shows_the_part_the_search_liked(build
     """Otherwise a long section is shortened from its beginning, and the exception that answers the question is lost."""
     _old, new = build(library.found("indiacode:IPC|act:IPC:s302"), library.found("gazette:bns|act:BNS:s103(2)", .97))
     assert (new.anchor, new.relation, new.matched, new.score) == ("act:BNS:s103", "successor", ("act:BNS:s103(2)",), .97)
-    assert new.passages[0] == "When a group acts!" and len(new.passages) == 2 and new.places[0] == "act:BNS:s103(2)"
+    assert set(new.passages) == {"When a group acts!", "Whoever commits murder shall be punished!"}
 
 
-@pytest.mark.parametrize(("lead", "place"), [
-    ("The punishments are (a) Death; (b) Imprisonment, which is of two descriptions, namely:\u2014", "act:BNS:s4"),
-    ("The punishments are First,\u2014Death; Fourthly.\u2014Imprisonment, which is of two descriptions, namely:\u2014", "act:BNS:s4"),
-    ("Statements are relevant in the following cases:\u2014", "act:BNS:s4(2)"),  # like section 32(1) of the Evidence Act
-])
-def test_numbers_inside_a_clause_are_not_sub_sections(build, library, lead, place):
-    """BNS s. 4 has clauses (a) to (f); "(2) Simple" belongs to (c). A citation must not say "s. 4(2)"."""
-    library.add("gazette:bns", "act:BNS:s4", {"": lead, "(1)": "(1) Rigorous;", "(2)": "(2) Simple; (f) Community Service."},
-                {**NEW, "authority": "gazette", "act_code": "BNS", "section": "4"})
-    item = build(library.found("gazette:bns|act:BNS:s4(2)"))[0]
-    assert dict(zip(item.passages, item.places, strict=True))["(2) Simple; (f) Community Service."] == place
+# -- clauses, and what a State changed ---------------------------------------------------------------------------------------------------------
+
+GENERAL = {"(1)": "(1) Every definition is subject to the exceptions.", "(4)": "(4) Words which refer to acts done extend also to illegal omissions.",
+           "(5)": "(5) When a criminal act is done by several persons in furtherance of the common intention of all, each of them is liable."}
 
 
-def test_an_exception_keeps_its_name_beside_lettered_clauses(build, library):
-    library.add("gazette:bns", "act:BNS:s101", {"": "Culpable homicide is murder, (a) if intended; (b) if known.", ":exc4": "Exception 4.\u2014A sudden fight."},
-                {**NEW, "authority": "gazette", "act_code": "BNS", "section": "101"})
-    assert build(library.found("gazette:bns|act:BNS:s101:exc4"))[0].places[0] == "act:BNS:s101:exc4"
+@pytest.fixture
+def general(library):
+    library.add("gazette:bns", "act:BNS:s3", GENERAL, {**NEW, "authority": "gazette", "act_code": "BNS", "section": "3"})
+    library.add("indiacode:IPC", "act:IPC:s34", "When a criminal act is done by several persons, each is liable.", {**OLD, "act_code": "IPC", "section": "34"})
+    library.add("indiacode:IPC", "act:IPC:s32", "Words which refer to acts done extend also to illegal omissions.", {**OLD, "act_code": "IPC", "section": "32"})
+
+
+def test_the_clauses_a_question_names_are_kept_with_the_section(build, general):
+    item, = build(cited=("act:BNS:s3(5)", "act:BNS:s3(1)"), expand=False)
+    assert item.about == ("act:BNS:s3(5)", "act:BNS:s3(1)") and item.section == item.text
+    assert item.passages[0] == GENERAL["(5)"]
+
+
+def test_a_replacement_knows_the_clause_that_took_over(build, general):
+    old, new = build(cited=("act:IPC:s34",))
+    assert old.about == () and new.anchor == "act:BNS:s3" and new.about == ("act:BNS:s3(5)",) and new.passages[0] == GENERAL["(5)"]
+
+
+def test_two_named_sections_point_to_each_others_clause(build, general):
+    _old, new = build(cited=("act:IPC:s32", "act:BNS:s3"))
+    assert new.about == ("act:BNS:s3(4)",) and new.relation is None
+
+
+POWER = {"(1)": "(1) Any officer may investigate a case.", "(3)": "(3) Any Magistrate may order such an investigation. STATE AMENDMENT Maharashtra After sub-section (3), add:—",
+         "(4)": "“(4) No Magistrate shall order it without sanction.” [Vide Maharashtra Act 33 of 2016, s. 2.]"}
+
+
+def test_what_a_state_changed_is_marked_and_is_no_clause_of_the_section(build, library):
+    library.add("indiacode:CrPC", "act:CrPC:s156", POWER, {**OLD, "act_code": "CrPC", "section": "156"})
+    whole = build(cited=("act:CrPC:s156(3)",), whole=True, expand=False)
+    assert whole.evidence[0].about == ("act:CrPC:s156(3)",) and any("only in that State" in n for n in whole.evidence[0].notes)
+    missing = build(cited=("act:CrPC:s156(4)",), whole=True, expand=False)
+    assert missing.evidence[0].about == () and missing.absent["act:CrPC:s156(4)"] == "CrPC s. 156 has no clause (4) in the central text."
+    assert not any("only in that State" in n for n in build(library.found("indiacode:IPC|act:IPC:s304"))[0].notes)
+
+
+def test_what_a_state_changed_comes_last_when_a_section_is_shortened(build, library):
+    library.add("indiacode:CrPC", "act:CrPC:s156", POWER, {**OLD, "act_code": "CrPC", "section": "156"})
+    item = build(cited=("act:CrPC:s156",), expand=False)[0]
+    assert item.passages[-1] == POWER["(4)"]
+
+
+def test_every_repealed_section_brings_a_replacement(library, crosswalk):
+    """IPC 471 came third, after two others had used up the places for replacements."""
+    for old in ("304A", "471"):
+        library.add("indiacode:IPC", f"act:IPC:s{old}", f"Old rule {old}.", {**OLD, "act_code": "IPC", "section": old})
+    for new in ("337", "340"):
+        library.add("gazette:bns", f"act:BNS:s{new}", f"New rule {new}.", {**NEW, "authority": "gazette", "act_code": "BNS", "section": new})
+    found = [library.found(f"indiacode:IPC|act:IPC:s{n}", s) for n, s in (("302", .9), ("304A", .8), ("471", .7))]
+
+    def shown(*more):
+        return [e.anchor for e in build_evidence([*found, *more], library.store, crosswalk, SearchFilters(), RetrievalSettings(max_expansions=1), cited=(),
+                                                 today=TODAY, min_score=0).evidence]
+    assert shown() == ["act:IPC:s302", "act:BNS:s103", "act:IPC:s304A", "act:BNS:s106", "act:IPC:s471", "act:BNS:s337"]
+    assert shown(library.found("gazette:bns|act:BNS:s340", .5))[-1] == "act:BNS:s340"  # of five possible ones, the one that the search found

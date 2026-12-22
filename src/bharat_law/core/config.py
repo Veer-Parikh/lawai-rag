@@ -141,7 +141,7 @@ class RetrievalSettings(BaseModel):
     rerank_batch: int = Field(default=8, ge=1)
     skip_margin: float = Field(default=0.2, ge=0, le=1)  # lead of BM25's first result over its second
     skip_check: int = Field(default=3, ge=1)  # scored for the evidence gate even when reranking is skipped
-    max_expansions: int = Field(default=3, ge=0)  # successors of repealed sections, shown in addition to ``max_evidence``
+    max_expansions: int = Field(default=3, ge=0)  # successors of repealed sections, in addition to ``max_evidence``; each brings at least one
     max_evidence: int = Field(default=5, ge=1)
     statute_evidence: int = Field(default=3, ge=0)  # of those, kept for sections of Acts; 1 when judgments are asked for
     cited_min: int = Field(default=2, ge=1)  # found documents that must name a section before it gets the place for it

@@ -52,3 +52,30 @@ def test_a_gap_between_clauses_is_marked():
     evidence = item("\n".join(clauses), anchor="act:BNSS:s2", passages=(clauses[2], clauses[4]), clauses=clauses)
     text = trim([evidence], "rule", words, budget=40)[0].text
     assert text == f"… {clauses[2]} … {clauses[4]} …"
+
+
+def _law(anchor: str, n: int, **extra) -> Evidence:
+    clauses = tuple(f"({i}) Clause {i} of {anchor} has a rule about something." for i in range(1, n))
+    return item("\n".join(clauses), anchor=anchor, passages=clauses, clauses=clauses, **extra)
+
+
+def test_the_section_in_force_has_room_before_the_repealed_one():
+    """Otherwise only the old law is shown: section 32 of the Evidence Act, without section 26 of the BSA."""
+    old, new = _law("act:IEA:s32", 12, status="repealed"), _law("act:BSA:s26", 12, status="in_force", relation="successor", successor_of="act:IEA:s32")
+    shown = trim([old, new], "rule", words, budget=old.tokens + 40)
+    assert [e.anchor for e in shown] == ["act:IEA:s32", "act:BSA:s26"]
+    assert shown[1].text == new.text and shown[0].trimmed
+
+
+def test_a_repealed_section_that_the_question_names_goes_first():
+    old, new = _law("act:IEA:s32", 12, status="repealed"), _law("act:BSA:s26", 12, status="in_force", relation="successor", successor_of="act:IEA:s32")
+    shown = trim([old, new], "rule", words, budget=old.tokens + 60, named={"act:IEA:s32"})
+    assert shown[0].text == old.text and shown[1].trimmed and new.passages[0] in shown[1].text
+
+
+def test_the_best_clause_of_every_later_item_keeps_its_room():
+    first = _law("act:BNS:s1", 40, status="in_force")
+    long = " ".join(["A long clause about something else that needs its room."] * 20)
+    second = item(long, anchor="act:BNS:s2", passages=(long,), clauses=(long,), status="in_force")
+    shown = trim([first, second], "rule", words, budget=first.tokens + 160)
+    assert [e.anchor for e in shown] == ["act:BNS:s1", "act:BNS:s2"] and shown[1].text == long and shown[0].trimmed

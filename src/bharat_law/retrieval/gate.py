@@ -91,7 +91,9 @@ def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: Reranker
     if unknown_act:
         reasons.append("The question names a section of an Act that is not covered here.")
     best = max(evidence, key=lambda e: -1.0 if e.score is None else e.score)  # the first one if nothing was scored
-    judged = [e for e in evidence if e is best or provision_of(e.anchor) in wanted]
+    laws = [e for e in evidence if provision_of(e.anchor) and e.relation is None]
+    # the law that is shown first is what an answer rests on, and on a day in the past every section shown must be right for that day
+    judged = [e for e in evidence if e is best or provision_of(e.anchor) in wanted or e in (laws if as_of else laws[:1])]
     reasons += [d for e in judged if (d := _doubt(e, as_of))]
     tier: Tier = "MEDIUM" if reasons else "HIGH"
     return Gate(tier, tuple(dict.fromkeys(reasons)), top)

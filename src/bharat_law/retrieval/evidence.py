@@ -17,11 +17,11 @@ from datetime import date
 from typing import Any
 
 from bharat_law.core.config import RetrievalSettings
-from bharat_law.ingest.chunking.statute import subsection_starts
 from bharat_law.ingest.models import Parent
 from bharat_law.ingest.parent_store import ParentStore
 from bharat_law.legal.acts import ACTS, provision_status, ruling_on
 from bharat_law.legal.crosswalk import CrosswalkRow, base_section
+from bharat_law.retrieval.clauses import central_text, clause_span
 from bharat_law.retrieval.filters import matches
 from bharat_law.retrieval.law_places import CitedLaw, LawSignals, law_order
 from bharat_law.retrieval.types import Candidate, Evidence, SearchFilters, provision_of
@@ -30,7 +30,6 @@ _ACT_ANCHOR = re.compile(r"act:([\w-]+):([as])(\d+[A-Z]*(?:\(\w+\))*)")
 # How the official copies mark a section that is gone: "Heading.] Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."
 _SPENT = re.compile(r"^(?:[^\]]{0,300}\]\s*[.\u2013\u2014-]*\s*)?\[?((?:Rep\.|Repealed|Omitted)\s*,?\s*(?:by|ibid)\b.*)", re.DOTALL)
 _SPENT_END = re.compile(r"(?<!\bs\.)(?<!\bss\.)\s+(?:STATE AMENDMENT|\d{1,2}\.\s+[A-Z\u201c]|\[[A-Z]).*", re.DOTALL)
-_LISTED = re.compile(r"\(a\)|\bFirst(?:ly)?\b\W")  # before "(1)": the numbers are items of a clause, as in BNS s. 4(c), not sub-sections
 _COURT_NOTE = re.compile(r"(?<!\S)(?:[^\s.;\u201d][^.;\u201d]{0,80})?\b(?:struck\s+down|unconstitutional|ultra\s+vires)\b[^;]{0,120}(?!\S)", re.IGNORECASE)
 _AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
 _MAX_CASE_NOTES = 3
@@ -107,14 +106,12 @@ def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *
 
 def _within(text: str, anchor: str) -> tuple[str, list[str]]:
     """The text of the sub-section an anchor names, and the clauses to look for in it; the whole text if it has no such part."""
-    text = text.replace("\uf02a", " ")  # a footnote mark of the Constitution's copy
+    text = central_text(text.replace("\uf02a", " "))  # a footnote mark of the Constitution's copy
     labels = re.findall(r"\(\w+\)", anchor)
-    starts = subsection_starts(text)
-    ends = [*(begin for begin, _ in starts[1:]), len(text)]
-    for (begin, label), end in zip(starts, ends, strict=False):
-        if labels and label == labels[0]:
-            return text[begin + len(label):end], labels[1:]
-    return text, labels
+    span = clause_span(text, labels[0]) if labels and labels[0][1].isdigit() else None
+    if span is None:
+        return text, labels
+    return text[span[0]:span[1]].partition(labels[0])[2], labels[1:]
 
 
 def _omitted(text: str, anchor: str) -> bool:
@@ -164,6 +161,15 @@ class CrosswalkIndex:
         """Anchors of the whole sections that took over a repealed one; ``certain`` leaves out rows that only name a group."""
         return list(dict.fromkeys(f"act:{r.to_code}:s{base_section(r.to_section)}" for r in self._after(anchor)
                                   if r.to_code and r.to_section and not (certain and r.grouped)))
+
+    def clauses(self, anchor: str, provision: str) -> list[str]:
+        """The clauses of ``provision`` that took over ``anchor``, or were it before; none if the table names the whole section."""
+        found = []
+        for row in self.rows(anchor):
+            for code, section in ((row.from_code, row.from_section), (row.to_code, row.to_section)):
+                if section and not row.grouped and f"act:{code}:s{base_section(section)}" == provision != provision_of(anchor):
+                    found.append(f"act:{code}:s{''.join(section.split())}")
+        return [] if provision in found else list(dict.fromkeys(found))
 
     def replaced(self, old: str, new: str, chunks: Sequence[str]) -> bool:
         """Whether ``new`` took over ``old``. If only a clause of it did, one of the ``chunks`` found in it must be of that clause:
@@ -272,8 +278,11 @@ class _Builder:
         court = _COURT_NOTE.search(" ".join(parent.text.split())) if status == "consolidated_text" else None
         if court:
             notes.append(f"A note in the copy says: \u201c{court[0].strip()}\u201d. It may be about this very text.")
-        if parent.anchor.startswith("act:"):
+        if provision := provision_of(parent.anchor):
             values["clauses"] = tuple(c.text for c in self._store.chunks_of(parent))
+            values.setdefault("section", parent.text)
+            if central_text(parent.text) != parent.text:
+                notes.append(f"This copy of {cite(provision)} also prints what some States changed for themselves: that applies only in that State.")
         return Evidence(anchor=parent.anchor, title=parent.title, text=parent.text, doc_id=parent.doc_id,
                         authority=str(payload.get("authority", "")), status=status, tokens=parent.token_count, wording_known=wording_known, court_note=court is not None,
                         notes=(*notes, *self._notes(parent.anchor, payload, status)), **values)
@@ -313,22 +322,28 @@ class _Builder:
             self.absent[provision] = self._why_excluded(provision, parents)
             return None
         parent, payload, also_in = chosen
-        asked = [a for a in self._cited if provision_of(a) == provision and a != provision]
+        asked = self._asked(provision)
         for anchor in [a for a in asked if not self._has_clause(parent, a)]:
             asked.remove(anchor)
             clause = cite(anchor).removeprefix(cite(provision))
             self.absent[anchor] = f"{cite(provision)}: clause {clause} is omitted in the copy." if _omitted(parent.text, anchor) else \
-                f"{cite(provision)} has no clause {clause}."
+                f"{cite(provision)} has no clause {clause}{' in the central text' if central_text(parent.text) != parent.text else ''}."
         matched = tuple(dict.fromkeys([*asked, *(c.anchor for c in group.members)] if group else asked))
+        about = tuple(asked) or tuple(dict.fromkeys(c for a in self._cited for c in self._crosswalk.clauses(a, provision)))
         # the status is that of the clauses asked about, not of those a search happened to find
         return self._evidence(parent, payload, score=group.best.score if group else None, also_in=also_in,
-                              matched=matched, clauses=asked, **self._passages(parent, matched, others=True))
+                              matched=matched, clauses=asked, about=about, **self._passages(parent, matched, others=True, about=about))
+
+    def _asked(self, provision: str) -> list[str]:
+        """The clauses of a section that the question names."""
+        return [a for a in self._cited if provision_of(a) == provision and a != provision]
 
     def _has_clause(self, parent: Parent, anchor: str) -> bool:
         """Short sections are one chunk, so a clause without a chunk of its own may still be in the text."""
         if _omitted(parent.text, anchor):
             return False
-        if any(c.anchor.startswith(anchor) for c in self._store.chunks_of(parent)):
+        central = " ".join(central_text(parent.text).split())
+        if any(c.anchor.startswith(anchor) and " ".join(c.text.split()) in central for c in self._store.chunks_of(parent)):
             return True
         text, labels = _within(parent.text, anchor)
         at, above = 0, anchor.count("(") - len(labels)
@@ -351,16 +366,20 @@ class _Builder:
                 return f"{cite(provision)} was not in force before {act.in_force_from}."
         return f"{cite(provision)} is excluded by the search filters."
 
-    def _passages(self, parent: Parent, anchors: Sequence[str], *, others: bool) -> dict[str, tuple[str, ...]]:
-        """Texts and anchors of the parent's chunks at ``anchors``, in that order; then, if asked for, of the other chunks."""
+    def _passages(self, parent: Parent, anchors: Sequence[str], *, others: bool, about: Sequence[str] = ()) -> dict[str, tuple[str, ...]]:
+        """Texts and anchors of the parent's chunks: those with the clauses it is ``about``, those at ``anchors``, in that order; then, if
+        asked for, the others, those with what a State changed last."""
         chunks = self._store.chunks_of(parent)
-        wanted = [c for a in anchors for c in chunks if c.anchor == a or c.anchor.startswith((f"{a}(", f"{a}:"))]
-        nested = any(c.anchor == parent.anchor and _LISTED.search(c.text) for c in chunks)
-        found: dict[str, str] = {}
-        for chunk in (*wanted, *(chunks if others else ())):
-            numbered = chunk.anchor.startswith(f"{parent.anchor}(")
-            found.setdefault(chunk.text, parent.anchor if nested and numbered else chunk.anchor)
-        return {"passages": tuple(found), "places": tuple(found.values())}
+        whole = " ".join(parent.text.split())
+        at = {c.chunk_id: whole.find(" ".join(c.text.split())) for c in chunks} if about or others else {}
+        meant = [span for a in about if (span := clause_span(whole, a.removeprefix(parent.anchor)))]
+        wanted = [c for begin, end in meant for c in chunks if begin - len(c.text) < at[c.chunk_id] < end and at[c.chunk_id] >= 0]
+        wanted += [c for a in (*about, *anchors) for c in chunks if c.anchor == a or c.anchor.startswith((f"{a}(", f"{a}:"))]
+        central = len(central_text(whole)) if others else 0
+        rest = sorted(chunks, key=lambda c: at[c.chunk_id] >= central) if others else []
+        found = {c.text: c.anchor for c in reversed((*wanted, *rest))}
+        ordered = tuple(dict.fromkeys(c.text for c in (*wanted, *rest)))
+        return {"passages": ordered, "places": tuple(found[text] for text in ordered)}
 
     def chunk(self, candidate: Candidate) -> Evidence | None:
         """The found chunk alone (``small_to_big`` off)."""
@@ -368,21 +387,24 @@ class _Builder:
         if chunk is None:
             return None
         alone = Parent(chunk.parent_id, chunk.doc_id, chunk.anchor, chunk.header, chunk.text, chunk.token_count)
-        return self._evidence(alone, candidate.payload, score=candidate.score, matched=(chunk.anchor,),
+        whole = self._store.get_parents([chunk.parent_id])
+        return self._evidence(alone, candidate.payload, score=candidate.score, matched=(chunk.anchor,), section=whole[0].text if whole else chunk.text,
                               passages=(chunk.text,), places=(chunk.anchor,))
 
     def successors(self, anchor: str, known: set[str], groups: Mapping[str, _Group]) -> list[Evidence]:
         """The sections that replaced a repealed one, as far as the filters allow. If the search found one of them itself (``groups``),
         the clauses it found come first, so that shortening the section does not lose them."""
-        wanted = [a for a in self._crosswalk.successors(anchor) if a not in known]
+        wanted = sorted((a for a in self._crosswalk.successors(anchor) if a not in known), key=lambda a: a not in groups)
         found = self._store.parents_by_anchor(wanted)
         chosen = [c for a in wanted if a in found and (c := self._choose(found[a]))]
         result = []
         for parent, payload, also_in in chosen:
             group = groups.get(parent.anchor)
             matched = tuple(dict.fromkeys(c.anchor for c in group.members)) if group else ()
+            about = tuple(dict.fromkeys(c for a in self._asked(anchor) or [anchor] for c in self._crosswalk.clauses(a, parent.anchor)))
             result.append(self._evidence(parent, payload, score=group.best.score if group else None, also_in=also_in, relation="successor",
-                                         successor_of=anchor, matched=matched, clauses=(), **self._passages(parent, matched, others=True)))
+                                         successor_of=anchor, matched=matched, clauses=(), about=about,
+                                         **self._passages(parent, matched, others=True, about=about)))
         return result
 
 
@@ -441,7 +463,8 @@ def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswal
 
     def with_successors(item: Evidence | None, provision: str, *, gone: bool) -> list[Evidence]:
         nonlocal expansions
-        extra = builder.successors(provision, known, by_provision)[:expansions] if gone else []
+        room = max(1, expansions) if expand and settings.max_expansions else 0  # every repealed section brings one, whatever came before
+        extra = builder.successors(provision, known, by_provision)[:room] if gone else []
         known.update(e.anchor for e in extra)
         expansions -= len(extra)
         return [*([item] if item else []), *extra]

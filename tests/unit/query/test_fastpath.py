@@ -75,6 +75,10 @@ def laws(tmp_path_factory):
             {**ACT, "authority": "gazette", "doc_type": "notification"})
     lib.add("indiacode:constitution", "act:COI:a21", "No person shall be deprived of his life.",
             {"tier": "t1", "authority": "india_code", "act_code": "COI", "section": "21", "text_as_of": "2026-12-22"}, "Article 21")
+    add("BNS", "3", "(1) Definitions bind throughout. (5) When a criminal act is done by several persons in furtherance of common intention, each is liable.",
+        "General explanations")
+    add("IPC", "39", "A person causes an effect voluntarily. STATE AMENDMENT Assam In section 39 of the Code add snatching.", "Voluntarily")
+    add("BNS", "2", "(1) Act means a series of acts. (33) Voluntarily means intending to cause it.", "Definitions")
     yield lib
     lib.store.close()
 
@@ -456,3 +460,18 @@ def test_a_section_with_a_letter_that_the_table_does_not_know_may_be_of_one_stat
     fast = ask("IPC 379A")
     assert fast.gate.tier == "MEDIUM" and "one State" in " ".join(fast.gate.reasons)
     assert "one State" not in " ".join(ask("IPC 302").gate.reasons)
+
+
+def test_a_statement_about_a_clause_points_to_the_clause(ask):
+    fast = ask("Is BNS 106(1) in force?")
+    assert fast.answer.statements[0].sources[0] == "act:BNS:s106(1)" and fast.evidence[0].about == ("act:BNS:s106(1)",)
+
+
+def test_a_clause_is_compared_even_if_it_has_no_chunk_of_its_own(ask):
+    fast = ask("IPC 34 vs BNS 3(5)")
+    assert "criminal act" in " ".join(p.text for p in fast.answer.diff) and "Definitions" not in " ".join(p.text for p in fast.answer.diff)
+
+
+def test_a_clause_that_cannot_be_told_apart_is_not_compared(ask):
+    fast = ask("IPC 376(3) vs BNS 65(1)")  # neither copy prints the numbers
+    assert not fast.answer.diff and "not compared word by word" in said(fast)

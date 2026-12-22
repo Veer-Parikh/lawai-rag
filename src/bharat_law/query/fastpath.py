@@ -18,6 +18,7 @@ from bharat_law.legal.crosswalk import CrosswalkRow
 from bharat_law.query.dates import spell
 from bharat_law.query.textdiff import diff
 from bharat_law.query.types import QueryPlan
+from bharat_law.retrieval.clauses import central_text, clause_span
 from bharat_law.retrieval.evidence import (
     CrosswalkIndex,
     build_evidence,
@@ -62,7 +63,7 @@ _ASKED: dict[str, frozenset[str]] = {
     "compare": _words("difference differences different differentiate differ differs compare compared comparison comparing distinguish distinguished "
                          "distinction versus change changed changes modified modify same similar identical between main key"),
 }
-_FOOTNOTES = re.compile(r"STATE AMENDMENT|\b(?:Ins|Subs|Rep|Added|Omitted)\.? by\b|\bw\.e\.f\.|\bibid\b", re.IGNORECASE)
+_FOOTNOTES = re.compile(r"\b(?:Ins|Subs|Rep|Added|Omitted)\.? by\b|\bw\.e\.f\.|\bibid\b", re.IGNORECASE)
 _ISO = re.compile(r"\b\d{4}-\d\d-\d\d\b")
 
 
@@ -223,9 +224,9 @@ class _FastPath:
         if len(rows) == 1:  # the table may name the very clause
             old = old if "(" in old else f"act:{rows[0].from_code}:s{rows[0].from_section}"
             new = new if "(" in new else f"act:{rows[0].to_code}:s{rows[0].to_section}"
-        before, after = self._text(first, old), self._text(second, new)
-        if _FOOTNOTES.search(before) or _FOOTNOTES.search(after):
-            statements.append(Statement("The texts are not compared word by word: a copy has footnotes or State amendments between the lines.",
+        before, after = _text(first, old), _text(second, new)
+        if not before or not after or _FOOTNOTES.search(before) or _FOOTNOTES.search(after):
+            statements.append(Statement("The texts are not compared word by word: a copy has footnotes between the lines, or the clause cannot be told apart in it.",
                                         (first.anchor, second.anchor)))
             return self._result(statements, evidence, _doubt_mapping(gate, rows))
         parts = diff(before, after)
@@ -269,9 +270,9 @@ class _FastPath:
         if gone and item.status in ("repealed", "undated", "consolidated_text"):
             when = f"on {spell(as_of)}" if as_of else f"today ({spell(self._today)})"
             text = f"{name} is not in force {when}." if item.status == "repealed" else f"Whether {name} was in force {when} is not established."
-            return [Statement(f"{text} The official copy says: \u201c{gone}\u201d", (item.anchor,))]
+            return [Statement(f"{text} The official copy says: \u201c{gone}\u201d", (anchor,))]
         if act is None:
-            return [Statement(f"{name}: {_spell_dates(note)}", (item.anchor,)) for note in item.notes[:1 + item.court_note]]
+            return [Statement(f"{name}: {_spell_dates(note)}", (anchor,)) for note in item.notes[:1 + item.court_note]]
         day = as_of or self._today
         on = f"on {spell(day)}" if as_of else f"today ({spell(day)})"
         verb = "was" if as_of else "is"
@@ -284,26 +285,26 @@ class _FastPath:
         if status == "in_force" and anchor != provision and not item.wording_known:
             statements.append(Statement(f"{cite(provision)} {verb} in force {on}. Whether it had clause {anchor.removeprefix(provision)} then is not "
                                         "established: our copy is newer, and later amendments are not marked in it.",
-                                        (item.anchor, _proof(act, repealed=False))))
+                                        (anchor, _proof(act, repealed=False))))
         elif status == "in_force":
-            statements.append(Statement(f"{name} {verb} in force {on}.", (item.anchor, _proof(act, repealed=False))))
+            statements.append(Statement(f"{name} {verb} in force {on}.", (anchor, _proof(act, repealed=False))))
         elif status == "partly_in_force":
             but = ", ".join(f"{act.code} s. {i}" for i in act.not_in_force if i.split("(")[0] == section.split("(")[0])
             statements.append(Statement(f"{name} {verb} in force {on}, except {but}, which has not been brought into force.",
-                                        (item.anchor, _proof(act, repealed=False))))
+                                        (anchor, _proof(act, repealed=False))))
         elif status == "not_in_force":
-            statements.append(Statement(f"{name} has not been brought into force.", (item.anchor, _proof(act, repealed=False))))
+            statements.append(Statement(f"{name} has not been brought into force.", (anchor, _proof(act, repealed=False))))
         elif status == "not_yet_in_force":
             never = provision_status(act.code, section, on=self._today) == "not_in_force"
             since = f"{name} has not been brought into force." if never else f"The {act.code} came into force on {spell(act.in_force_from)}."
-            statements.append(Statement(f"{name} {verb} not in force {on}. {since}", (item.anchor, _proof(act, repealed=False))))
+            statements.append(Statement(f"{name} {verb} not in force {on}. {since}", (anchor, _proof(act, repealed=False))))
         elif status == "repealed" and act.repealed_on:
             statements.append(Statement(f"{name} {verb} not in force {on}: it was repealed on {spell(act.repealed_on)} by {act.repealed_by}. "
                                         "The repeal has savings for things done before it.",
-                                        (item.anchor, _proof(act, repealed=True))))
+                                        (anchor, _proof(act, repealed=True))))
         elif status == "undated":
             statements.append(Statement(f"Whether {name} was in force {on} is not established: it was inserted into the {act.code} "
-                                        "later, on a date not recorded here.", (item.anchor,)))
+                                        "later, on a date not recorded here.", (anchor,)))
         if ruling:
             verb = "struck down" if ruling.effect == "struck_down" else "narrowed"
             statements.append(Statement(f"{name} was {verb} by the Supreme Court on {spell(ruling.decided_on)} ({ruling.case}). {ruling.note}".strip(),
@@ -340,15 +341,15 @@ class _FastPath:
         return all(f" {word[:_STEM]}" in f" {text}" for word in self._plan.entities.words
                    if word not in _ASKED[self._plan.intent])
 
-    def _text(self, item: Evidence, anchor: str) -> str:
-        """The text of the clause the anchor names, without its number; the whole section if it names none."""
-        label = anchor.rsplit(":s", 1)[-1].partition("(")[2]
-        if not label:
-            return item.text
-        clause = f"{item.anchor}({label}"
-        parent = next(p for p in self._store.parents_by_anchor([item.anchor])[item.anchor] if p.doc_id == item.doc_id)
-        texts = [c.text for c in self._store.chunks_of(parent) if c.anchor == clause or c.anchor.startswith((f"{clause}(", f"{clause}:"))]
-        return re.sub(rf"^\(\s*{re.escape(label.rstrip(')'))}\s*\)\s*", "", " ".join(texts)) if texts else item.text
+
+def _text(item: Evidence, anchor: str) -> str:
+    """The central text of the clause that the anchor names, without its number, or of the whole section if it names none; "" if the clause
+    cannot be told apart in the copy."""
+    clause = anchor.removeprefix(item.anchor)
+    if not clause:
+        return central_text(item.section)
+    span = clause_span(item.section, clause)
+    return re.sub(r"^[\d*\s]*\[?\(\w+\)\s*", "", item.section[span[0]:span[1]]) if span else ""
 
 
 def _act(anchor: str) -> Act | None:

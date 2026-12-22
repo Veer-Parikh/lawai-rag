@@ -161,7 +161,7 @@ def test_what_an_instant_answer_rests_on_is_quoted_too(citer):
                                Statement("In force since 1 July 2024.", (source, "doc:lci:1:p3"))))
     cited = citer.cite([], "is 302 in force", answer, proofs={"act:BNS:s358": repeal, source: notice})
     first, second = cited.citations
-    assert first.label == "BNS s. 358" and first.quote == "(1) The Indian Penal Code is hereby repealed." and first.url.endswith("250883.pdf")
+    assert first.label == "BNS s. 358(1)" and first.quote == "(1) The Indian Penal Code is hereby repealed." and first.url.endswith("250883.pdf")
     assert (second.label, second.kind, second.page) == (source, "notification", 3) and second.text.startswith("Law Commission of India, Report No. 279")
     assert [s.citations for s in cited.answer.statements] == [(1,), (2,)]  # the same page under two names is one citation
 
@@ -173,6 +173,9 @@ def test_what_an_instant_answer_rests_on_is_quoted_too(citer):
     ("1. Facts.\n2. The court then said:\n3. The fight was sudden and nobody had planned it.\nSo it held.\n3. We agree.\n4. Allowed.", "p. 2 of the PDF"),  # a quoted 3
     ("1. Facts.\n2. The fight was sudden and nobody had planned it.", "p. 2 of the PDF"),  # nothing shows where 2 ends
     ("1. A.\n2. B.\n3. C.\n4. D. I agree with my brother.\n1. E.\n2. F.\n3. The fight was sudden and nobody had planned it.\n5. G.", "p. 2 of the PDF"),  # another opinion
+    ("1. A.\n2. The High Court held:\n3. The fight was sudden and nobody had planned it.\n4. Bail is refused.\nWe agree.\n3. Facts.\n4. Law.\n5. Allowed.", "p. 2 of the PDF"),  # the
+    # quoted judgment has paragraphs 3 and 4, and so has this one
+    ("1. A.\n2. B.\n3. The fight was sudden and nobody had planned it.\n4. C.\n5. As was held:\n3. A single paragraph of another judgment.\n6. D.", "para 3"),
     ("1. A.\n2. B.\n" + "My learned brother has set out the facts. " * 400 + "The fight was sudden and nobody had planned it.\n3. C.", "p. 2 of the PDF"),  # too far
 ])
 def test_a_paragraph_number_is_only_given_when_it_is_certain(citer, settings, body, expected):
@@ -180,3 +183,167 @@ def test_a_paragraph_number_is_only_given_when_it_is_certain(citer, settings, bo
     quote = "The fight was sudden and nobody had planned it."
     citation, = citer.cite([item("sc:1:p2", "sc:1", quote, passages=(quote,), places=("sc:1:p2",), status="judgment")], "sudden fight").citations
     assert citation.label == f"A. KUMAR v. STATE OF KARNATAKA, [2012] 6 S.C.R. 592, {expected}"
+
+
+# -- which clause ----------------------------------------------------------------------------------------------------------------------------
+
+ARREST = ("(1) No person who is arrested shall be denied a lawyer. 1. Subs. by the Constitution (First Amendment) Act, 1951, s. 2. (Part III.—Fundamental Rights) "
+          "(2) Every person who is arrested shall be produced before a magistrate within twenty-four hours. (3) Nothing in clauses (1) and (2) shall apply to an enemy alien.")
+CHEATING = ("(1) Whoever deceives any person is said to cheat. Explanation.—A dishonest concealment of facts is a deception. (2) Whoever cheats shall be punished with "
+            "imprisonment for three years. (4) Whoever cheats and thereby dishonestly induces the delivery of property shall be punished with imprisonment for seven years.")
+
+
+def section(anchor, text, **values):
+    return replace(item(anchor, "gazette:bns", text), section=text, **values)
+
+
+def test_the_text_names_the_clause_not_the_chunk(citer):
+    """The PDF prints a page heading before "(2)", so the search found it in the chunk of clause (1)."""
+    found = section("act:COI:a22", ARREST, passages=(ARREST,), places=("act:COI:a22(1)",))
+    citation, = citer.cite([found], "produced before a magistrate within twenty-four hours").citations
+    assert citation.label == "COI art. 22(2)" and citation.quote.startswith("(2) Every person")
+
+
+def test_what_a_state_changed_is_never_quoted_as_the_law(citer):
+    text = ("(1) Any officer may investigate. (2) No proceeding shall be called in question. STATE AMENDMENT Maharashtra Amendment of section 156.—After sub-section (2) add:— "
+            "“(3) No Magistrate shall order an investigation against a public servant without sanction.” [Vide Maharashtra Act 33 of 2016, s. 2.]")
+    citation, = citer.cite([section("act:CrPC:s156", text)], "investigation against a public servant without sanction").citations
+    assert citation.quote in ("(1) Any officer may investigate.", "(2) No proceeding shall be called in question.")
+    only = text[text.index("Maharashtra"):]
+    citation, = citer.cite([section("act:CrPC:s156", only)], "public servant").citations
+    assert (citation.quote, citation.label) == ("", "CrPC s. 156")
+
+
+def test_an_editors_note_is_not_quoted(citer):
+    text = "Cf. the Indian Penal Code (45 of 1860), Explanation 4 to s. 108. Such statements are relevant."
+    citation, = citer.cite([section("act:IEA:s32", text)], "Indian Penal Code explanation").citations
+    assert citation.quote == "Such statements are relevant."
+
+
+def test_a_named_clause_is_answered_with_that_clause(citer):
+    question = "What does section 318(4) say about a person who cheats by deception?"
+    citation, = citer.cite([section("act:BNS:s318", CHEATING, about=("act:BNS:s318(4)",))], question).citations
+    assert citation.label == "BNS s. 318(4)" and citation.quote.startswith("(4) Whoever cheats and thereby")
+
+
+def test_a_named_clause_of_a_clause(citer):
+    text = "(1) A person may be arrested— (a) who commits a cognizable offence in the presence of the officer; or (b) against whom a complaint has been made. (2) Others may not."
+    citation, = citer.cite([section("act:BNSS:s35", text, about=("act:BNSS:s35(1)(b)",))], "when may the police arrest").citations
+    assert citation.label == "BNSS s. 35(1)(b)" and citation.quote == "(b) against whom a complaint has been made."
+
+
+def test_each_named_clause_has_its_own_citation(citer):
+    answer = Answer("exact_lookup", (Statement("A.", ("act:BNS:s318(2)",)), Statement("B.", ("act:BNS:s318(4)",)), Statement("C.", ("act:BNS:s318",))))
+    cited = citer.cite([section("act:BNS:s318", CHEATING, about=("act:BNS:s318(2)", "act:BNS:s318(4)")), item("act:BNS:s101", "gazette:bns", LAW)], "x", answer)
+    assert [c.label for c in cited.citations] == ["BNS s. 318(2)", "BNS s. 101", "BNS s. 318(4)"]
+    assert [s.citations for s in cited.answer.statements] == [(1,), (3,), (1,)] and [e.citation for e in cited.evidence] == [1, 2]
+
+
+def test_clauses_that_only_the_mapping_table_names_share_one_citation(citer):
+    replacement = section("act:BNS:s318", CHEATING, about=("act:BNS:s318(2)", "act:BNS:s318(4)"), relation="successor")
+    citation, = citer.cite([replacement], "dishonestly induces the delivery of property").citations
+    assert citation.label == "BNS s. 318(4)"
+
+
+def test_a_clause_that_cannot_be_told_apart_is_not_named(citer):
+    citation, = citer.cite([section("act:BNS:s318", CHEATING, about=("act:BNS:s318(3)",))], "whoever cheats shall be punished").citations
+    assert citation.label == "BNS s. 318"
+
+
+def test_a_named_clause_that_was_cut_away_is_not_claimed(citer):
+    shown = replace(section("act:BNS:s318", CHEATING, about=("act:BNS:s318(4)",)), text="(1) Whoever deceives any person is said to cheat. …")
+    citation, = citer.cite([shown], "cheats").citations
+    assert citation.label == "BNS s. 318" and citation.quote in shown.text
+
+
+def test_the_same_words_in_two_clauses_name_neither(citer):
+    text = "(1) Theft is an offence. Whoever does so shall be punished. (2) Robbery is an offence. Whoever does so shall be punished."
+    citation, = citer.cite([section("act:BNS:s1", text)], "punished whoever").citations
+    assert citation.quote == "Whoever does so shall be punished." and citation.label == "BNS s. 1"
+
+
+def test_the_reasons_of_a_bill_are_not_the_act(citer):
+    reasons = item("act:BNS:sor:pg112", "gazette:bns", "The Bill seeks to replace the Indian Penal Code.", status="explanatory")
+    citation, = citer.cite([reasons], "why").citations
+    assert citation.kind == "explanatory" and citation.label == "BNS, Statement of Objects and Reasons"
+    assert citation.text.endswith("Statement of Objects and Reasons of the Bill: not part of the Act")
+
+
+def test_the_preamble_is_named(citer):
+    preamble = item("act:COI:preamble", "indiacode:coi", "WE, THE PEOPLE OF INDIA, having solemnly resolved", status="consolidated_text")
+    assert citer.cite([preamble], "x").citations[0].label == "COI, Preamble"
+
+
+def test_the_passage_that_was_found_decides_between_equal_sentences(citer):
+    text = "Whoever steals shall be punished with a fine. Whoever robs shall be punished with a fine."
+    assert citer.cite([section("act:BNS:s1", text, passages=("Whoever robs shall be punished with a fine.",), places=("x",))], "fine").citations[0].quote.startswith("Whoever robs")
+
+
+def test_a_notification_is_quoted_where_it_appoints_the_day(citer):
+    source = "Notification S.O. 850(E), 23 February 2024"
+    notice = item("doc:lci:1:p3", "lci:1", "MINISTRY OF HOME AFFAIRS NOTIFICATION New Delhi, the 23rd February, 2024. S.O. 850(E). In exercise of the powers " + "conferred by law " * 20 +
+                  "the Central Government "
+                  "hereby appoints the 1st day of July, 2024 as the date on which the provisions of the said Sanhita shall come into force.", status="notification")
+    answer = Answer("status", (Statement("BNS s. 103 is in force today (23 December 2026).", (source,)),))
+    assert citer.cite([], "is BNS 103 in force", answer, proofs={source: notice}).citations[0].quote.startswith("\u2026 hereby appoints the 1st day of July")
+
+
+def test_a_text_file_that_cannot_be_read_is_said(citer, settings):
+    (settings.paths.normalized_dir / "gazette_bns.txt").unlink()
+    cited = citer.cite([item("act:BNS:s101", "gazette:bns", LAW)], "murder")
+    assert cited.warnings == ("The text of BNS s. 101 could not be read again: its page is not shown.",)
+
+
+# -- which sentence --------------------------------------------------------------------------------------------------------------------------
+
+MAINTENANCE = ("(1) A Magistrate may order a person to pay an allowance to his wife. (3) If any person so ordered fails to comply, a warrant may be issued for the amount due: "
+               "Provided that no warrant shall be issued under this section after one year.")
+
+
+def test_the_words_of_the_citation_itself_do_not_choose_the_sentence(citer):
+    """ "section 125(3)" shares the word "section" with the proviso, which says nothing without its rule."""
+    named = section("act:CrPC:s125", MAINTENANCE, about=("act:CrPC:s125(3)",))
+    assert citer.cite([named], "What does section 125(3) of the CrPC say?").citations[0].quote.startswith("(3) If any person so ordered")
+
+
+def test_another_form_of_a_word_counts_as_the_word(citer):
+    text = "(1) A person is arrested by touching him. (2) Whoever is declared absconding may be proclaimed."
+    assert citer.cite([section("act:BNSS:s1", text)], "declarations of absconders").citations[0].label == "BNSS s. 1(2)"
+
+
+def test_a_number_printed_inside_a_sentence_begins_a_new_quote(citer):
+    """In the Gazette's BNSS s. 480 the lines are out of order: "at the discretion of such officer, o n (6) If a trial ..."."""
+    text = ("(1) Bail may be granted. (2) He shall be released on bail, or at the discretion of the officer, o n (6) If a trial is not concluded within sixty days, he shall be "
+            "released on bail. (7) Rules may be made.")
+    citation, = citer.cite([section("act:BNSS:s480", text)], "bail when a trial is not finished in sixty days").citations
+    assert citation.quote.startswith("(6) If a trial") and citation.label == "BNSS s. 480"
+
+
+def test_a_replacement_is_quoted_where_it_says_the_same(citer):
+    old = section("act:CrPC:s125", MAINTENANCE, status="repealed", about=("act:CrPC:s125(3)",))
+    new = section("act:BNSS:s144", MAINTENANCE.replace("his wife", "his wife or child"), relation="successor", successor_of="act:CrPC:s125")
+    assert [c.label for c in citer.cite([old, new], "CrPC 125(3)").citations] == ["CrPC s. 125(3)", "BNSS s. 144(3)"]
+
+
+@pytest.mark.parametrize(("pages", "label"), [
+    (["Held: The fight was sudden and nobody had planned it.\nCRIMINAL APPELLATE JURISDICTION : Appeal No. 1", "1. Facts.\n2. Law."], "headnote, p. 1 of the PDF"),
+    (["Held: The fight was sudden and nobody had planned it.\nCRIMINAL APPELLATE JURISDICTION : Appeal No. 1", "1. Facts.\n2. The fight was sudden and nobody had planned it.\n3. Law."], "para 2"),
+])
+def test_the_reporters_summary_is_not_the_judgment(citer, settings, pages, label):
+    """The headnote is written by the editors of the law report. Words that are in the judgment too are cited from there."""
+    (settings.paths.normalized_dir / "sc_1.txt").write_bytes("\f".join(pages).encode())
+    quote = "The fight was sudden and nobody had planned it."
+    citation, = citer.cite([item("sc:1:pg1", "sc:1", quote, passages=(quote,), places=("sc:1:pg1",), status="judgment")], "sudden fight").citations
+    assert citation.label == f"A. KUMAR v. STATE OF KARNATAKA, [2012] 6 S.C.R. 592, {label}" and citation.page == (1 if "headnote" in label else 2)
+
+
+def test_a_clause_is_quoted_from_its_beginning_when_the_question_has_no_topic(citer):
+    text = "(1) Rape is punished. (2) Whoever,— (a) being a police officer, commits rape shall be punished. Explanation.—For the purposes of this sub-section, police means the force."
+    found = section("act:BNS:s64", text, about=("act:BNS:s64(2)",), passages=("Explanation.—For the purposes of this sub-section, police means the force.",), places=("x",))
+    citation, = citer.cite([found], "What does section 64(2) BNS say?").citations
+    assert citation.label == "BNS s. 64(2)" and citation.quote.startswith("(2) Whoever")
+
+
+def test_a_source_we_have_no_record_of_is_said(citer):
+    answer = Answer("status", (Statement("Struck down.", ("sc:unknown",)),))
+    assert citer.cite([], "x", answer).warnings == ("No source record for sc:unknown: publisher and link are not shown.",)

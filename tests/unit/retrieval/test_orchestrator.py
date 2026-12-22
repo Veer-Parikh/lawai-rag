@@ -183,7 +183,7 @@ async def test_evidence_that_does_not_fit_is_reported(make, library):
                         retrieval={"context_tokens": 100}, flags={"cited_law": False})
     result = await retriever.retrieve(plan_from_text("murder"))
     assert [e.anchor for e in result.evidence] == ["sc:1:p4"]
-    assert "did not fit" in result.warnings[0]
+    assert result.warnings[0] == "Left out, because the size limit was reached: sc:9:p1."
 
 
 async def test_two_copies_of_a_section_are_reranked_once(make):

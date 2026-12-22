@@ -38,7 +38,7 @@ _FOOTNOTE_START = re.compile(
     r"^(?:Subs|Ins|Omitted|Rep|Added|Renumbered|Vide|See|Cl|Certain\s+words|The\s+words|"
     r"Words?\s+(?:[“\"'‘]|and\s+(?:letters?|figures?|brackets?)|omitted|subs|ins)|"
     r"Inserted|Substituted|Now\s+see|For\s+the\s+words)\b"
-    r"|^(?i:Cf\.|(?:This|The)\s+Act\s+has\s+been\s+(?:extended|amended)|The\s+original\s+words|(?:S\.|Art\.|Arts\.|Section)\s*\d+[A-Z]*\s+(?:(?:re-?)?numbered|ins\.|omitted)"
+    r"|^(?i:Cf\.|(?:This|The)\s+(?:Act|Code|Indian\s+Penal\s+Code)\s+has\s+been\s+(?:extended|amended|declared)|The\s+original\s+words|(?:S\.|Art\.|Arts\.|Section)\s*\d+[A-Z]*\s+(?:(?:re-?)?numbered|ins\.|omitted)"
     r"|(?:The\s+)?(?:(?:first|second|third|last)\s+)?(?:sub-)?(?:sections?|clauses?|cls?\.|provisos?|explanations?|illustrations?|headings?|brackets?|words?|entry|paragraphs?)\b"
     r"[^—–\n]{0,90}\b(?:omitted|ins|inserted|subs|rep|added|(?:re-?)?(?:numbered|lettered))\b)"
 )

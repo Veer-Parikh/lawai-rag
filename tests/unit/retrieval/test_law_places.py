@@ -45,7 +45,13 @@ def test_what_only_one_search_found_earns_no_place():
 
 def test_one_mention_does_not_count_as_often_named():
     order = law_order({"act:BNS:s9": .9}, signals(SEARCHED, s302=1), strong=.5, cited_min=2, agreement=10)
-    assert order[0] == "act:BNS:s9" and set(order[1:]) == {"act:BNS:s2", "act:IPC:s302"}
+    assert order == ["act:BNS:s9", "act:BNS:s2"]
+
+
+def test_one_mention_needs_a_search_that_found_the_section_too():
+    """One judgment on arrest named sections 129 and 130 of the Evidence Act in passing; no search had found them."""
+    order = law_order({}, signals((("act:BNS:s1", "act:IPC:s302"), ("act:BNS:s4",)), s302=1), strong=.5, cited_min=2, agreement=1)
+    assert order == ["act:IPC:s302"]
 
 
 def test_sections_are_listed_once(library):

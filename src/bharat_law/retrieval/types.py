@@ -78,6 +78,8 @@ class Evidence:
     passages: tuple[str, ...] = field(default=(), repr=False)  # the text of those chunks, best first
     places: tuple[str, ...] = field(default=(), repr=False)  # the anchor of each passage
     clauses: tuple[str, ...] = field(default=(), repr=False)  # a section's text in whole clauses, in order
+    section: str = field(default="", repr=False)  # the text of the whole section, also when ``text`` was shortened
+    about: tuple[str, ...] = field(default=(), repr=False)  # the clauses of it that the question means, or that replaced what it means
     relation: str | None = None  # "successor" for the section that replaced a repealed one
     successor_of: str | None = None  # anchor of that repealed section
     wording_known: bool = True  # False: the text is newer than the date asked about and may have been amended since
@@ -133,7 +135,7 @@ class Citation:
     label: str  # short: "BNS s. 101, Exception 4"
     text: str  # in full: "Bharatiya Nyaya Sanhita, 2023 (Act No. 45 of 2023), s. 101, Exception 4"
     anchor: str | None = None
-    quote: str = field(default="", repr=False)  # copied from the evidence, with "…" at the end if it was cut
+    quote: str = field(default="", repr=False)  # copied from the evidence, with "…" where it was cut
     page: int | None = None  # page of the PDF with the quoted words
     source: str = ""  # who published it
     url: str | None = None  # where it was downloaded; for judgments an archive with ``file`` in it

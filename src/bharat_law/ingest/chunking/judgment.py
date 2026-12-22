@@ -46,6 +46,12 @@ def clean_pages(pages: list[str]) -> list[str]:
     return result
 
 
+def body_start(pages: list[str]) -> int:
+    """Where the judgment begins after the reporter's headnote, as an offset in the pages joined by line breaks; 0 if that is not marked."""
+    start = _BODY_START.search("\n".join(pages))
+    return start.start() if start else 0
+
+
 def _begins(number: int, paragraph: int) -> bool:
     """Whether a line with this number begins the next paragraph. One or two heads may be lost in a scan."""
     return 1 <= number - paragraph <= 3
@@ -54,8 +60,7 @@ def _begins(number: int, paragraph: int) -> bool:
 def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[int]]:
     """Every line of the body that starts with a number, as (page index, offset in the page, number), and which of them begin a
     paragraph; the others belong to lists and to quotations from other judgments."""
-    start = _BODY_START.search("\n".join(pages))
-    body_from, offset, paragraph = start.start() if start else 0, 0, 0
+    body_from, offset, paragraph = body_start(pages), 0, 0
     lines: list[tuple[int, int, int]] = []
     begins: list[int] = []
     for index, page in enumerate(pages):
@@ -72,8 +77,7 @@ def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[
 
 def _segments(judgment_id: str, pages: list[str], *, headnotes: bool) -> list[Segment]:
     """Lines grouped by anchor: the page in the headnote and before paragraph 1, then the paragraph."""
-    start = _BODY_START.search("\n".join(pages))
-    body_from = start.start() if start else 0
+    body_from = body_start(pages)
     segments: list[tuple[str, str, list[str]]] = []
     offset = paragraph = 0
     for page_number, page in enumerate(pages, start=1):

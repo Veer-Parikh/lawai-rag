@@ -108,5 +108,24 @@ def test_a_note_about_a_court_in_the_copy_is_a_doubt():
 def test_the_best_match_is_judged_wherever_it_stands():
     law, report = item("act:IPC:s309", .6, status="undated"), item("doc:lci:1:p1", .99, status="explanatory")
     reasons = assess([law, report], (), spec=SPEC, as_of=None).reasons
-    assert len(reasons) == 1 and "explanatory" in reasons[0]
-    assert tier([law, item("sc:1:p1", .99, status="judgment")]) == "HIGH"
+    assert reasons[-1] == "The best match is explanatory material, not the law itself."
+
+
+@pytest.mark.parametrize("doubtful", [{"status": "undated"}, {"wording_known": False}])
+def test_on_a_day_in_the_past_the_law_shown_is_judged_even_beside_a_better_judgment(doubtful):
+    """ "Punishment for a rash act on 1 May 2010": a judgment matched best, and IPC 304A was shown without a date."""
+    case, law = item("sc:1:p4", status="judgment"), item("act:IPC:s304A", score=.7, **doubtful)
+    gate = assess([law, case], (), spec=SPEC, as_of=date(2010, 5, 1))
+    assert gate.tier == "MEDIUM" and "IPC s. 304A" in gate.reasons[0]
+
+
+def test_the_first_section_shown_is_judged_without_a_date_too():
+    case, law = item("sc:1:p4", status="judgment"), item("act:BNS:s106", score=.7, status="not_in_force")
+    assert assess([law, case], (), spec=SPEC, as_of=None).tier == "MEDIUM"
+    other = item("act:BNS:s103", score=.8)
+    assert assess([other, law, case], (), spec=SPEC, as_of=None).tier == "HIGH"  # further sections only accompany the answer
+
+
+def test_a_replacement_shown_for_context_is_not_judged():
+    case, new = item("sc:1:p4", status="judgment"), item("act:BNS:s106", score=None, status="undated", relation="successor")
+    assert assess([case, new], (), spec=SPEC, as_of=date(2025, 1, 1)).tier == "HIGH"
