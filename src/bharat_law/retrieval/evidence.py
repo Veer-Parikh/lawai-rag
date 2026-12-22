@@ -280,23 +280,23 @@ class _Builder:
                 for parent, payload, also_in in chosen]
 
 
-def _select(groups: Sequence[_Group], *, places: int, per_document: int, statute: bool) -> list[_Group]:
-    """The best groups, not too many from one judgment or report. With ``statute``, the best section of an Act takes the
-    last place if none is among them: explanations alone are not the law (rule R1)."""
+def _select(groups: Sequence[_Group], *, places: int, per_document: int, statutes: int) -> list[_Group]:
+    """The best groups, not too many from one judgment or report. The ``statutes`` best sections of Acts keep their places:
+    judgments outnumber them by far, and explanations alone are not the law (rule R1)."""
+    owed = min(sum(_is_act(g) for g in groups), statutes, places)
     chosen: list[_Group] = []
     taken: dict[str, int] = {}
     for group in groups:
-        doc_id = group.best.doc_id
         if len(chosen) >= places:
             break
-        if not _is_act(group):
-            if taken.get(doc_id, 0) == per_document:
+        if _is_act(group):
+            owed = max(0, owed - 1)
+        else:
+            doc_id = group.best.doc_id
+            if len(chosen) + owed >= places or taken.get(doc_id, 0) == per_document:
                 continue
             taken[doc_id] = taken.get(doc_id, 0) + 1
         chosen.append(group)
-    law = next((g for g in groups if _is_act(g)), None)
-    if statute and chosen and law is not None and not any(_is_act(g) for g in chosen):
-        chosen[places - 1:] = [law]
     return chosen
 
 
@@ -320,10 +320,11 @@ def document_evidence(doc_id: str, store: ParentStore, crosswalk: CrosswalkIndex
 def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswalk: CrosswalkIndex,
                    filters: SearchFilters, settings: RetrievalSettings, *, cited: Sequence[str], today: date,
                    min_score: float, small_to_big: bool = True, expand: bool = True, exact: bool = True,
-                   statute_places: bool = True) -> Collected:
+                   statute_places: int = 1) -> Collected:
     """At most ``max_evidence`` items. Sections the question names get their places first, then the successors of repealed
     ones, then the best matches with theirs. A successor stands right after the section it replaced.
 
+    ``statute_places`` of them are kept for sections of Acts, unless the question names a section that is shown anyway.
     Matches below ``min_score`` are left out when something better exists: weak context distracts more than it helps.
     """
     builder = _Builder(store, crosswalk, filters, cited=cited, today=today)
@@ -354,7 +355,7 @@ def build_evidence(candidates: Sequence[Candidate], store: ParentStore, crosswal
     has_law = any(provision_of(e.anchor) for e in result)
     found: list[Evidence] = []
     for group in _select(strong if strong or result else rest, places=free, per_document=settings.max_per_document,
-                         statute=statute_places and not has_law):
+                         statutes=0 if has_law else statute_places):
         match = builder.section(group) if small_to_big else builder.chunk(group.best)
         if match is not None:
             found.append(match)

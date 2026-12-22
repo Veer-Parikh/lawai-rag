@@ -30,6 +30,8 @@ from bharat_law.core.clients import close_clients, open_clients
 from bharat_law.core.config import Settings, config_hash, get_settings
 from bharat_law.core.logging import configure_logging, get_logger
 from bharat_law.core.tracing import redact_url_attributes, setup_tracing
+from bharat_law.generation.llm import make_llm
+from bharat_law.query.plan import Planner
 from bharat_law.retrieval.orchestrator import Retriever
 
 logger = get_logger(__name__)
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.clients = await open_clients(settings)
         retriever = app.state.retriever = Retriever(app.state.clients.qdrant, settings,
                                                     crosswalk=lambda: crosswalk_store(settings).all())
+        app.state.planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: make_llm(settings, purpose="api"))
         watch = (asyncio.create_task(changes.periodic_watch(settings))
                  if settings.sources.watch_interval_hours > 0 else None)
         logger.info("Bharat Law API %s ready (config %s)", __version__, config_hash(settings))

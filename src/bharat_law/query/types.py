@@ -10,6 +10,11 @@ from bharat_law.query.intent import Intent
 from bharat_law.retrieval.types import Route, SearchFilters
 
 
+class EmptyQuestion(ValueError):
+    def __init__(self) -> None:
+        super().__init__("the question is empty")
+
+
 @dataclass(frozen=True)
 class Step:
     """One transformation, for the inspector: what was done and what came out."""
@@ -47,7 +52,7 @@ def plan_from_text(text: str, filters: SearchFilters | None = None) -> QueryPlan
     """A plan without any understanding: search for these words. ``query.plan.Planner`` makes the real ones."""
     text = text.strip()
     if not text:
-        raise ValueError("the question is empty")
+        raise EmptyQuestion
     citations = read_citations(text)
     return QueryPlan(raw_hash=question_hash(text), text=text, cited=citations.anchors, unknown_act=citations.unknown_act,
                      filters=filters or SearchFilters())

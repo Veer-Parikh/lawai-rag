@@ -143,6 +143,7 @@ class RetrievalSettings(BaseModel):
     skip_check: int = Field(default=3, ge=1)  # scored for the evidence gate even when reranking is skipped
     max_expansions: int = Field(default=2, ge=0)
     max_evidence: int = Field(default=5, ge=1)
+    statute_evidence: int = Field(default=2, ge=0)  # of those, kept for sections of Acts; 1 when judgments are asked for
     max_per_document: int = Field(default=2, ge=1)  # passages of one judgment or report
     context_tokens: int = Field(default=2500, ge=100)
     threads: int = Field(default=4, ge=1)  # per model call

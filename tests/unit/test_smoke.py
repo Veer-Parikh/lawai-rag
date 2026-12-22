@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from bharat_law.benchmarks.smoke import failures, load_queries, percentile
 
 
-def result(anchors, tier="HIGH"):
-    return SimpleNamespace(evidence=[SimpleNamespace(anchor=a) for a in anchors], gate=SimpleNamespace(tier=tier))
+def result(anchors, tier="HIGH", route="search"):
+    return SimpleNamespace(evidence=[SimpleNamespace(anchor=a) for a in anchors], gate=SimpleNamespace(tier=tier), route=route)
 
 
 def test_the_queries_are_valid_and_cover_every_intent():
@@ -18,11 +18,14 @@ def test_the_queries_are_valid_and_cover_every_intent():
 
 
 def test_failures_name_what_is_missing():
-    query = SimpleNamespace(expect=("act:IPC:s302", "sc:"), tier=("HIGH",))
+    query = SimpleNamespace(expect=("act:IPC:s302", "sc:"), tier=("HIGH",), route=None, intent="exact_lookup")
     assert failures(query, result(["act:IPC:s302"])) == []
     assert failures(query, result(["sc:1:p4"])) == []
     assert len(failures(query, result(["act:IPC:s3020"], "LOW"))) == 2
-    assert failures(SimpleNamespace(expect=(), tier=()), result([], "LOW")) == []
+    query.route = "fast"
+    assert failures(query, result(["act:IPC:s302"], route="fast"), SimpleNamespace(intent="exact_lookup")) == []
+    assert len(failures(query, result(["act:IPC:s302"]), SimpleNamespace(intent="compare"))) == 2
+    assert failures(SimpleNamespace(expect=(), tier=(), route=None), result([], "LOW")) == []
 
 
 def test_percentile():

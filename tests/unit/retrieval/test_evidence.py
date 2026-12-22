@@ -203,7 +203,18 @@ def test_the_law_keeps_a_place_among_many_judgments(build, library):
     with_law = [e.anchor for e in build(*hits, law, min_score=.5)]
     assert len(with_law) == 5 and with_law[-1] == "act:BNS:s103"
     assert "act:BNS:s103" not in [e.anchor for e in build(*hits, weak, min_score=.5)]
-    assert "act:BNS:s103" not in [e.anchor for e in build(*hits, law, min_score=.5, statute_places=False)]
+    assert "act:BNS:s103" not in [e.anchor for e in build(*hits, law, min_score=.5, statute_places=0)]
+
+
+def test_two_sections_keep_their_places_among_many_judgments(build, library):
+    for n in range(2, 8):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"judgment {n}", {"tier": "t3", "authority": "judgment"})
+    cases = [library.found(f"sc:{n}|sc:{n}:p1", 1 - n / 100) for n in range(2, 8)]
+    laws = [library.found("indiacode:COI|act:COI:a21".replace("COI|", "constitution|"), .9), library.found("gazette:bns|act:BNS:s106(1)", .8),
+            library.found("gazette:bns|act:BNS:s103(1)", .7)]
+    shown = [e.anchor for e in build(*cases, *laws, min_score=.5, statute_places=2)]
+    assert shown == ["sc:2:p1", "sc:3:p1", "sc:4:p1", "act:COI:a21", "act:BNS:s106"]
+    assert [e.anchor for e in build(*laws, *cases, min_score=.5, statute_places=2)][:3] == ["act:COI:a21", "act:BNS:s106", "act:BNS:s103"]
 
 
 def test_text_added_without_a_match_can_still_be_cut_by_clause(build, library):

@@ -11,7 +11,8 @@ from qdrant_client import models
 
 from bharat_law.core.config import Settings
 from bharat_law.legal.crosswalk import CrosswalkStore
-from bharat_law.query.types import plan_from_text
+from bharat_law.query.entities import read_entities
+from bharat_law.query.types import QueryPlan, plan_from_text
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
 from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import RERANKERS
@@ -60,6 +61,9 @@ class FakeQdrant:
 class FakeEmbedder:
     def embed_query(self, _text):
         return np.zeros(384, dtype=np.float32)
+
+    def embed_documents(self, texts):
+        return np.zeros((len(texts), 384), dtype=np.float32)
 
 
 class FakeReranker:
@@ -280,3 +284,93 @@ async def test_a_question_for_a_later_date_gets_the_new_section(make):
     result = await retriever.retrieve(plan_from_text("section 302 ipc", SearchFilters(as_of=date(2025, 1, 1))))
     assert [e.anchor for e in result.evidence] == ["act:BNS:s103"]
     assert result.gate.tier == "MEDIUM" and "repealed" in result.gate.reasons[0]
+
+
+# -- routes (Phase 5) --------------------------------------------------------------------------------------------------------------
+
+def planned(text, **values):
+    entities = read_entities(text, date(2026, 12, 22))
+    return QueryPlan(raw_hash="x", text=text, cited=entities.provisions, entities=entities, **values)
+
+
+async def test_a_lookup_needs_no_search_and_no_model(make):
+    retriever, client = make(dense=[(IPC304, .9)], bm25=[(IPC304, .9)])
+    result = await retriever.retrieve(planned("Section 302 IPC", intent="exact_lookup", route="fast"))
+    assert result.route == "fast" and result.answer.kind == "exact_lookup"
+    assert [e.anchor for e in result.evidence] == ["act:IPC:s302", "act:BNS:s103"]
+    assert client.calls == [] and set(result.timings_ms) == {"index", "fast", "total"}
+
+
+async def test_an_unsure_lookup_is_searched(make):
+    retriever, client = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)])
+    result = await retriever.retrieve(planned("section 302 IPC parole", intent="exact_lookup", route="fast"))
+    assert result.route == "search" and result.answer is None and client.calls
+
+
+@pytest.mark.parametrize("route", ["refuse", "clarify"])
+async def test_nothing_is_searched_when_the_plan_says_why(make, route):
+    retriever, client = make()
+    client.error = ConnectionError("Qdrant is not even needed")
+    result = await retriever.retrieve(planned("section 302", route=route, reason="Which Act?"))
+    assert result.route == route and result.gate.tier == "LOW" and result.gate.reasons == ("Which Act?",)
+    assert result.evidence == [] and client.calls == []
+
+
+async def test_warnings_of_the_plan_reach_the_user(make):
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)])
+    assert (await retriever.retrieve(planned("murder", warnings=("Not legal advice.",)))).warnings[0] == "Not legal advice."
+
+
+async def test_narrower_filters_apply_only_to_the_main_search(make):
+    retriever, client = make(dense=[(CASE, .9)], bm25=[(CASE, .9)], reranker=FakeReranker({"murder": .99, "accused": .98}))
+    client.statutes = {"dense": [(IPC302, .9)], "bm25": [(IPC302, .9)]}
+    narrow = SearchFilters(tiers=("t3", "t4"), courts=("Supreme Court of India",))
+    result = await retriever.retrieve(planned("murder", intent="case_law", search_filters=narrow))
+    courts = ["Supreme Court" in str(query) for _, _, query in client.calls]
+    assert courts.count(True) == 2 and courts.count(False) == 2  # dense and bm25: once for judgments, once for the Acts
+    assert {"sc:1:p4", "act:IPC:s302"} <= {e.anchor for e in result.evidence}
+
+
+async def test_no_judgment_of_that_court_is_said(make):
+    retriever, client = make()
+    client.statutes = {"dense": [(IPC302, .9)], "bm25": [(IPC302, .9)]}
+    narrow = SearchFilters(tiers=("t3", "t4"), courts=("High Court of Bombay",))
+    result = await retriever.retrieve(planned("murder", intent="case_law", search_filters=narrow))
+    assert "No judgment" in " ".join(result.warnings)
+
+
+async def test_a_judgment_found_by_the_server_side_search_counts(make):
+    retriever, _ = make(fused=[(CASE, .9)], flags={"fusion_location": "server"}, reranker=FakeReranker({"accused": .98}))
+    result = await retriever.retrieve(planned("murder", intent="case_law", search_filters=SearchFilters(tiers=("t3",))))
+    assert result.warnings == ()
+
+
+async def test_other_wordings_and_the_invented_passage_are_searched_too(make):
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)])
+    result = await retriever.retrieve(planned("murder", variants=("killing", "homicide"), passage="Whoever kills."))
+    assert {"dense", "bm25", "dense:2", "bm25:2", "dense:3", "bm25:3", "dense:passage"} <= set(result.lists)
+    assert "bm25:passage" not in result.lists  # an invented text has no exact words worth matching
+    assert result.evidence[0].anchor == "act:IPC:s302"
+
+
+async def test_extra_wordings_work_in_every_mode(make):
+    for flags in ({"mode": "bm25"}, {"mode": "dense"}, {"fusion_location": "server"}):
+        retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)], fused=[(IPC302, .9)], flags=flags)
+        result = await retriever.retrieve(planned("murder", variants=("killing",), passage="Whoever kills."))
+        assert result.evidence[0].anchor == "act:IPC:s302"
+
+
+async def test_texts_can_be_embedded_for_the_planner(make):
+    retriever, _ = make()
+    assert [len(v) for v in await retriever.embed_queries(["murder", "theft"])] == [384, 384]
+
+
+async def test_a_question_about_the_law_shows_more_of_it_than_one_about_judgments(make, library):
+    for n in range(2, 8):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"murder judgment {n}", {"tier": "t3", "authority": "judgment"})
+    cases = [(f"sc:{n}|sc:{n}:p1", 1 - n / 100) for n in range(2, 8)]
+    for intent, count in (("conceptual", 2), ("case_law", 1)):
+        retriever, client = make(dense=cases, reranker=FakeReranker({"judgment": .99, "murder": .9, "Culpable": .8}))
+        client.statutes = {"dense": [(BNS103, .3), (IPC304, .2)], "bm25": []}
+        result = await retriever.retrieve(planned("when is killing murder", intent=intent))
+        assert sum(e.anchor.startswith("act:") and e.relation is None for e in result.evidence) == count

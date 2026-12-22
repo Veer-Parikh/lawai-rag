@@ -2,6 +2,9 @@
 
     index -> embed -> dense + bm25 -> fuse -> rerank -> expand -> trim -> gate
 
+The plan (``query.plan``) says which way to go. ``fast`` answers a lookup from our own records and falls back to the search when
+that is not certain; ``clarify`` and ``refuse`` return their reason and look for nothing.
+
 The searches run twice: over everything, and over the Acts alone, which keep some places among the candidates. Judgments
 outnumber sections of Acts by far, and would push the law itself out (rule R1).
 
@@ -30,6 +33,7 @@ from bharat_law.core.tracing import stage
 from bharat_law.ingest.embedder import CountTokens
 from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.crosswalk import CrosswalkRow
+from bharat_law.query.fastpath import Fast, fast_answer
 from bharat_law.query.types import QueryPlan
 from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
@@ -38,7 +42,7 @@ from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import can_skip, make_reranker, reranker_spec
 from bharat_law.retrieval.search import Searcher
 from bharat_law.retrieval.trim import trim
-from bharat_law.retrieval.types import Candidate, Evidence, RetrievalResult, SearchFilters
+from bharat_law.retrieval.types import Candidate, Evidence, Gate, RetrievalResult, SearchFilters
 
 logger = get_logger(__name__)
 
@@ -53,6 +57,7 @@ class RetrievalUnavailable(RuntimeError):
 
 class QueryEmbedder(Protocol):
     def embed_query(self, text: str) -> np.ndarray: ...
+    def embed_documents(self, texts: Sequence[str]) -> np.ndarray: ...
 
 
 class PairScorer(Protocol):
@@ -117,9 +122,15 @@ class Retriever:
         if self._index is not None:
             self._index.store.close()
 
+    async def embed_queries(self, texts: Sequence[str]) -> list[np.ndarray]:
+        """For the planner, which compares questions with examples. Uses the same model and cache as the search."""
+        await self._load_embedder()
+        assert self._embedder is not None
+        return [await self._run(self._embedder.embed_query, text) for text in texts]
+
     async def retrieve(self, plan: QueryPlan) -> RetrievalResult:
         timings: dict[str, float] = {}
-        warnings: list[str] = []
+        warnings: list[str] = list(plan.warnings)
 
         @contextmanager
         def timed(name: str) -> Iterator[Any]:
@@ -130,10 +141,27 @@ class Retriever:
 
         started = time.perf_counter()
         with stage("retrieve", query_hash=plan.raw_hash, config_hash=self._config_hash) as span:
+            if plan.route in ("clarify", "refuse"):
+                span.set_attribute("route", plan.route)
+                return RetrievalResult([], [], Gate("LOW", (plan.reason or "Nothing was searched.",), None), {"total": 0.0}, self._config_hash,
+                                       "", False, tuple(warnings), route=plan.route)
             with timed("index"):
                 index = await self._live_index()
+            if plan.route == "fast":
+                with timed("fast"):
+                    fast: Fast | None = await self._run(self._fast, plan, index.store)
+                if fast is not None:
+                    span.set_attribute("route", "fast")
+                    timings["total"] = round((time.perf_counter() - started) * 1000, 2)
+                    logger.info("answered %s from the records: %s in %.0f ms", plan.raw_hash[:12], fast.gate.tier, timings["total"])
+                    return RetrievalResult([], fast.evidence, fast.gate, timings, self._config_hash, index.corpus_version, False,
+                                           tuple(warnings), route="fast", answer=fast.answer)
+            span.set_attribute("route", "search")
+            with timed("models"):
                 await self._load_models()
             lists, fused = await self._search(plan, index, timed)
+            if plan.search_filters and not any(found for name, found in lists.items() if name != "statutes"):
+                warnings.append("No judgment matches the court or the years named in the question; only the law itself is shown.")
             with timed("load"):
                 chunks = await self._run(index.store.get_chunks, [c.chunk_id for c in fused])
             if missing := len(fused) - len(chunks):
@@ -215,12 +243,17 @@ class Retriever:
             logger.exception("loading the %s failed", name)
             raise RetrievalUnavailable(f"The {name} could not be loaded ({type(exc).__name__}).") from exc
 
-    async def _load_models(self) -> None:
+    async def _load_embedder(self) -> None:
         async with self._lock:
-            if self._embedder is None and self._flags.mode != "bm25":
+            if self._embedder is None:
                 from bharat_law.ingest.embedder import make_embedder
 
                 self._embedder = await self._load("embedding model", lambda: make_embedder(self._settings, threads=self._limits.threads))
+
+    async def _load_models(self) -> None:
+        if self._flags.mode != "bm25":
+            await self._load_embedder()
+        async with self._lock:
             if self._reranker is None and self._flags.rerank != "never":
                 self._reranker = await self._load("reranker", lambda: make_reranker(self._settings))
             if self._count_tokens is None and self._flags.trim:
@@ -233,45 +266,53 @@ class Retriever:
         """The separate lists (when there are any) and the fused, de-duplicated top."""
         searcher = Searcher(self._client, index.collection, self._settings)
         mode = self._flags.mode
-        vector: Any = None
+        # what is searched: a label for the lists, the words for BM25 and the vector; the question itself comes first
+        wordings: list[tuple[str, str | None, Any]] = [("", plan.text, None), *((f":{n}", v, None) for n, v in enumerate(plan.variants, 2))]
         if mode != "bm25":
             assert self._embedder is not None
             with timed("embed"):
-                vector = await self._run(self._embedder.embed_query, plan.text)
+                wordings = [(label, text, await self._run(self._embedder.embed_query, text)) for label, text, _ in wordings]
+                if plan.passage:  # it stands for a document, so it is embedded like one; its words are invented, so no BM25
+                    wordings.append((":passage", None, (await self._run(self._embedder.embed_documents, [plan.passage]))[0]))
 
-        async def dense(filters: SearchFilters) -> list[Candidate]:
-            return await self._ask(searcher.dense(vector, filters))
-
-        async def bm25(filters: SearchFilters) -> list[Candidate]:
-            return await self._ask(searcher.bm25(plan.text, filters))
-
-        async def fused(filters: SearchFilters, found: dict[str, list[Candidate]] | None = None) -> list[Candidate]:
-            """One fused list; the separate ones go into ``found``. Only the main search (with ``found``) is timed."""
-            if mode == "hybrid" and self._flags.fusion_location == "server":
-                with timed("hybrid") if found is not None else nullcontext():
-                    return await self._ask(searcher.server_hybrid(vector, plan.text, filters))
+        async def one_wording(wording: tuple[str, str | None, Any], filters: SearchFilters,
+                              found: dict[str, list[Candidate]] | None) -> list[Candidate]:
+            """One fused list; the separate ones go into ``found``. Only the question itself in the main search is timed."""
+            label, text, vector = wording
+            clock = timed if found is not None and not label else lambda _name: nullcontext()
+            if mode == "hybrid" and text is not None and self._flags.fusion_location == "server":
+                with clock("hybrid"):
+                    hits = await self._ask(searcher.server_hybrid(vector, text, filters))
+                if found is not None:
+                    found["hybrid" + label] = hits
+                return hits
 
             async def one(name: str) -> list[Candidate]:
-                with timed(name) if found is not None else nullcontext():
-                    return await (dense if name == "dense" else bm25)(filters)
-            names = ["dense", "bm25"] if mode == "hybrid" else [mode]
+                with clock(name):
+                    return await self._ask(searcher.dense(vector, filters) if name == "dense" else searcher.bm25(text or "", filters))
+            names = ["dense"] if text is None else ["dense", "bm25"] if mode == "hybrid" else [mode]
             lists = dict(zip(names, await asyncio.gather(*(one(name) for name in names)), strict=True))
             if found is not None:
-                found.update(lists)
-            if mode == "hybrid" and self._flags.fusion == "weighted":
+                found.update({name + label: hits for name, hits in lists.items()})
+            if len(lists) == 2 and self._flags.fusion == "weighted":
                 return weighted(lists["dense"], lists["bm25"], dense_weight=self._limits.dense_weight)
             return rrf(list(lists.values()), k=self._limits.rrf_k)
+
+        async def fused(filters: SearchFilters, found: dict[str, list[Candidate]] | None = None) -> list[Candidate]:
+            results = await asyncio.gather(*(one_wording(w, filters, found) for w in wordings))
+            return results[0] if len(results) == 1 else rrf(list(results), k=self._limits.rrf_k)
 
         async def among_acts(filters: SearchFilters) -> list[Candidate]:
             with timed("statutes"):
                 return await fused(filters)
 
         lists: dict[str, list[Candidate]] = {}
+        main = plan.search_filters or plan.filters
         acts = _acts_only(plan.filters) if self._flags.statute_places and self._limits.statute_candidates else None
         if acts is None:
-            everything, statutes = await fused(plan.filters, lists), list[Candidate]()
+            everything, statutes = await fused(main, lists), list[Candidate]()
         else:
-            everything, statutes = await asyncio.gather(fused(plan.filters, lists), among_acts(acts))
+            everything, statutes = await asyncio.gather(fused(main, lists), among_acts(acts))
             lists["statutes"] = statutes
         with timed("fuse"):
             return lists, _with_places(everything, statutes, places=self._limits.statute_candidates,
@@ -285,13 +326,17 @@ class Retriever:
 
     def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan) -> Collected:
         scored = self._flags.rerank != "never"
+        places = 1 if plan.intent == "case_law" else self._limits.statute_evidence
         collected = build_evidence(candidates, store, self._crosswalk_index(), plan.filters, self._limits, cited=plan.cited,
                                   today=self._today(), min_score=self._spec.medium if scored else 0.0,
                                   small_to_big=self._flags.small_to_big, expand=self._flags.expansion,
-                                  exact=self._flags.exact, statute_places=self._flags.statute_places)
+                                  exact=self._flags.exact, statute_places=places if self._flags.statute_places else 0)
         if scored:
             return collected
         return replace(collected, evidence=[replace(e, score=None) for e in collected.evidence])  # fused is not relevant
+
+    def _fast(self, plan: QueryPlan, store: ParentStore) -> Fast | None:
+        return fast_answer(plan, store, self._crosswalk_index(), self._limits, spec=self._spec, today=self._today())
 
     def _crosswalk_index(self) -> CrosswalkIndex:
         if self._mapping is None or time.monotonic() - self._mapping[1] >= _TTL_S:
