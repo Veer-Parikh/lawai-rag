@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from bharat_law.ingest.citations import cites_criminal_act, extract_case_citations, extract_cited_sections
+from bharat_law.ingest.citations import (
+    B_SECTIONS,
+    cites_criminal_act,
+    extract_case_citations,
+    extract_cited_sections,
+)
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "citations" / "sentences.jsonl"
 
@@ -86,6 +91,25 @@ def test_letters_after_a_section_number(text, expected):
 
 def test_a_misread_digit_is_not_a_letter_of_the_section():
     assert extract_cited_sections("an offence under s. 30i Indian Penal Code") != ["act:IPC:s30I"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("punishable under Section 3048 IPC", ["act:IPC:s304B"]), ("Sections 1208 and 420 IPC", ["act:IPC:s120B", "act:IPC:s420"]),
+    ("presumption under Section 1138 of the Evidence Act", ["act:IEA:s113B"]), ("Section 658 of the Evidence Act", ["act:IEA:s65B"]),
+    ("Section 3768(1) IPC", ["act:IPC:s376B(1)"]), ("Article 3238 of the Constitution", ["act:COI:a323B"]),
+    ("Section 498 IPC", ["act:IPC:s498"]), ("Section 418 Cr.P.C.", ["act:CrPC:s418"]),  # these exist
+    ("Section 548 Cr.P.C.", ["act:CrPC:s548"]),  # of the Code of 1898
+    ("Section 3028 IPC", ["act:IPC:s3028"]), ("Section 3760 IPC", ["act:IPC:s3760"]),  # no 302B; 0 may be D or O
+])
+def test_a_scanned_b_that_was_read_as_8(text, expected):
+    """No Act here has a section 1208, and "B" is often read as "8" in old scans. Only what cannot be another section is repaired."""
+    assert extract_cited_sections(text) == expected
+
+
+def test_only_numbers_that_no_section_has_are_repaired():
+    last = {"IPC": 511, "CrPC": 565, "IEA": 167, "COI": 395}  # the Code of 1898 went up to 565
+    assert set(B_SECTIONS) == set(last)
+    assert all(int(f"{number}8") > last[code] for code, numbers in B_SECTIONS.items() for number in numbers)
 
 
 def test_in_a_headnote_the_act_comes_first():

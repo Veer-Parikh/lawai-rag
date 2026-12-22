@@ -34,6 +34,7 @@ _QUOTE_CHARS = 300
 _MIN_LETTERS = 20  # shorter quotes are on too many pages
 _PIECE = 60  # letters at either end that find a quote with a footnote or a page header inside it
 _NEAR = 5  # paragraph numbers
+_LONGEST = 10_000  # letters, four or five pages: further from its head than this, a sentence is hardly in the same paragraph
 _FOOTNOTE = re.compile(r"\d{1,2}\s*\[")
 _PART = re.compile(r"\W*(?:\d{0,2}\[)?(Exception|Explanation|Illustrations?|Provided)\b\s*(\d{1,2}|[IVX]{1,4})?")
 _NOT_LETTERS = bytes(b for b in range(128) if not chr(b).isalnum())
@@ -77,11 +78,14 @@ class _Text:
         or another judge's opinion begins in between and counts from 1 again."""
         if self.letters.count(words) != 1:
             return None
-        at = bisect_right([self.heads[i][0] for i in self.begins], self.letters.index(words)) - 1
+        place = self.letters.index(words)
+        at = bisect_right([self.heads[i][0] for i in self.begins], place) - 1
         if at < 0 or at + 1 >= len(self.begins):
             return None
         first, after = self.begins[at], self.begins[at + 1]
-        number = self.heads[first][1]
+        start, number = self.heads[first]
+        if place - start > _LONGEST:
+            return None
         sure = self.heads[after][1] == number + 1 and not any(number - _NEAR <= n <= number for _, n in self.heads[first + 1:after])
         return number if sure else None
 
@@ -168,7 +172,8 @@ class Citer:
             if at is None:
                 at = len(citations) + 1
                 if proof:
-                    citation = self._of(proof, at, records.get(proof.doc_id), content_words(statement))
+                    says = "is hereby repealed" if source.startswith("act:") else statement  # a section that is only a proof repeals an Act
+                    citation = self._of(proof, at, records.get(proof.doc_id), content_words(says))
                     citations.append(citation if source.startswith("act:") else replace(citation, label=source))
                     numbers[proof.anchor] = at
                 else:

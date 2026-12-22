@@ -153,7 +153,8 @@ def test_a_date_that_is_in_the_title_is_not_said_twice(citer, settings):
 
 def test_what_an_instant_answer_rests_on_is_quoted_too(citer):
     """The repealing section and the notification are not shown as evidence, but they are the proof."""
-    repeal = item("act:BNS:s358", "gazette:bns", "(1) The Indian Penal Code is hereby repealed. (2) Notwithstanding the repeal, it shall not affect any penalty.")
+    repeal = item("act:BNS:s358", "gazette:bns", "(1) The Indian Penal Code is hereby repealed. (2) Notwithstanding the repeal of the Code "
+                  "referred to in sub-section (1), it shall not affect the previous operation of the Code so repealed or anything duly done under it, on any day in force.")
     source = "Notification S.O. 850(E), 23 February 2024"
     notice = item("doc:lci:1:p3", "lci:1", PAGES["lci:1"][2], status="notification")
     answer = Answer("status", (Statement("IPC s. 302 is not in force: it was repealed on 1 July 2024 by BNS, section 358.", ("act:BNS:s358",)),
@@ -172,6 +173,7 @@ def test_what_an_instant_answer_rests_on_is_quoted_too(citer):
     ("1. Facts.\n2. The court then said:\n3. The fight was sudden and nobody had planned it.\nSo it held.\n3. We agree.\n4. Allowed.", "p. 2 of the PDF"),  # a quoted 3
     ("1. Facts.\n2. The fight was sudden and nobody had planned it.", "p. 2 of the PDF"),  # nothing shows where 2 ends
     ("1. A.\n2. B.\n3. C.\n4. D. I agree with my brother.\n1. E.\n2. F.\n3. The fight was sudden and nobody had planned it.\n5. G.", "p. 2 of the PDF"),  # another opinion
+    ("1. A.\n2. B.\n" + "My learned brother has set out the facts. " * 400 + "The fight was sudden and nobody had planned it.\n3. C.", "p. 2 of the PDF"),  # too far
 ])
 def test_a_paragraph_number_is_only_given_when_it_is_certain(citer, settings, body, expected):
     (settings.paths.normalized_dir / "sc_1.txt").write_bytes(f"Headnote\f{body}".encode())
