@@ -119,7 +119,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Tests that need the compose stack | `.\scripts\dev.ps1 test-infra` (`pytest -m infra`) |
 | Lint / types | `.\scripts\dev.ps1 lint` (`ruff check src tests`) / `.\scripts\dev.ps1 typecheck` (`mypy`) |
 | Manual downloads (India Code, Gazette, …) | `python -I -m bharat_law.ingest.inbox --checklist`, then save PDFs in the inbox and run `python -I -m bharat_law.ingest.inbox` |
-| Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3]` · `python -I -m bharat_law.ingest.report --check-provenance` |
+| Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3] [--refresh-citations]` · `python -I -m bharat_law.ingest.report --check-provenance` |
 | Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
 | Try the search | `python -I -m bharat_law.benchmarks.smoke [--only ID ...]` (needs the compose stack) · `POST /search` |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |

@@ -69,7 +69,14 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
    the audit and `docs/data/t3.md`, then merge `revamp` (Phases 2 and 4) into `main`. Then time the search on the idle CPU:
    `python -I -m bharat_law.benchmarks.smoke --repeat 3`.
 2. **Phase 5** (query understanding) needs the Gemini key for rewriting; its rules part does not.
-3. The extractor for judgments misreads some sections (Phase 4 audit, finding 16). Fix it before the next full pass over T3.
+3. **High Courts (T4, ADR-0009):** Delhi 2023 to 2025, criminal cases only. The code is on the branch **`t4-delhi`**, together with the
+   fixed citation reader (Phase 4 audit, finding 16). **Do not merge it into `revamp` before the embedding run has ended:** the
+   hourly index step loads `ingest/legal_text.py`, and its new version writes every point again. After the run:
+   1. merge `t4-delhi` into `revamp`;
+   2. `python -I -m bharat_law.ingest.normalize --tier t3 --refresh-citations`, then `chunk --tier t3` and `index`. No vector is
+      computed again;
+   3. set `BL_SOURCES__T4_COURTS=["7_26"]` and `BL_SOURCES__T4_YEARS=[2023,2024,2025]` in `.env`;
+   4. `acquire --source t4` (10.6 GB), then `normalize`, `chunk` and `embed` with `--tier t4`, then `index`.
 4. **Phase 3** (Qdrant benchmarks: HNSW, quantization, filters): write its detailed plan from the roadmap. It needs a few hundred
    thousand judgment vectors to be meaningful.
 5. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)

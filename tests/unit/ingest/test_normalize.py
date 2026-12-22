@@ -14,7 +14,9 @@ from bharat_law.ingest.normalize import (
     normalize_document,
     normalize_pdf,
     read_pdf_pages,
+    refresh_citations,
     strip_boilerplate,
+    strip_stamps,
     write_normalized,
 )
 from bharat_law.sources.raw import RawStore
@@ -260,3 +262,32 @@ def test_a_crashing_worker_fails_only_its_own_document(settings_no_ocr, registry
     assert "worker" in dict(ledger.failures("normalize"))["doc:1"]
     # failed documents are retried on the next run; the crash is contained again, the run still finishes
     assert normalize_all(registry, ledger, raw, settings_no_ocr, workers=2, executor=_CrashingPool) == {"failed": 1}
+
+
+def test_refreshing_citations_reads_the_stored_text(settings_no_ocr, registry):
+    for name, cited in (("a", ("act:IPC:s1",)), ("b", ("act:BNS:s103",))):
+        doc_id = f"sc:{name}"
+        registry.upsert(make_record(doc_id, tier="t3", authority="judgment", doc_type="judgment"))
+        path = settings_no_ocr.paths.normalized_dir / f"t3/{name}.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("under Section 103\fof the BNS", encoding="utf-8", newline="")
+        registry.set_normalized(doc_id, text_path=f"t3/{name}.txt", status="ok", page_count=2, cited_sections=cited)
+    assert refresh_citations(registry, settings_no_ocr, tier="t3", workers=1) == {"changed": 1, "unchanged": 1}
+    record = registry.get("sc:a")
+    assert record.cited_sections == ("act:BNS:s103",) and record.page_count == 2 and record.extraction_status == "ok"
+
+
+def test_refreshing_citations_fails_loudly_when_a_text_is_gone(settings_no_ocr, registry):
+    registry.upsert(make_record("sc:a", tier="t3", authority="judgment", doc_type="judgment"))
+    registry.set_normalized("sc:a", text_path="t3/gone.txt", status="ok", page_count=1)
+    with pytest.raises(FileNotFoundError):
+        refresh_citations(registry, settings_no_ocr, tier="t3", workers=1)
+
+
+def test_court_stamps_are_not_text():
+    page = ("1. The petition is allowed.\nSignature Not Verified\nDigitally Signed\nBy:ZEENAT PRAVEEN\nSigning Date:09.12.2025\n"
+            "17:41:22\nThis is a digitally signed order.\nThe authenticity of the order can be re-verified from Delhi High Court "
+            "Order Portal by scanning the QR code shown above.\nThe Order is downloaded from the DHC Server on 31/05/2025 at 15:00:21")
+    assert strip_stamps([page]) == ["1. The petition is allowed."]
+    kept = "2. The document was digitally signed by the accused.\nThe hearing began at 15:00:21"
+    assert strip_stamps([kept]) == [kept]

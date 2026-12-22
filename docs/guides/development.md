@@ -49,6 +49,7 @@ python -I -m bharat_law.ingest.inbox --checklist          # what to download by 
 python -I -m bharat_law.ingest.inbox                      # import the owner's downloads from the inbox
 python -I -m bharat_law.ingest.acquire --source t0        # t0..t4; --dry-run, --limit N; resumes where it stopped
 python -I -m bharat_law.ingest.normalize --tier t3        # PDF/HTML -> page-mapped text
+python -I -m bharat_law.ingest.normalize --tier t3 --refresh-citations  # after a change to ingest/citations.py
 python -I -m bharat_law.ingest.report --check-provenance  # exit 1 if a record's raw file or hash is wrong
 python -I -m bharat_law.ingest.report --markdown          # counts per tier for the dataset cards
 ```

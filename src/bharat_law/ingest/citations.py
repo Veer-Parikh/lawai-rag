@@ -6,6 +6,7 @@ Precision beats recall here. A section is bound to an Act only when the Act is n
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 # Surface form (lower-case; "." and " " are matched loosely) -> Act code.
 ACT_ALIASES: dict[str, str] = {
@@ -16,7 +17,14 @@ ACT_ALIASES: dict[str, str] = {
     "bnss": "BNSS", "bharatiya nagarik suraksha sanhita": "BNSS",
     "bsa": "BSA", "bharatiya sakshya adhiniyam": "BSA",
     "constitution": "COI", "constitution of india": "COI",
+    "criminal procedure code": "CrPC",
+    # spellings courts use, and one the PDF reader makes by dropping a space
+    "bhartiya nyaya sanhita": "BNS", "bhartiya nyay sanhita": "BNS", "bharatiya nyay sanhita": "BNS",
+    "bhartiya nagarik suraksha sanhita": "BNSS", "bhartiya nagarika suraksha sanhita": "BNSS",
+    "bharatiya nagarika suraksha sanhita": "BNSS", "bharatiyanagarik suraksha sanhita": "BNSS",
+    "bhartiya sakshya adhiniyam": "BSA",
 }
+_CRIMINAL_ACT_RE = re.compile(r"act:(?:IPC|CrPC|IEA|BNS|BNSS|BSA):")
 
 _AFTER_WINDOW = 80
 _BEFORE_WINDOW = 40
@@ -28,6 +36,8 @@ def _loose(alias: str) -> str:
     if " " in alias:
         return r"\s+".join(re.escape(word) for word in alias.split())
     letters = alias.replace(".", "")
+    if letters == "bnss":  # the last S must be a letter of the name, not the "s." of "BNS s. 103"
+        return r"(?-i:B)\.?\s?N\.?\s?S\.?(?:(?-i:S)|(?-i:(?<=S)s)|\s(?-i:S)(?!s?\.?\s*\d))\.?"
     first = f"(?-i:{re.escape(letters[0].upper())})"
     return first + "".join(r"\.?\s?" + re.escape(c) for c in letters[1:]) + r"\.?"
 
@@ -39,9 +49,17 @@ _ALIAS_RE = re.compile(
 )
 # Any capitalised Act-like name ("Negotiable Instruments Act", "SC/ST Act"): if one comes first, don't guess.
 _GENERIC_ACT_RE = re.compile(r"(?:[A-Z][\w/&.-]*\s+){1,7}(?:Act|Code|Rules|Ordinance|Sanhita|Adhiniyam)\b")
-_BOUNDARY_RE = re.compile(r";|\.\s+(?=[A-Z][a-z])|\n\s*\n")
+# Short names of Acts this module does not read. Their sections must not go to the next Act in the sentence.
+_OTHER_SHORT_NAME_RE = re.compile(
+    r"\b(?:N\.?D\.?P\.?S|P\.?O\.?C\.?S\.?O|P\.?M\.?L\.?A|U\.?A\.?P\.?A|C\.\s?P\.\s?C|CPC|MCOCA|TADA|POTA|FEMA|FERA|SARFAESI|COFEPOSA|"
+    r"CGST|PCMA|PWDVA|ITPA)\b")
+# "of the POCSO", "of N.D.P.S. Act": a name, unlike "of the Act" and "of this Code"
+_OTHER_NAME_RE = re.compile(r"(?!(?:Act|Code|Constitution|Sanhita|Adhiniyam|Ordinance|Rules|Regulations?)\b)[A-Z]")
+_BOUNDARY_RE = re.compile(r";|\.\s+(?!(?:Act|Code)\b)(?=[A-Z][a-z])|\n\s*\n")
+# Headnotes name the Act first: "Penal Code, 1860 – s.302"
+_HEADNOTE_RE = re.compile(r"(?:,?\s*\d{4})?\s*[–—-]\s*$")
 
-_NUM = r"\d{1,4}(?:-?[A-Z](?![A-Za-z]))?(?:\(\d{1,3}[A-Za-z]?\))*(?:\([a-z]{1,4}\))*"
+_NUM = r"\d{1,4}(?:-?(?-i:[A-Z]{1,2}|[a-e])(?![A-Za-z]))?(?:\(\d{1,3}[A-Za-z]?\))*(?:\([a-z]{1,4}\))*"
 _SEC_KEYWORD = r"(?:u/ss?\.?|sections?|secs?\.?|ss\.|s\.)"
 _JOIN = r"\s*(?:/|,|&|\band\b|\bor\b|\bread\s+with\b|\br/w\b)\s*(?:" + _SEC_KEYWORD + r"\s*)?"
 _SECTION_GROUP_RE = re.compile(r"(?<![A-Za-z])" + _SEC_KEYWORD + r"\s*" + _NUM + r"(?:" + _JOIN + _NUM + r")*",
@@ -84,15 +102,34 @@ def _code_after(text: str, start: int) -> str | None:
         alias = _ALIAS_RE.match(window, of_phrase.end())
         if alias:
             return _alias_code(alias)
-        return _UNKNOWN_ACT if _GENERIC_ACT_RE.match(window, of_phrase.end()) else None
+        return _UNKNOWN_ACT if _OTHER_NAME_RE.match(window, of_phrase.end()) else None
     alias = _ALIAS_RE.search(window)
+    other = _OTHER_SHORT_NAME_RE.search(window)
+    if other and (alias is None or other.start() < alias.start()):
+        return _UNKNOWN_ACT
     generic = _GENERIC_ACT_RE.search(window)
     if generic and not _ALIAS_RE.search(generic.group(0)) and (alias is None or generic.start() < alias.start()):
         return _UNKNOWN_ACT  # another, unknown Act is named first
     return _alias_code(alias) if alias else None
 
 
+def _act_of_headnote(text: str, start: int) -> str | None:
+    """The Act of "Penal Code, 1860 – s.302"; ``_UNKNOWN_ACT`` for "Arms Act, 1959 – s.25"; None outside a headnote."""
+    window = text[max(0, start - _AFTER_WINDOW):start]
+    dash = _HEADNOTE_RE.search(window)
+    if dash is None:
+        return None
+    name = re.split(r"[–—;]|\s-\s", window[: dash.start()])[-1]
+    alias = next((m for m in _ALIAS_RE.finditer(name) if m.end() == len(name)), None)
+    if alias:
+        return _alias_code(alias)
+    return _UNKNOWN_ACT if re.search(r"(?:Act|Code|Rules|Ordinance)$", name) else None
+
+
 def _act_for(text: str, start: int, end: int) -> str | None:
+    headnote = _act_of_headnote(text, start)
+    if headnote is not None:
+        return headnote or None
     after = _code_after(text, end)
     if after is not None:
         return after or None
@@ -114,7 +151,8 @@ def _code_before(text: str, start: int) -> str | None:
 
 
 def _numbers(group: str) -> list[str]:
-    return [n.replace("-", "") for n in _NUM_RE.findall(group)]
+    numbers = (n.replace("-", "").partition("(") for n in _NUM_RE.findall(group))
+    return [section.upper() + bracket + clauses for section, bracket, clauses in numbers]
 
 
 def extract_cited_sections(text: str) -> list[str]:
@@ -134,6 +172,11 @@ def extract_cited_sections(text: str) -> list[str]:
     for _, anchor in sorted(found, key=lambda pair: pair[0]):
         seen.setdefault(anchor, None)
     return list(seen)
+
+
+def cites_criminal_act(anchors: Iterable[str]) -> bool:
+    """Whether one of the six criminal Acts (IPC, CrPC, IEA, BNS, BNSS, BSA) is among the cited sections."""
+    return any(_CRIMINAL_ACT_RE.match(anchor) for anchor in anchors)
 
 
 def extract_case_citations(text: str) -> list[str]:
