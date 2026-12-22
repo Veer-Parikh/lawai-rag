@@ -173,6 +173,41 @@ def parse_table_rows(rows: Sequence[Sequence[str | None]], *, new_code: str, old
     return seed
 
 
+@dataclass(frozen=True)
+class Misprint:
+    """An old section the table prints beside the wrong new one. ``meant`` is None if the row has no counterpart at all."""
+
+    old_code: str
+    printed: str
+    new_section: str
+    meant: str | None
+    why: str
+
+
+# Found by comparing the text of every pair in the official copies (audit of Phase 5). Each is certain from the table's own heading.
+MISPRINTS = (
+    Misprint("IPC", "376", "70", "376D", "its heading and text, on gang rape, are those of 376D"),
+    Misprint("IPC", "288", "267", "228", "its heading and text, on insulting a judge, are those of 228"),
+    Misprint("IPC", "6", "1(6)", None, "section 6 became BNS 3(1), as the table says elsewhere"),
+)
+
+
+def correct(entries: Sequence[tuple[int, SeedRow]], old_code: str) -> list[tuple[int, SeedRow]]:
+    """The rows (with their pages) without the misprints. One that is no longer in the table stops the build: the source changed."""
+    corrected = list(entries)
+    for wrong in (m for m in MISPRINTS if m.old_code == old_code):
+        at = [n for n, (_, row) in enumerate(corrected) if (row.from_section, row.to_section) == (wrong.printed, wrong.new_section)]
+        if not at:
+            raise ValueError(f"the misprint {old_code} {wrong.printed} -> {wrong.new_section} is not in the table")
+        for n in reversed(at):
+            page, row = corrected.pop(n)
+            if wrong.meant:
+                printed = f"The table prints {wrong.printed}; read as {wrong.meant}: {wrong.why}."
+                note = f"{row.note.rstrip(' .')}. {printed}" if row.note else printed
+                corrected.insert(n, (page, dataclasses.replace(row, from_section=wrong.meant, note=note)))
+    return corrected
+
+
 def _cells(row: Sequence[str | None]) -> list[str]:
     return [*(cell or "" for cell in row), "", "", "", "", ""][:5]
 
@@ -235,6 +270,7 @@ def build_seed(pdf_path: Path) -> tuple[dict[str, object], list[tuple[str, int, 
     kept: list[tuple[str, int, SeedRow]] = []
     for (new_code, old_code), entries in extract(pdf_path).items():
         label = f"{old_code}->{new_code}"
+        entries = correct(entries, old_code)
         pages = [page for page, _ in entries]
         provenance.append({
             "url": SOURCE["url"], "publisher": SOURCE["publisher"], "retrieved_at": retrieved_at, "sha256": digest,

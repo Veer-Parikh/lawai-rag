@@ -51,7 +51,10 @@ _REASONING = _any(r"\bpending\b", r"\btri(?:al|als|ed)\b", r"\bretrospective(?:l
                   r"\bingredients?\b", r"\bif\b", r"\bfiled\b", r"\bregistered\b")
 # The old law can still govern what was done under it, so "is it in force?" is not the whole question.
 _OLD_CASES = _any(r"\bfirs?\b(?!\s+(?:no|number)\b)", r"\bcommitted\b", r"\b(?:old|past|earlier|previous|existing) (?:offen[cs]es?|cases?|crimes?|complaints?|acts done)\b",
-                  r"\bcharges?(?:d|heet)?\b", r"\barrested\b")
+                  r"\bcharges?(?:d|heet)?\b", r"\barrested\b",
+                  r"\b(?:acts|offen[cs]es?|crimes?|incidents?|cases?|conduct|things)\s+(?:done\s+|from\s+)?(?:before|prior\s+to|until|till)\b")
+# What was a crime under a repealed section may be one under a new section: its status does not answer this.
+_STILL_A_CRIME = _any(r"\bstill (?:(?:a )?(?:crime|criminal|illegal|punishable)|an offen[cs]e)\b")
 _ASKS_MORE = re.compile(r"^(?:is|are|can|could|does|do|may|who|when|how|why|whether)\b", re.IGNORECASE)
 _CASE = _any(r"\bjudg(?:e)?ments?\b", r"\bcase[- ]laws?\b", r"\brulings?\b", r"\bprecedents?\b", r"\bverdicts?\b", r"\blandmark\b", r"\bleading cases?\b",
              r"\bheld in\b", r"\bquash(?:ed|ing)?\b", r"\bratio decidendi\b", r"\boverruled\b")
@@ -97,7 +100,7 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
         return "compare"
     if named and laws and not reasoning and _CROSSWALK.search(text):
         return "crosswalk"
-    reasoning = reasoning or _OLD_CASES.search(text) is not None
+    reasoning = reasoning or _OLD_CASES.search(text) is not None or named and _STILL_A_CRIME.search(text) is not None
     if (laws or named) and not reasoning and _STATUS.search(text):
         return "temporal_status"
     if laws and not reasoning:

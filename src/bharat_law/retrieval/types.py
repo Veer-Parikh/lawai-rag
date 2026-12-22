@@ -80,6 +80,7 @@ class Evidence:
     relation: str | None = None  # "successor" for the section that replaced a repealed one
     successor_of: str | None = None  # anchor of that repealed section
     wording_known: bool = True  # False: the text is newer than the date asked about and may have been amended since
+    court_note: bool = False  # a note in the copy says that a court struck something down; it may be this very text
     also_in: tuple[str, ...] = ()  # other sources of the same provision
     trimmed: bool = False
 

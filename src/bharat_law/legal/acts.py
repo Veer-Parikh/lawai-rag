@@ -36,6 +36,7 @@ class Act:
     repealed_on: date | None = None
     repealed_by: str | None = None    # "BNS, section 358"
     not_in_force: tuple[str, ...] = field(default_factory=tuple)  # Provisions excluded at commencement
+    commencement_exception: str = ""  # What else the notification left out, in words
 
     @property
     def status(self) -> str:
@@ -76,6 +77,8 @@ ACTS: dict[str, Act] = {
             source_url="https://www.indiacode.nic.in/",
             publisher=_LEGISLATIVE,
             predecessor="CrPC",
+            # quoted in the note to section 1(3) in the India Code copy; the notification itself is not in the collection yet
+            commencement_exception="the entry about BNS s. 106(2) in its First Schedule",
         ),
         Act(
             code="BSA",

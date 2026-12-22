@@ -10,10 +10,11 @@ from datetime import date
 
 from bharat_law.ingest.citations import extract_cited_sections
 from bharat_law.query.citations import read_citations
-from bharat_law.retrieval.evidence import cite
+from bharat_law.retrieval.evidence import CrosswalkIndex, cite
 from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import Evidence, Gate, Tier, provision_of
 
+UNVERIFIED_MAPPING = "The mapping between the old and the new law has not been verified against the Gazette."
 _DOUBTS = {
     "undated": "Since when, or until when, {} was in force is not established.",
     "not_in_force": "{} has not been brought into force.",
@@ -28,6 +29,8 @@ def _doubt(item: Evidence, as_of: date | None) -> str | None:
         return _DOUBTS[item.status].format(cite(item.matched[0] if clause else item.anchor))
     if as_of is not None and item.status == "consolidated_text":
         return f"Whether {cite(item.anchor)} was in force on {as_of} is not known: the Act has no dated versions here."
+    if item.court_note:
+        return f"A note in the copy of {cite(item.anchor)} says that something was struck down by a court."
     if not item.wording_known:
         return f"The wording of {cite(item.anchor)} on {as_of} is not established."
     return None
@@ -45,6 +48,18 @@ def doubt(gate: Gate, reasons: Sequence[str]) -> Gate:
     if not reasons:
         return gate
     return Gate("LOW" if gate.tier == "LOW" else "MEDIUM", tuple(dict.fromkeys((*reasons, *gate.reasons))), gate.top_score)
+
+
+def mapping_doubts(cited: Sequence[str], crosswalk: CrosswalkIndex) -> list[str]:
+    """For a question about counterparts: the mapping table is explanatory (rule R1), and what it does not name was not found."""
+    reasons = []
+    for anchor in cited:
+        rows = [r for r in crosswalk.rows(anchor) if r.from_section and r.to_section]
+        if not rows:
+            reasons.append(f"The mapping table names no counterpart of {cite(anchor)}.")
+        elif not all(r.verified for r in rows):
+            reasons.append(UNVERIFIED_MAPPING)
+    return reasons
 
 
 def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: RerankerSpec, as_of: date | None,

@@ -7,6 +7,7 @@ import pytest
 from bharat_law.core.config import RetrievalSettings
 from bharat_law.retrieval.evidence import build_evidence
 from bharat_law.retrieval.types import SearchFilters
+from tests.unit.retrieval.conftest import NEW
 
 TODAY = date(2026, 12, 22)
 
@@ -232,3 +233,52 @@ def test_notes_of_a_group_do_not_pick_one(crosswalk):
     assert "BNS s. 337, 338" in note and "does not say which" in note
     assert "one of BNS s. 337, 338" in crosswalk.case_note("act:IPC:s467")
     assert crosswalk.notes("act:CrPC:s436A") == ["Corresponds to BNSS s. 479 (modified, mapping not verified)."]
+
+
+def _constitution(library, article: str, text: str) -> None:
+    library.add("indiacode:constitution", f"act:COI:a{article}", text,
+                {"tier": "t1", "authority": "india_code", "act_code": "COI", "section": article, "text_as_of": "2026-12-22"})
+
+
+def test_the_day_of_a_download_is_not_called_a_publication(build, library):
+    [note] = build(library.found("indiacode:constitution|act:COI:a21"))[0].notes
+    assert "downloaded on 2026-12-22" in note and "published" not in note
+
+
+def test_a_clause_the_copy_shows_as_omitted(build, library):
+    _constitution(library, "19", "(1) All citizens shall have the right (e) to reside; and [(f)* * * * *] (g) to practise any profession.")
+    found = build(cited=("act:COI:a19(1)(f)",), whole=True)
+    assert "omitted" in found.absent["act:COI:a19(1)(f)"]
+    assert build(cited=("act:COI:a19(1)(g)",), whole=True).absent == {}
+
+
+def test_clauses_are_looked_for_in_their_order(build, library):
+    _constitution(library, "22", "(1) No person shall be detained. (2) Every person who is arrested (a) shall be produced.")
+    assert build(cited=("act:COI:a22(2)(a)",), whole=True).absent == {}
+    for clause in ("(2)(2)(2)", "(a)(1)"):
+        assert f"act:COI:a22{clause}" in build(cited=(f"act:COI:a22{clause}",), whole=True).absent
+
+
+def test_a_note_in_the_copy_about_a_court_is_shown(build, library):
+    _constitution(library, "124A", "There shall be a National Judicial Appointments Commission consisting of the following persons namely "
+                  "this amendment has been struck down by the Supreme Court in a case of 2015.")
+    item = build(cited=("act:COI:a124A",))[0]
+    [quoted] = [n.split("\u201c")[1] for n in item.notes if "struck down by the Supreme Court in a case" in n]
+    assert item.court_note and quoted.split()[0] in item.text.split()  # not from the middle of a word
+    assert not build(library.found("indiacode:constitution|act:COI:a21"))[0].court_note
+
+
+def test_a_clause_is_looked_for_in_its_own_sub_section(build, library):
+    library.add("gazette:bns", "act:BNS:s64", "(1) Whoever, except in the cases provided for in sub-section (2), commits rape, shall be punished.\n"
+                "(2) Whoever,\u2014\n(a) being a police officer, commits rape; or\n(b) being a public servant, commits rape,\nshall be punished.",
+                {**NEW, "authority": "gazette", "act_code": "BNS", "section": "64"})
+    for clause, there in {"(2)(a)": True, "(2)": True, "(1)": True, "(1)(a)": False, "(1)(2)": False, "(2)(c)": False}.items():
+        assert (build(cited=(f"act:BNS:s64{clause}",), whole=True).absent == {}) is there, clause
+
+
+def test_a_footnote_mark_does_not_hide_a_sub_section(build, library):
+    library.add("indiacode:constitution", "act:COI:a22", "(1) No person shall be detained. (2) Nothing in clause (1) shall apply\u2014 (a) to an enemy alien; or (b) "
+                "to others. \uf02a (3) No law shall authorise detention unless\u2014 (a) a Board has reported: \uf02a Cl. (3) shall stand substituted.",
+                {"tier": "t1", "authority": "india_code", "act_code": "COI", "article": "22", "text_as_of": "2026-12-22"})
+    for clause, there in {"(3)(a)": True, "(2)(b)": True, "(3)(b)": False, "(1)(a)": False}.items():
+        assert (build(cited=(f"act:COI:a22{clause}",), whole=True).absent == {}) is there, clause

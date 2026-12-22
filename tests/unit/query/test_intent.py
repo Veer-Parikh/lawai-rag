@@ -114,3 +114,9 @@ def test_with_an_earlier_question_a_reference_back_is_resolved_first(question):
 ])
 def test_without_an_earlier_question(question, intent):
     assert by_rules(read_entities(question, TODAY), question, SearchFilters(), has_history=False) == intent
+
+
+@pytest.mark.parametrize("question", ["does the IPC still apply to acts before 1 July 2024", "is IPC still in force for offences before the BNS"])
+def test_what_was_done_under_the_old_law_is_more_than_a_look_at_the_calendar(question):
+    entities = read_entities(question, date(2026, 12, 22))
+    assert by_rules(entities, question, SearchFilters(), has_history=False) not in ("temporal_status", "exact_lookup")

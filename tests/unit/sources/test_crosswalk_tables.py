@@ -4,7 +4,13 @@ import re
 import pytest
 
 from bharat_law.legal.crosswalk import SEED_PATH, CrosswalkStore
-from bharat_law.sources.crosswalk_tables import SeedRow, is_mapping_table, parse_table_rows, relation_for
+from bharat_law.sources.crosswalk_tables import (
+    SeedRow,
+    correct,
+    is_mapping_table,
+    parse_table_rows,
+    relation_for,
+)
 
 
 def test_parses_equivalent_row():
@@ -147,3 +153,17 @@ def test_the_seed_says_new_or_omitted_only_where_the_table_does():
     assert not omitted & {"IPC 489B", "IPC 489C", "IPC 462"} and {"IPC 497", "IPC 124A", "IPC 377"} <= omitted
     found = {(r["from_code"], r["from_section"], r["to_section"]) for r in rows}
     assert {("IPC", "383", "308"), ("CrPC", "436A", "479"), ("CrPC", "41D", "38"), ("IPC", "423", "322")} <= found
+
+
+def test_misprints_of_the_table_are_corrected_and_marked():
+    rows = json.loads(SEED_PATH.read_text(encoding="utf-8"))["rows"]
+    found = {(r["from_section"], r["to_section"]): r for r in rows if r["from_code"] == "IPC"}
+    assert ("376", "70") not in found and ("288", "267") not in found and ("6", "1(6)") not in found
+    assert "376D" in found["376D", "70"]["note"] and "288" in found["228", "267"]["note"]  # what is printed stays visible
+    assert found["5", "1(6)"]["relation"] == "equivalent" and ("6", "3(1)") in found and ("288", "290") in found
+
+
+def test_a_correction_that_no_longer_applies_stops_the_build():
+    row = SeedRow("IPC", "302", "Punishment for murder", "BNS", "103(1)", "Punishment for murder", "equivalent", "")
+    with pytest.raises(ValueError, match="misprint"):
+        correct([(1, row)], "IPC")

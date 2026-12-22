@@ -313,3 +313,24 @@ def test_a_reference_back_beside_a_named_section_is_not_ignored():
     assert second.cited == ("act:IPC:s302", "act:IPC:s304") and second.intent == "compare"
     made, _ = planner({"question": "how is that different from 304 IPC?"})  # returned as it was
     assert converse(made, "Section 302 IPC", "how is that different from 304 IPC?")[1].route == "clarify"
+
+
+# -- the second review -----------------------------------------------------------------------------------------------------------------------
+
+def test_a_date_that_differs_from_the_filter_is_said():
+    filters = SearchFilters(as_of=date(2025, 1, 1))
+    assert "1 January 2025" in " ".join(plan("was the IPC in force on 1 June 2020", filters=filters).doubts)
+    assert "1 January 2025" in " ".join(plan("was the IPC in force in 2024", filters=filters).doubts)
+    assert plan("was the IPC in force on 1 January 2025", filters=filters).doubts == ()
+    assert plan("was the IPC in force", filters=filters).doubts == ()
+
+
+@pytest.mark.parametrize("question", ["was BNS 103 in force 2023", "was BNS 103 in force from 2020", "was BNS 103 in force in Q1 2024", "was BNS 103 in force on 30/6",
+                                      "IPC 302 or 103 BNS", "sections 304-306 IPC"])
+def test_what_was_not_taken_into_account_is_a_doubt(question):
+    assert plan(question).doubts
+
+
+def test_a_number_between_two_acts_is_asked_back():
+    made = plan("BNS section 354 IPC equivalent")
+    assert made.route == "clarify" and "BNS s. 354 or IPC s. 354" in made.reason

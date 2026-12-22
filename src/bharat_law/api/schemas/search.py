@@ -38,6 +38,7 @@ class EvidenceModel(BaseModel):
     relation: str | None
     successor_of: str | None
     wording_known: bool
+    court_note: bool
     also_in: list[str]
     trimmed: bool
 

@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 from bharat_law.core.config import RetrievalSettings
+from bharat_law.ingest.chunking.statute import subsection_starts
 from bharat_law.ingest.models import Parent
 from bharat_law.ingest.parent_store import ParentStore
 from bharat_law.legal.acts import ACTS, provision_status, ruling_on
@@ -28,6 +29,7 @@ _ACT_ANCHOR = re.compile(r"act:([\w-]+):([as])(\d+[A-Z]*(?:\(\w+\))*)")
 # How the official copies mark a section that is gone: "Heading.] Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."
 _SPENT = re.compile(r"^(?:[^\]]{0,300}\]\s*[.\u2013\u2014-]*\s*)?\[?((?:Rep\.|Repealed|Omitted)\s*,?\s*(?:by|ibid)\b.*)", re.DOTALL)
 _SPENT_END = re.compile(r"(?<!\bs\.)(?<!\bss\.)\s+(?:STATE AMENDMENT|\d{1,2}\.\s+[A-Z\u201c]|\[[A-Z]).*", re.DOTALL)
+_COURT_NOTE = re.compile(r"(?<!\S)(?:[^\s.;\u201d][^.;\u201d]{0,80})?\b(?:struck\s+down|unconstitutional|ultra\s+vires)\b[^;]{0,120}(?!\S)", re.IGNORECASE)
 _AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
 _MAX_CASE_NOTES = 3
 
@@ -69,12 +71,12 @@ def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *
     if gone:
         gone = f"The official copy says: \u201c{gone}\u201d"
     if code not in ACTS:
-        published = payload.get("text_as_of", "an unknown date")
+        copied = f"Our copy was downloaded on {payload.get('text_as_of', 'an unknown date')}"
         if gone and as_of is None:
             return "repealed", [gone]
         if gone:
-            return "consolidated_text", [gone, f"Text as published on {published}."]
-        return "consolidated_text", [f"Text as published on {published}; what was in force on another date is not known."]
+            return "consolidated_text", [gone, f"{copied}."]
+        return "consolidated_text", [f"{copied}. Up to which day it is amended, and what was in force on another date, is not recorded here."]
     act, day = ACTS[code], as_of or today
     clauses = {provision_status(code, _section(a)[1], on=day) for a in matched}
     status = "not_in_force" if clauses == {"not_in_force"} else provision_status(code, section, on=day)
@@ -98,6 +100,24 @@ def legal_status(payload: dict[str, Any], anchor: str, matched: Sequence[str], *
     elif status == "not_yet_in_force":
         notes = [f"The {code} came into force on {act.in_force_from}."]
     return status, [*notes, *ruled]
+
+
+def _within(text: str, anchor: str) -> tuple[str, list[str]]:
+    """The text of the sub-section an anchor names, and the clauses to look for in it; the whole text if it has no such part."""
+    text = text.replace("\uf02a", " ")  # a footnote mark of the Constitution's copy
+    labels = re.findall(r"\(\w+\)", anchor)
+    starts = subsection_starts(text)
+    ends = [*(begin for begin, _ in starts[1:]), len(text)]
+    for (begin, label), end in zip(starts, ends, strict=False):
+        if labels and label == labels[0]:
+            return text[begin + len(label):end], labels[1:]
+    return text, labels
+
+
+def _omitted(text: str, anchor: str) -> bool:
+    """ "(f)* * * * *": how the official copies print a clause that is gone."""
+    text, labels = _within(text, anchor)
+    return bool(labels) and re.search(rf"{re.escape(labels[-1])}\s*\*(?:\s*\*)+", text) is not None
 
 
 def _wording_known(payload: dict[str, Any], anchor: str, as_of: date | None) -> bool:
@@ -235,10 +255,13 @@ class _Builder:
         if not wording_known:
             notes.append(f"This is the wording of {payload['text_as_of']}. The wording on {self._filters.as_of} is not "
                          "established: later amendments are not marked.")
+        court = _COURT_NOTE.search(" ".join(parent.text.split())) if status == "consolidated_text" else None
+        if court:
+            notes.append(f"A note in the copy says: \u201c{court[0].strip()}\u201d. It may be about this very text.")
         if parent.anchor.startswith("act:"):
             values["clauses"] = tuple(c.text for c in self._store.chunks_of(parent))
         return Evidence(anchor=parent.anchor, title=parent.title, text=parent.text, doc_id=parent.doc_id,
-                        authority=str(payload.get("authority", "")), status=status, tokens=parent.token_count, wording_known=wording_known,
+                        authority=str(payload.get("authority", "")), status=status, tokens=parent.token_count, wording_known=wording_known, court_note=court is not None,
                         notes=(*notes, *self._notes(parent.anchor, payload, status)), **values)
 
     def section(self, group: _Group) -> Evidence | None:
@@ -270,7 +293,9 @@ class _Builder:
         asked = [a for a in self._cited if provision_of(a) == provision and a != provision]
         for anchor in [a for a in asked if not self._has_clause(parent, a)]:
             asked.remove(anchor)
-            self.absent[anchor] = f"{cite(provision)} has no clause {cite(anchor).removeprefix(cite(provision))}."
+            clause = cite(anchor).removeprefix(cite(provision))
+            self.absent[anchor] = f"{cite(provision)}: clause {clause} is omitted in the copy." if _omitted(parent.text, anchor) else \
+                f"{cite(provision)} has no clause {clause}."
         matched = tuple(dict.fromkeys([*asked, *(c.anchor for c in group.members)] if group else asked))
         # the status is that of the clauses asked about, not of those a search happened to find
         return self._evidence(parent, payload, score=group.best.score if group else None, also_in=also_in,
@@ -278,9 +303,19 @@ class _Builder:
 
     def _has_clause(self, parent: Parent, anchor: str) -> bool:
         """Short sections are one chunk, so a clause without a chunk of its own may still be in the text."""
+        if _omitted(parent.text, anchor):
+            return False
         if any(c.anchor.startswith(anchor) for c in self._store.chunks_of(parent)):
             return True
-        return all(label in parent.text for label in re.findall(r"\(\w+\)", anchor))
+        text, labels = _within(parent.text, anchor)
+        at, above = 0, anchor.count("(") - len(labels)
+        for n, label in enumerate(labels):  # in their order: "(2)(a)" is not "(a) ... (2)"
+            nested = n + above > 0
+            found = re.compile(rf"(?<!clause )(?<!clauses )(?<!section )(?<!sections ){re.escape(label)}").search(text, at)
+            if not found or nested and label[1].isdigit():  # a sub-section has no sub-sections, only clauses
+                return False
+            at = found.end()
+        return True
 
     def _why_excluded(self, provision: str, parents: Sequence[Parent]) -> str:
         code, section = _section(provision)

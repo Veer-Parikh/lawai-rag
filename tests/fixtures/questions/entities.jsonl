@@ -16,7 +16,7 @@
 {"q": "(2014) 10 SCC 473 electronic evidence", "provisions": [], "acts": [], "cases": ["(2014) 10 SCC 473"]}
 {"q": "2018 INSC 746 and 377 IPC", "provisions": ["act:IPC:s377"], "acts": ["IPC"], "cases": ["2018 INSC 746"]}
 {"q": "Article 21 of the Constitution", "provisions": ["act:COI:a21"], "acts": ["COI"]}
-{"q": "theft before the BNS", "provisions": [], "acts": ["BNS"], "as_of": "2024-06-30"}
+{"q": "theft before the BNS", "provisions": [], "acts": [], "as_of": "2024-06-30"}
 {"q": "offence u/s 420 IPC committed on 15.05.2023", "provisions": ["act:IPC:s420"], "acts": ["IPC"], "as_of": "2023-05-15"}
 {"q": "punishment under BNS 1 July 2024", "provisions": [], "acts": ["BNS"], "as_of": "2024-07-01"}
 {"q": "can police arrest without warrant", "provisions": [], "acts": []}

@@ -60,6 +60,17 @@ def laws(tmp_path_factory):
     add("BNS", "358", "The Indian Penal Code is hereby repealed.", "Repeal and savings")
     add("BNS", "400", "No row in the table.", "Invented")
     add("BNS", "1", "Short title, commencement.", "Short title")
+    add("IPC", "379A", "Whoever forcibly seizes any property commits snatching.", "Snatching", inserted_later=True, effective_from=None)
+    add("BNS", "152", "Whoever excites secession or armed rebellion.", "Acts endangering sovereignty")
+    add("BNSS", "1", "Short title, extent and commencement.", "Short title")
+    add("BNSS", "35", "When police may arrest without warrant.", "Arrest without warrant")
+    add("CrPC", "41A", "Notice of appearance before police officer.", "Notice of appearance")
+    add("IPC", "498", "Enticing or taking away a married woman.", "Enticing")
+    add("IPC", "34", "Acts done by several persons in furtherance of common intention.", "Common intention")
+    lib.add("indiacode:constitution", "act:COI:a19", {"(1)": "(1) All citizens shall have the right (e) to reside and settle; and [(f)* * * * *] (g) to practise."},
+            {"tier": "t1", "authority": "india_code", "act_code": "COI", "section": "19", "text_as_of": "2026-12-22"}, "Article 19")
+    lib.add("indiacode:constitution", "act:COI:a124A", "There shall be a Commission. This amendment has been struck down by the Supreme Court in a case of 2015.",
+            {"tier": "t1", "authority": "india_code", "act_code": "COI", "section": "124A", "text_as_of": "2026-12-22"}, "Article 124A")
     lib.add("gazette:so-850e-bns-commencement", "doc:gazette:so-850e-bns-commencement:p1", "appoints the 1st day of July, 2024",
             {**ACT, "authority": "gazette", "doc_type": "notification"})
     lib.add("indiacode:constitution", "act:COI:a21", "No person shall be deprived of his life.",
@@ -113,7 +124,7 @@ def test_a_repealed_section_comes_with_its_successor(ask):
 def test_an_act_without_dated_versions_is_not_called_in_force(ask):
     fast = ask("Article 21 of the Constitution")
     assert "in force" not in said(fast).replace("in force on another date", "")
-    assert "as published on 22 December 2026" in said(fast)
+    assert "copy was downloaded on 22 December 2026" in said(fast)  # not: as published on that day
 
 
 @pytest.mark.parametrize("question", [
@@ -139,7 +150,7 @@ def test_words_are_compared_by_their_stem(ask):
 
 @pytest.mark.parametrize(("question", "as_of", "phrase", "tier"), [
     ("Was IPC 302 in force on 1 June 2024?", None, "IPC s. 302 was in force on 1 June 2024", "MEDIUM"),  # the wording is that of 30 June
-    ("Is IPC 302 still in force?", None, "IPC s. 302 is not in force today (22 December 2026): it was repealed on 1 July 2024", "HIGH"),
+    ("Is IPC 302 still in force?", None, "IPC s. 302 is not in force today (22 December 2026): it was repealed on 1 July 2024", "MEDIUM"),  # names the new section, from the unverified table
     ("section 302 IPC", "2025-01-01", "IPC s. 302 was repealed on 1 July 2024", "MEDIUM"),
     ("BNS 103", "2020-01-01", "BNS s. 103 was not in force before 1 July 2024", "LOW"),
     ("Is BNS 106(2) in force?", None, "BNS s. 106(2) has not been brought into force", "MEDIUM"),
@@ -187,7 +198,7 @@ def test_from_new_to_old(ask):
 
 def test_one_section_with_several_successors(ask):
     fast = ask("BNS equivalent of 376 IPC")
-    assert {"act:BNS:s64", "act:BNS:s65", "act:BNS:s70"} <= set(shown(fast))
+    assert {"act:BNS:s64", "act:BNS:s65"} <= set(shown(fast)) and "act:BNS:s70" not in shown(fast)  # 70 is gang rape: IPC 376D
     only = ask("BNS equivalent of 376(3) IPC")
     assert "act:BNS:s65" in shown(only) and "act:BNS:s70" not in shown(only)
 
@@ -317,7 +328,7 @@ def test_the_status_of_an_act_without_dated_versions(ask):
 
 def test_every_repealed_section_gets_its_mapping(ask):
     text = said(ask("section 302, 304, 376 and 420 IPC"))
-    for section in ("302", "304", "376", "420"):
+    for section in ("302", "304", "376(1)", "420"):
         assert f"IPC s. {section} corresponds to" in text
 
 
@@ -342,3 +353,98 @@ def test_a_group_of_sections_in_the_table_is_not_split_into_pairs(ask):
 
 def test_sections_clubbed_into_one(ask):
     assert "BNS s. 308 corresponds to IPC s. 384" in said(ask("old section for BNS 308"))
+
+
+# -- the second review: an instant answer accounts for every part of the question ---------------------------------------------------------
+
+@pytest.mark.parametrize("question", [
+    "was BNS 103 in force in Q1 2024",
+    "was BNS 103 in force 2023",
+    "is section 498aIPC in force, IPC",
+    "is IPC 302 or 103 BNS in force",
+    "section 34 of IPC and CrPC",  # the CrPC has one too
+    "IPC 302 equivalent in POCSO",
+    "is the CrPC 1898 in force",
+    "is section 302 IPC 1850 in force",
+    "BNS section 302 IPC equivalent",
+    "article 19(1)(f)",  # omitted in the copy
+    "is BNS 106(2)(2)(2) in force",
+])
+def test_what_is_not_accounted_for_goes_to_the_search(ask, question):
+    assert ask(question) is None
+
+
+def test_a_number_in_another_form_is_the_section_not_the_act(ask):
+    for question in ("was IPC no. 497 in force on 1 January 2020", "was ipc497 in force on 1 January 2020"):
+        assert "struck down" in said(ask(question)), question
+    both = said(ask("were IPC 497-498 in force on 1 January 2020"))
+    assert "IPC s. 497 was struck down" in both and "IPC s. 498 was in force" in both
+
+
+def test_a_sub_section_in_words_is_not_a_section(ask):
+    assert "BNS s. 65(1)" in said(ask("which BNS section corresponds to section 376 sub-section 3 IPC"))
+    fast = ask("is BNS 106 sub-section 2 in force")
+    assert "BNS s. 106(2) has not been brought into force" in said(fast) and shown(fast) == ["act:BNS:s106"]
+
+
+def test_the_new_act_named_first(ask):
+    assert "IPC s. 302 corresponds to BNS s. 103(1)" in said(ask("In the BNS, section 302 IPC is replaced by which section?"))
+
+
+def test_the_bnss_commencement_has_its_exception(ask):
+    text = said(ask("when did the BNSS come into force"))
+    assert "1 July 2024, except" in text and "First Schedule" in text and "106(2)" in text
+    assert "First Schedule" not in said(ask("when did the BNS come into force"))
+
+
+def test_a_line_from_the_unverified_table_caps_the_verdict(ask):
+    for question in ("IPC 302", "is IPC 420 now BNS 318"):
+        fast = ask(question)
+        assert fast.gate.tier == "MEDIUM" and "not been verified" in " ".join(fast.gate.reasons), question
+    assert ask("BNS 103").gate.tier == "HIGH"
+
+
+def test_no_row_in_the_table_is_not_a_finding(ask):
+    fast = ask("CrPC 41A vs BNSS 35")
+    assert fast.gate.tier == "MEDIUM" and "no row" in said(fast) and "does not relate" not in said(fast)
+
+
+def test_the_corrected_rows_of_the_table(ask):
+    assert "BNS s. 70" not in said(ask("IPC 376"))
+
+
+def test_a_footnote_about_a_court_is_not_passed_over(ask):
+    fast = ask("article 124A")
+    assert fast.gate.tier == "MEDIUM" and "struck down" in said(fast) + " ".join(fast.gate.reasons)
+
+
+# -- found by replaying the questions of both reviews ---------------------------------------------------------------------------------------
+
+def test_an_old_and_a_new_section_together_are_a_question_about_their_relation(ask):
+    fast = ask("is BNS 152 the new IPC 124A")
+    assert fast.gate.tier == "MEDIUM" and "no row" in said(fast)
+    other = said(ask("is IPC 420 now BNS 105"))
+    assert "no row for IPC s. 420 and BNS s. 105" in other and "IPC s. 420 corresponds to BNS s. 318" in other
+
+
+@pytest.mark.parametrize("question", ["is section 124A IPC still a crime", "is IPC 302 still an offence", "is section 497 IPC still punishable"])
+def test_whether_something_is_a_crime_is_more_than_the_status_of_an_old_section(ask, question):
+    assert ask(question) is None
+
+
+def test_the_list_of_rulings_is_not_complete(ask):
+    fast = ask("was IPC 124A struck down")
+    assert fast.gate.tier == "MEDIUM" and "ruling" in " ".join(fast.gate.reasons)
+    assert "ruling" not in " ".join(ask("was IPC 497 struck down").gate.reasons)
+
+
+def test_an_earlier_act_may_have_applied_before_ours(ask):
+    fast = ask("was the IPC in force in 1850")
+    assert fast.gate.tier == "MEDIUM" and "earlier" in " ".join(fast.gate.reasons)
+    assert ask("was the BNS in force on 25 December 2023").gate.tier == "HIGH"  # its predecessor is known
+
+
+def test_a_section_with_a_letter_that_the_table_does_not_know_may_be_of_one_state(ask):
+    fast = ask("IPC 379A")
+    assert fast.gate.tier == "MEDIUM" and "one State" in " ".join(fast.gate.reasons)
+    assert "one State" not in " ".join(ask("IPC 302").gate.reasons)

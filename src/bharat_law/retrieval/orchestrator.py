@@ -37,7 +37,7 @@ from bharat_law.query.fastpath import Fast, fast_answer
 from bharat_law.query.types import QueryPlan
 from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
-from bharat_law.retrieval.gate import assess, doubt
+from bharat_law.retrieval.gate import assess, doubt, mapping_doubts
 from bharat_law.retrieval.qdrant_store import embedder_id
 from bharat_law.retrieval.rerank import can_skip, make_reranker, reranker_spec
 from bharat_law.retrieval.search import Searcher
@@ -188,8 +188,9 @@ class Retriever:
                         warnings.append(f"{len(evidence) - len(kept)} piece(s) of evidence did not fit the size limit.")
                     evidence = kept
             with timed("gate"):
+                doubts = [*plan.doubts, *(mapping_doubts(plan.cited, self._crosswalk_index()) if plan.intent == "crosswalk" else ())]
                 gate = doubt(assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of,
-                                    absent=collected.absent, unknown_act=plan.unknown_act), plan.doubts)
+                                    absent=collected.absent, unknown_act=plan.unknown_act), doubts)
             span.set_attribute("tier", gate.tier)
             span.set_attribute("evidence", len(evidence))
         timings["total"] = round((time.perf_counter() - started) * 1000, 2)

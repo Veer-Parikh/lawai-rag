@@ -56,7 +56,7 @@ def act_code_for(record: DocumentRecord) -> str:
     return next((code for code in ACTS if code.lower() == prefix), slug)
 
 
-def _subsection_starts(text: str) -> list[tuple[int, str]]:
+def subsection_starts(text: str) -> list[tuple[int, str]]:
     """Offsets of "(1)", "(2)", "(2A)" that open a sub-section: they come in sequence and follow the end of a sentence or
     clause, unlike a cross-reference ("sub-sections (2), (3) and (4) of section 5")."""
     starts: list[tuple[int, str]] = []
@@ -95,7 +95,7 @@ def _split_clauses(label: str, kind: str, text: str) -> Iterator[Part]:
 
 def split_provision(text: str) -> list[Part]:
     """A section's text as its sub-sections and clauses, in order; nothing is dropped."""
-    starts = _subsection_starts(text)
+    starts = subsection_starts(text)
     parts: list[Part] = []
     cuts = [*(begin for begin, _ in starts), len(text)]
     parts += _split_clauses("", "section", text[: cuts[0]])

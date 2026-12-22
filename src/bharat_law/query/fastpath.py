@@ -1,7 +1,8 @@
 """Lookups, mappings, dates and comparisons answered from our own records: no search, no model, no LLM.
 
 Everything said comes from a template, the curated facts in ``legal.acts``, the crosswalk or the provision's text, and names
-its source. ``fast_answer`` returns None whenever it is not sure that this is the whole answer; the search then decides.
+its source. ``fast_answer`` returns None whenever it is not sure that this is the whole answer; the search then decides. So
+every part of the question has to be accounted for: each word, each number, each Act.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from bharat_law.retrieval.evidence import (
     group_notes,
     spent,
 )
-from bharat_law.retrieval.gate import assess
+from bharat_law.retrieval.gate import UNVERIFIED_MAPPING, assess, doubt
 from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import (
     Answer,
@@ -38,7 +39,10 @@ from bharat_law.retrieval.types import (
 )
 
 FAST_INTENTS = ("exact_lookup", "temporal_status", "crosswalk", "compare")
-_UNVERIFIED = "The mapping between the old and the new law has not been verified against the Gazette."
+_NO_ROW = "Whether the two sections correspond is not established: the mapping table has no row for them."
+_RULINGS = "The list of court rulings kept here is not complete: it has none on {}."
+_BEFORE = "What applied before the {} is not covered here: an earlier law may have."
+_ONE_STATE = "The mapping table has no row for {}: it may be a section that one State added for itself."
 _STEM = 5
 
 
@@ -73,7 +77,9 @@ def fast_answer(plan: QueryPlan, store: ParentStore, crosswalk: CrosswalkIndex, 
                 spec: RerankerSpec, today: date) -> Fast | None:
     if plan.intent not in FAST_INTENTS or plan.unknown_act:
         return None
-    if plan.filters != SearchFilters(as_of=plan.filters.as_of) or plan.entities.unsure:  # the user narrowed the search
+    if plan.filters != SearchFilters(as_of=plan.filters.as_of):  # the user narrowed the search
+        return None
+    if plan.entities.unsure or plan.entities.either or plan.entities.numbers:  # something with a digit was not understood
         return None
     dates = plan.entities.dates
     if plan.intent in ("crosswalk", "compare") and (plan.filters.as_of or dates.phrases or dates.problem):
@@ -81,11 +87,11 @@ def fast_answer(plan: QueryPlan, store: ParentStore, crosswalk: CrosswalkIndex, 
     path = _FastPath(plan, store, crosswalk, settings, spec, today)
     if not plan.cited:
         return path.acts() if plan.intent == "temporal_status" else None
-    if plan.intent == "crosswalk":
-        return path.mapping()
-    if plan.intent == "compare":
-        return path.comparison()
-    return path.sections()
+    fast = path.mapping() if plan.intent == "crosswalk" else path.comparison() if plan.intent == "compare" else path.sections()
+    spoken_of = {a.split(":")[1] for a in (*plan.cited, *(e.anchor for e in fast.evidence)) if a.startswith("act:")} if fast else set()
+    if not set(plan.entities.acts) <= spoken_of:
+        return None  # "section 34 of IPC and CrPC", "IPC 302 equivalent in POCSO": an Act the answer does not speak of
+    return fast
 
 
 class _FastPath:
@@ -102,6 +108,7 @@ class _FastPath:
         evidence, absent, gate = self._look_up(plan.cited, plan.filters, expand=True)
         shown = {provision_of(e.anchor): e for e in evidence if e.relation is None}
         statements: list[Statement] = []
+        mapped: list[CrosswalkRow] = []
         for anchor in plan.cited:
             provision = provision_of(anchor) or anchor
             if anchor != provision and anchor in absent:  # "BNS s. 103 has no clause (7)"
@@ -116,10 +123,18 @@ class _FastPath:
             else:
                 return None
             if provision in {e.successor_of for e in evidence} or provision in shown and shown[provision].status == "repealed":
-                statements += self._mapping_lines([r for r in self._crosswalk.rows(anchor) if r.from_section and r.to_section], anchor)
+                known = self._crosswalk.rows(anchor)
+                rows = [r for r in known if r.from_section and r.to_section]
+                if not known and provision[-1].isalpha() and not spent(shown[provision].text if provision in shown else ""):
+                    gate = doubt(gate, [_ONE_STATE.format(cite(provision))])
+                statements += self._mapping_lines(rows, anchor)
+                mapped += rows
         if not self._words_occur(evidence):
             return None
-        return self._result(statements, evidence, gate)
+        apart = self._no_row()
+        if {"struck", "strike"} & set(plan.entities.words):
+            gate = doubt(gate, [_RULINGS.format(cite(a)) for a in plan.cited if not _ruled(a, self._today)])
+        return self._result([*statements, *apart], evidence, doubt(_doubt_mapping(gate, mapped), [_NO_ROW] if apart else []))
 
     def acts(self) -> Fast | None:
         """When whole Acts came into force or were repealed."""
@@ -137,7 +152,7 @@ class _FastPath:
                 if not pages:
                     reasons.append(f"The notification that brought the {act.code} into force is not in the collection.")
                     pages = self._look_up([f"act:{act.code}:s1"], SearchFilters(), expand=False)[0]
-                but = ", ".join(f"{act.code} s. {item}" for item in act.not_in_force)
+                but = ", ".join([*(f"{act.code} s. {item}" for item in act.not_in_force), *filter(None, [act.commencement_exception])])
                 text = f"The {act.code} came into force on {spell(act.in_force_from)}" + (
                     f", except {but}, which has not been brought into force." if but else ".")
             else:
@@ -149,6 +164,8 @@ class _FastPath:
             evidence += pages
             statements.append(Statement(text, tuple(dict.fromkeys((_proof(act, repealed=False), proof, *(p.anchor for p in pages))))))
             if day := self._plan.filters.as_of:
+                if day < act.in_force_from and act.predecessor is None:
+                    reasons.append(_BEFORE.format(act.code))
                 statements.append(Statement(f"On {spell(day)} the {act.code} was {'' if _in_force(act, day) else 'not '}in force. Territories "
                                             "and matters it did not extend to are not covered here.", (proof,)))
         return self._result(statements, evidence, Gate("MEDIUM" if reasons else "HIGH", tuple(reasons), None))
@@ -170,7 +187,8 @@ class _FastPath:
         evidence, _, gate = self._look_up(list(anchors), SearchFilters(), expand=False)
         if not {provision_of(a) for a in self._plan.cited} <= {provision_of(e.anchor) for e in evidence} or not self._words_occur(evidence):
             return None
-        return self._result(statements, evidence, _doubt_mapping(gate, rows))
+        apart = self._no_row()
+        return self._result([*statements, *apart], evidence, doubt(_doubt_mapping(gate, rows), [_NO_ROW] if apart else []))
 
     def comparison(self) -> Fast | None:
         """Two sections side by side; word by word if the one took over from the other."""
@@ -194,8 +212,8 @@ class _FastPath:
         rows = [r for r in self._crosswalk.rows(old) if r in self._crosswalk.rows(new)]
         if not rows:
             if _act(old) != _act(new):
-                statements.append(Statement(f"The mapping table does not relate {cite(old)} and {cite(new)}: they are shown side by side.",
-                                            (first.anchor, second.anchor)))
+                statements.append(_no_row_for(old, new))
+                gate = doubt(gate, [_NO_ROW])
             return self._result(statements, evidence, gate)
         if any(row.grouped for row in rows):
             group = [r for r in self._crosswalk.rows(old) if r.grouped]
@@ -236,7 +254,7 @@ class _FastPath:
             text = f"{name} is not in force {when}." if item.status == "repealed" else f"Whether {name} was in force {when} is not established."
             return [Statement(f"{text} The official copy says: \u201c{gone}\u201d", (item.anchor,))]
         if act is None:
-            return [Statement(f"{name}: {_spell_dates(note)}", (item.anchor,)) for note in item.notes[:1]]
+            return [Statement(f"{name}: {_spell_dates(note)}", (item.anchor,)) for note in item.notes[:1 + item.court_note]]
         day = as_of or self._today
         on = f"on {spell(day)}" if as_of else f"today ({spell(day)})"
         verb = "was" if as_of else "is"
@@ -289,6 +307,16 @@ class _FastPath:
             lines.append(Statement(f"{this} corresponds to {other} ({row.relation}{checked}).", source))
         return lines
 
+    def _no_row(self) -> list[Statement]:
+        """ "is BNS 152 the new IPC 124A?": an old and a new section, and the table does not say that they correspond."""
+        if len(self._plan.cited) != 2:
+            return []
+        old, new = sorted(self._plan.cited, key=lambda a: (act := _act(a)) is not None and act.repealed_on is None)
+        before, after = _act(old), _act(new)
+        if before is None or after is None or before.successor != after.code or set(self._crosswalk.rows(old)) & set(self._crosswalk.rows(new)):
+            return []
+        return [_no_row_for(old, new)]
+
     def _words_occur(self, evidence: Sequence[Evidence]) -> bool:
         """Whether the sections shown speak of everything else in the question. If not, there is more to it than a lookup."""
         text = " ".join(re.findall(r"[^\W\d_]+", " ".join(f"{e.title} {e.text}" for e in evidence).lower()))
@@ -308,6 +336,16 @@ class _FastPath:
 
 def _act(anchor: str) -> Act | None:
     return ACTS.get(anchor.split(":")[1]) if anchor.startswith("act:") else None
+
+
+def _ruled(anchor: str, today: date) -> bool:
+    act = _act(anchor)
+    return act is not None and ruling_on(act.code, anchor.rsplit(":s", 1)[-1], on=today) is not None
+
+
+def _no_row_for(old: str, new: str) -> Statement:
+    return Statement(f"The mapping table has no row for {cite(old)} and {cite(new)}. It is not complete, so they may still correspond.",
+                     (provision_of(old) or old, provision_of(new) or new))
 
 
 def _in_force(act: Act, day: date) -> bool:
@@ -342,7 +380,7 @@ def _doubt_mapping(gate: Gate, rows: Sequence[CrosswalkRow]) -> Gate:
     """The mapping table is explanatory (rule R1): until an admin has checked a row, an answer built on it is not certain."""
     if gate.tier == "LOW" or all(r.verified for r in rows):
         return gate
-    return Gate("MEDIUM", (*gate.reasons, _UNVERIFIED), gate.top_score)
+    return Gate("MEDIUM", (*gate.reasons, UNVERIFIED_MAPPING), gate.top_score)
 
 
 def _dated(reason: str) -> bool:

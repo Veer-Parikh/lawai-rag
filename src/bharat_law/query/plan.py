@@ -26,6 +26,7 @@ from bharat_law.query.normalize import clean, standard
 from bharat_law.query.sessions import Sessions
 from bharat_law.query.transforms import TransformFailed, Transforms
 from bharat_law.query.types import MAX_QUESTION, QueryPlan, QuestionError, Step, question_hash
+from bharat_law.retrieval.evidence import cite
 from bharat_law.retrieval.types import Route, SearchFilters
 
 logger = get_logger(__name__)
@@ -37,6 +38,7 @@ _POINTS_BACK = re.compile(r"\b(?:that|this|it|its|those|these|they|them|the same
 _INDIC = re.compile(r"[\u0900-\u0dff\u0600-\u06ff]")  # Hindi, Bengali, Tamil and the others; Urdu
 _NO_TOPIC = "This looks like a follow-up to an earlier question. Please ask it in full."
 _WHICH_ACT = "Which Act is meant? Please name it with the section, for example “section 302 IPC” or “section 302 BNS”."
+_WHICH_OF_TWO = "Is {} meant? Please write the section next to its Act, for example “section 354 of the IPC”."
 _OUT_OF_SCOPE = "This does not look like a question about Indian law, which is all this tool covers."
 _ADVICE = "This is general information about the law, not legal advice on your case. For that, please ask a lawyer."
 
@@ -81,6 +83,8 @@ class Planner:
                 intent, decided_by = await self._by_wording(draft.text)
             if reason is None and intent == "exact_lookup" and draft.entities.bare_section:
                 reason = _WHICH_ACT
+            if reason is None and draft.entities.either:
+                reason = _WHICH_OF_TWO.format(" or ".join(cite(a) for a in draft.entities.either))
 
             route: Route = "clarify" if reason else "refuse" if intent == "out_of_scope" else (
                 "fast" if intent in FAST_INTENTS and self._flags.fast_path else "search")
@@ -89,6 +93,7 @@ class Planner:
             if intent == "advice_seeking":
                 draft.warnings.append(_ADVICE)
             law, judgments = (given, None) if reason else self._filters(draft, intent, given)
+            draft.doubts += draft.entities.notes
             if _INDIC.search(draft.text):
                 draft.doubts.append("Only the English parts of the question were understood. Please ask in English.")
             wording = standard(draft.text)
@@ -167,7 +172,7 @@ class Planner:
                 draft.doubts.append("The date in the question was not used.")
             return given, None
         if intent == "case_law":
-            if dates.problem and not dates.several:
+            if dates.problem:
                 draft.doubts.append(f"{dates.problem} The date was not used.")
             found = {"tiers": given.tiers or _JUDGMENTS, "courts": given.courts or ((court,) if court else ()),
                      "year_from": given.year_from if given.year_from is not None else dates.year_from,
@@ -179,6 +184,8 @@ class Planner:
             narrower = given.model_copy(update=found)
             return given, narrower if narrower != given else None
         if given.as_of is not None:
+            if (dates.phrases or dates.end) and dates.as_of(self._today()) != (given.as_of, None):
+                draft.doubts.append(f"The question names another date than the date filter, {spell(given.as_of)}. The filter was used.")
             return given, None
         if dates.event:
             draft.doubts.append("The date in the question says when something happened. It was not used: the law of today is shown.")

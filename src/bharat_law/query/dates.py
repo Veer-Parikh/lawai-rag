@@ -21,13 +21,19 @@ _LEAD = (r"(?:\b(?P<lead>before|prior\s+to|until|till|upto|up\s+to|after|since|f
          r"to|and|year)\s+(?:the\s+)?(?:year\s+)?)")
 _DATE = re.compile(
     rf"{_LEAD}?(?<![\w./-])(?:"
-    rf"(?P<iso>{_YEAR}-(\d\d?)-(\d\d?)(?![\d-]))"
+    rf"(?P<iso>{_YEAR}(?P<sep>[/.-])(\d\d?)(?P=sep)(\d\d?)(?![\d/-]))"
     rf"|(?P<numeric>{_DAY}[./-]{_DAY}[./-]{_YEAR})"
     r"|(?P<short>\d{1,2}(?P<mark>[./-])\d{1,2}(?P=mark)\d\d(?![\w./-]))"
+    r"|(?P<compact>(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\w))"
+    rf"|(?P<numbers>(?:0?[1-9]|1[0-2])[./-]{_YEAR}(?![\w./-]))"
     rf"|(?P<dmy>{_DAY}{_TH}\s+(?:of\s+)?{_MONTH},?\s+{_YEAR})"
     rf"|(?P<mdy>{_MONTH}\s+{_DAY}{_TH},?\s+{_YEAR})"
     rf"|(?P<month>{_MONTH},?\s+{_YEAR})"
-    rf"|(?P<year>{_YEAR}(?!\s*(?:rupees|rs\b|people|persons|INSC|SCC|\())))", re.IGNORECASE)
+    rf"|(?P<decade>{_YEAR}'?s\b)"
+    rf"|(?P<year>{_YEAR}(?!\w)(?!\s*(?:rupees|rs\b|people|persons|INSC|SCC|\()))"
+    rf"|(?P<partial>(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])(?![\w./-])|{_DAY}{_TH}\s+(?:of\s+)?{_MONTH}|{_MONTH}\s+{_DAY}{_TH}(?!\w)))",
+    re.IGNORECASE)
+_DAYS = {"on", "before", "prior to", "after", "since", "until", "till", "upto", "up to", "as of", "as on", "dated"}  # "on 30 June", without a year
 # "enacted in 2023", "changed in 2018": when something happened, not the day whose law is asked about
 _EVENT = re.compile(r"\b(?:enacted|passed|introduced|published|notified|assented|amend(?:ed|ments?)|inserted|added|substituted|changed?|replaced|"
                     r"modified|repealed|decided|delivered|came\s+into\s+(?:force|effect))\b(?:\s+\w+){0,3}?\s*$", re.IGNORECASE)
@@ -53,9 +59,8 @@ class Dates:
     phrases: tuple[str, ...] = field(default=(), repr=False)
     problem: str | None = field(default=None, repr=False)
     event: bool = field(default=False, repr=False)  # the date says when something happened: "enacted in 2023"
-    several: bool = field(default=False, repr=False)  # "between 2010 and 2015": a range, but no day
-    rest: str = field(default="", repr=False)  # the question without its dates; the Act of "before the BNS" stays
-    topic: str = field(default="", repr=False)  # without that Act too: what to search for once the date is a filter
+    rest: str = field(default="", repr=False)  # the question without its dates, nor the Act of "before the BNS"
+    topic: str = field(default="", repr=False)  # the same as running text: what to search for once the date is a filter
 
     @property
     def year_from(self) -> int | None:
@@ -69,16 +74,17 @@ class Dates:
         """The day whose law is asked about, or why it is not clear. (None, None): the question names no day."""
         if self.problem:
             return None, self.problem
-        if self.end is None or self.several or self.event:
+        first = self.start or self.end
+        if first is None or self.event:
             return None, None
-        if (self.start or self.end) > today:
-            return None, f"{spell(self.start or self.end)} is in the future: what the law will be is not known."
-        end = min(self.end, today)
+        if first > today:
+            return None, f"{spell(first)} is in the future: what the law will be is not known."
+        end = min(self.end or today, today)
         if self.start is not None:
             change = next((c for c in _CHANGES if self.start < c <= end), None)
             if change:
                 return None, f"The criminal law changed on {spell(change)}, within the period named. Give the exact day."
-        return end, None
+        return (end if self.end else None), None  # "after 1 July 2024": the law of today
 
 
 def _period(match: re.Match[str]) -> tuple[date, date]:
@@ -86,12 +92,18 @@ def _period(match: re.Match[str]) -> tuple[date, date]:
     if match["short"]:
         day, month, short = (int(p) for p in re.split(r"[./-]", match["short"]))
         return date(2000 + short, month, day), date(2000 + short, month, day)
-    kind = next(k for k in ("iso", "numeric", "dmy", "mdy", "month", "year") if match[k])
+    if match["compact"]:
+        whole = date(int(match["compact"][:4]), int(match["compact"][4:6]), int(match["compact"][6:]))
+        return whole, whole
+    kind = next(k for k in ("iso", "numeric", "dmy", "mdy", "month", "numbers", "decade", "year") if match[k])
     parts = [p for p in re.split(r"[\s,./-]+", re.sub(r"\bof\b", " ", match[kind], flags=re.IGNORECASE)) if p]
     if kind == "year":
         return date(int(parts[0]), 1, 1), date(int(parts[0]), 12, 31)
-    if kind == "month":
-        year, month = int(parts[1]), _NAMES[parts[0].lower()]
+    if kind == "decade":
+        year = int(parts[0][:4])
+        return date(year, 1, 1), date(year + (9 if year % 10 == 0 else 0), 12, 31)
+    if kind in ("month", "numbers"):
+        year, month = int(parts[1]), int(parts[0]) if kind == "numbers" else _NAMES[parts[0].lower()]
         return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
     if kind == "iso":
         year, month, day = (int(p) for p in parts)
@@ -116,11 +128,15 @@ def read_dates(text: str, today: date) -> Dates:
         lead = " ".join((match["lead"] or "").lower().split())
         if match["year"] and not lead:
             continue  # a bare number, or "Indian Penal Code, 1860"
+        if match["partial"] and lead not in _DAYS:
+            continue  # "34/9", or "section 1 may apply"
         spans.append(match.span())
         phrases.append(match[0].strip())
         event = event or lead not in _BACK and bool(_EVENT.search(text[max(0, match.start() - 60):match.start()]))
         if match["short"] and 2000 + int(match["short"][-2:]) > today.year:
             return Dates(phrases=tuple(phrases), problem=f"{match['short']} is not clear: write the year in full.", rest=_cut(text, spans))
+        if match["partial"]:
+            return Dates(phrases=tuple(phrases), problem=f"{match['partial']} is not clear: write the date with its year.", rest=_cut(text, spans))
         try:
             first, last = _period(match)
         except ValueError:
@@ -149,8 +165,8 @@ def read_dates(text: str, today: date) -> Dates:
     if new := _NEW_LAWS.search(text):
         periods.setdefault((None, _NEW_LAWS_FROM - timedelta(days=1)), new[0])
         spans.append(new.span())
-    rest = _cut(text, spans)
-    topic = re.sub(r"\s+([?.,;:!])", r"\1", " ".join(_cut(rest, bounds).split())).lstrip(" ,;:")
+    rest = _cut(text, [*spans, *bounds])
+    topic = re.sub(r"\s+([?.,;:!])", r"\1", " ".join(rest.split())).lstrip(" ,;:")
     if not periods:
         return Dates(rest=rest, topic=topic)
     if len(periods) == 1:
@@ -158,7 +174,7 @@ def read_dates(text: str, today: date) -> Dates:
         return Dates(start_day, end_day, tuple(phrases) or tuple(periods.values()), event=event, rest=rest, topic=topic)
     if len(periods) == 2 and len(leads) == 2 and (leads[0], leads[1]) in {("between", "and"), ("from", "to"), ("from", "till"), ("from", "until")}:
         (first_day, _), (_, last_day) = periods
-        return Dates(first_day, last_day, tuple(phrases), several=True, rest=rest, topic=topic)
+        return Dates(first_day, last_day, tuple(phrases), event=event, rest=rest, topic=topic)
     return Dates(phrases=tuple(phrases), rest=rest,
                  problem="The question names several dates. Give the one whose law you want to know.")
 

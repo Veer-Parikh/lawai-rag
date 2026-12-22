@@ -9,6 +9,7 @@ import asyncio
 import json
 import re
 from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Any
 
 from bharat_law.core.logging import get_logger
@@ -16,7 +17,9 @@ from bharat_law.core.tracing import stage
 from bharat_law.generation.llm import LLM, LLMNotConfigured, LLMRequest, LLMUnavailable
 from bharat_law.legal.acts import ACTS
 from bharat_law.query.citations import act_names, read_citations
+from bharat_law.query.dates import read_dates
 from bharat_law.query.normalize import clean
+from bharat_law.retrieval.types import provision_of
 
 logger = get_logger(__name__)
 
@@ -73,9 +76,9 @@ class Transforms:
         if added := _added(text, question, history):
             logger.warning("a rewritten follow-up was refused: it added %s", added)
             raise TransformFailed(f"The rewritten question was refused: it named {added} that nobody had typed.")
-        if not _numbers(question) <= _numbers(text):
-            logger.warning("a rewritten follow-up was refused: it lost a number")
-            raise TransformFailed("The rewritten question was refused: a number or date was lost.")
+        if lost := _lost(text, question, history):
+            logger.warning("a rewritten follow-up was refused: it lost %s", lost)
+            raise TransformFailed(f"The rewritten question was refused: {lost} was lost or changed.")
         return text
 
     async def other_wordings(self, question: str, count: int) -> tuple[str, ...]:
@@ -134,9 +137,45 @@ _ORDINARY = re.compile(
     r"january|february|march|april|may|june|july|august|september|october|november|december")
 
 
-def _numbers(text: str) -> set[str]:
+_OTHER_LAW = re.compile(r"\b(?:new|old|now|current(?:ly)?|present|today|earlier|previous(?:ly)?|former(?:ly)?|replac\w*|correspond\w*|equivalent|"
+                        r"counterpart|successor|predecessor|became)\b", re.IGNORECASE)
+
+
+def _digits(text: str) -> set[str]:
     text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text, flags=re.IGNORECASE)
     return {n.lower().replace("-", "") for n in re.findall(r"\d+(?:-?[A-Za-z]{1,2}\b)?", text)}
+
+
+def _numbers(text: str) -> set[str]:
+    """The numbers of sections and everything else, without those of dates and of the Acts' own years."""
+    text = re.sub(r"(?<!\w)(\d{1,3}) (?:([A-Z])(?![\w.'])|([a-z])(?=\s*(?:$|[,;:?)])))", lambda m: m[1] + (m[2] or m[3]), read_dates(text, date.today()).rest)
+    read = read_citations(text)
+    return set().union(*(_digits(n) for n in read.numbers), *(_digits(a.rpartition(":")[2][1:]) for a in read.anchors))
+
+
+def _day(text: str) -> tuple[object, ...] | None:
+    """What a text says of a date, however it is written; None if it names none."""
+    dates = read_dates(text, date.today())
+    return (dates.start, dates.end, dates.problem) if dates.phrases or dates.end else None
+
+
+def _counterparts(codes: set[str]) -> set[str]:
+    return {other for code in codes if code in ACTS for other in (ACTS[code].successor, ACTS[code].predecessor) if other}
+
+
+def _codes(text: str) -> set[str]:
+    read = read_citations(text)
+    return {*read.acts, *(a.split(":")[1] for a in read.anchors)}
+
+
+def _lost(rewritten: str, question: str, history: Sequence[str]) -> str | None:
+    """What the follow-up named and its rewrite does not. A day that nobody named, or an earlier one in place of the new, is wrong too."""
+    if not _numbers(question) <= _numbers(rewritten):
+        return "a number"
+    day, wanted = _day(rewritten), _day(question)
+    if day != wanted if wanted else day and day not in map(_day, history):
+        return "a date"
+    return None
 
 
 def _names(text: str) -> set[str]:
@@ -152,17 +191,23 @@ def _added(rewritten: str, question: str, history: Sequence[str]) -> str | None:
     typed = [read_citations(clean(t)) for t in (*history, question)]
     words = " \n ".join((*history, question))
     after = read_citations(rewritten)
-    if not _numbers(rewritten) <= _numbers(words):
+    if not _numbers(rewritten) <= set().union(*map(_numbers, (*history, question))):
         return "a number"
-    acts = {code for t in typed for code in t.acts}
-    known = acts | {other for code in acts if code in ACTS for other in (ACTS[code].successor, ACTS[code].predecessor) if other}
-    if not set(after.acts) <= known or after.unknown_act and not any(t.unknown_act for t in typed):
+    acts = named = set().union(*map(_codes, (*history, question)))
+    if _OTHER_LAW.search(words):  # "and under the new law?"
+        acts = named | _counterparts(named)
+    if not set(after.acts) <= acts or after.unknown_act and not any(t.unknown_act for t in typed):
         return "an Act"
     # "and under the BNS?" after "302 IPC" is not "302 BNS": a number may go with another Act only if the follow-up itself typed it
     pairs = {anchor for t in typed for anchor in t.anchors}
     new = [a for a in after.anchors if a not in pairs]
-    if any(not _numbers(re.split(r":[as](?=\d)", a)[-1].split("(")[0]) <= _numbers(question) for a in new):
-        return "a section"
+    provisions = {provision_of(a) for a in pairs}
+    owners = _codes(question) or named
+    if _OTHER_LAW.search(question):
+        owners = owners | _counterparts(owners)
+    for provision in {provision_of(a) or a for a in new} - provisions:
+        if provision.split(":")[1] not in owners or not _digits(provision.rpartition(":")[2][1:]) <= _numbers(question):
+            return "a section"
     if re.search(r"\s[vV](?:s|ersus)?\.?\s[A-Z]", rewritten) and not re.search(r"\s[vV](?:s|ersus)?\.?\s", words) and not after.anchors:
         return "a case"
     if not _names(rewritten) <= set(re.findall(r"[a-z]+", words.lower())):

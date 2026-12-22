@@ -70,3 +70,28 @@ def test_only_real_courts_are_read(question, court):
 
 def test_words_in_the_scripts_of_india_are_words():
     assert len(read_entities("BNS 103 में क्या हत्या के प्रयास की सजा भी है", TODAY).words) >= 5
+
+
+@pytest.mark.parametrize(("question", "said"), [
+    ("was BNS 103 in force 2023", "2023"), ("was BNS 103 in force in Q1 2024", "2024"), ("BNS 2024 section 103", "2024"),  # a period in no form we read
+    ("IPC 302 or 103 BNS", "302"),
+    ("ipc 498 a punishment", "498A"),
+])
+def test_what_was_not_understood_is_said(question, said):
+    assert said in " ".join(read_entities(question, TODAY).notes)
+
+
+@pytest.mark.parametrize("question", ["section 302 IPC", "Indian Penal Code, 1860", "FIR No. 123 IPC 420 cheating", "section 302 IPC 10 years",
+                                      "a fine of 2000 rupees", "the Criminal Law (Amendment) Act, 2013", "top 5 offences against women"])
+def test_ordinary_numbers_raise_no_doubt(question):
+    assert read_entities(question, TODAY).notes == ()
+
+
+def test_a_section_of_the_law_before_the_new_one_is_not_of_the_new_one():
+    e = read_entities("what was section 302 before the BNS", TODAY)
+    assert e.provisions == () and e.bare_section and e.dates.as_of(TODAY)[0] == date(2024, 6, 30)
+
+
+def test_the_year_of_an_earlier_act_is_not_called_a_date():
+    [note] = read_entities("is the CrPC 1898 in force", TODAY).notes
+    assert "covered here is of 1973, not of 1898" in note

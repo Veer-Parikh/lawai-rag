@@ -98,3 +98,8 @@ def test_a_passage_about_a_section_of_another_act_counts_as_a_mention():
     assert tier([case], ("act:ndps-act-1985:s37",)) == "MEDIUM"
     gate = assess([case], ("act:ndps-act-1985:s20",), spec=SPEC, as_of=None)
     assert gate.tier == "LOW" and gate.reasons == ("No text was found for NDPS ACT 1985 s. 20.",)
+
+
+def test_a_note_about_a_court_in_the_copy_is_a_doubt():
+    gate = assess([item("act:COI:a124A", status="consolidated_text", court_note=True)], ("act:COI:a124A",), spec=SPEC, as_of=None)
+    assert gate.tier == "MEDIUM" and "court" in " ".join(gate.reasons)

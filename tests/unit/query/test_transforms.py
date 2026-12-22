@@ -137,3 +137,29 @@ def test_two_questions_at_once_share_one_client():
         await asyncio.gather(transforms.invented_passage("x"), transforms.invented_passage("y"))
     asyncio.run(both())
     assert len(made) == 1
+
+
+@pytest.mark.parametrize(("history", "question", "reply"), [
+    ("Was the IPC in force on 1 June 2024?", "and on 1 July 2024?", "Was the IPC in force on 1 June 2024?"),  # the earlier day again
+    ("Is BNS 103 in force?", "and before 1 July 2024?", "Was BNS 103 in force on 1 July 2024?"),
+    ("Is BNS 103 in force?", "and the IPC?", "Was the IPC in force on 1 June 2020?"),  # nobody named a day
+    ("Is IPC 302 in force?", "what about 304?", "Is BNS 304 in force?"),
+    ("Which new section replaced IPC 302?", "what about 304?", "Is BNS 304 in force?"),
+    ("Is IPC 302 in force?", "what about cheating?", "Is cheating an offence under the BNS?"),
+])
+def test_a_rewrite_that_changes_the_day_or_the_act_is_refused(history, question, reply):
+    with pytest.raises(TransformFailed, match="refused"):
+        rewrite({"question": reply}, question, (history,))
+
+
+@pytest.mark.parametrize(("history", "question", "reply"), [
+    ("article 21", "does it cover privacy?", "Does Article 21 of the Constitution cover privacy?"),
+    ("Section 302 IPC", "and 498 A?", "What does section 498A IPC say?"),
+    ("Section 302 IPC", "and 304?", "What does section 304 of the Indian Penal Code, 1860 say?"),
+    ("Is the IPC in force?", "and on 01/07/2024?", "Was the IPC in force on 1 July 2024?"),
+    ("What does BNS 103(1) say?", "and (2)?", "What does BNS 103(2) say?"),
+    ("Was the IPC in force on 1 June 2024?", "and the CrPC?", "Was the CrPC in force on 1 June 2024?"),
+    ("Section 302 IPC", "what is the new section?", "Which BNS section replaced section 302 IPC?"),
+])
+def test_a_correct_rewrite_is_not_refused(history, question, reply):
+    assert rewrite({"question": reply}, question, (history,))[0] == reply

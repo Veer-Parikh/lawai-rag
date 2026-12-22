@@ -381,3 +381,10 @@ async def test_a_doubt_of_the_plan_caps_the_verdict(make):
     for route in ("search", "fast"):
         result = await retriever.retrieve(planned("Section 302 IPC", intent="exact_lookup", route=route, doubts=("The date was not used.",)))
         assert result.route == route and result.gate.tier == "MEDIUM" and result.gate.reasons[0] == "The date was not used."
+
+
+@pytest.mark.parametrize("question, reason", [("BNS equivalent of 302 IPC", "has not been verified"), ("BNS equivalent of 497 IPC", "no counterpart of IPC s. 497")])
+async def test_a_searched_mapping_is_no_more_certain_than_an_instant_one(make, question, reason):
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, .9)])
+    result = await retriever.retrieve(planned(question, intent="crosswalk", route="search"))
+    assert result.route == "search" and result.gate.tier != "HIGH" and reason in " ".join(result.gate.reasons)

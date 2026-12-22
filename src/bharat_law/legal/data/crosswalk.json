@@ -91,16 +91,6 @@
   },
   {
    "from_code": "IPC",
-   "from_section": "6",
-   "from_heading": "Certain laws not to be affected by this Act Definitions in the Code to be under-stood subject to exceptions",
-   "to_code": "BNS",
-   "to_section": "1(6)",
-   "to_heading": "Short title, commencement, and application",
-   "relation": "equivalent",
-   "note": "No change"
-  },
-  {
-   "from_code": "IPC",
    "from_section": "13",
    "from_heading": "Definition of “Queen”",
    "to_code": null,
@@ -1671,13 +1661,13 @@
   },
   {
    "from_code": "IPC",
-   "from_section": "376",
+   "from_section": "376D",
    "from_heading": "Gang Rape Punishment for gang rape on woman under sixteen years of age Punishment for gang rape on woman under twelve years of age",
    "to_code": "BNS",
    "to_section": "70",
    "to_heading": "Gang Rape",
    "relation": "modified",
-   "note": "Provisions have been clubbed together."
+   "note": "Provisions have been clubbed together. The table prints 376; read as 376D: its heading and text, on gang rape, are those of 376D."
   },
   {
    "from_code": "IPC",
@@ -5121,13 +5111,13 @@
   },
   {
    "from_code": "IPC",
-   "from_section": "288",
+   "from_section": "228",
    "from_heading": "Intentional insult or interruption to public servant sitting in judicial proceeding",
    "to_code": "BNS",
    "to_section": "267",
    "to_heading": "Intentional insult or interruption to public servant sitting in judicial proceeding",
    "relation": "equivalent",
-   "note": "No change"
+   "note": "No change. The table prints 288; read as 228: its heading and text, on insulting a judge, are those of 228."
   },
   {
    "from_code": "IPC",
