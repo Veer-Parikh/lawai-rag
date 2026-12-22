@@ -167,6 +167,7 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `search_filters` | Narrower filters (court, years) for the main search of a question about judgments |
 | `variants`, `passage` | Multi-query and HyDE; search keys, never evidence |
 | `steps`, `warnings` | What was changed or read, and what the user must know |
+| `doubts` | What the question says and the answer does not take into account: an unclear date, words in another script, a follow-up that was not linked. They become the first reasons of the verdict, which is then at most `MEDIUM` |
 
 Earlier questions of a session (`query/sessions.py`) are held in memory only and end with the process.
 

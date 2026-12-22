@@ -19,11 +19,16 @@ an LLM cannot read every question.
    the Gazette and India Code copies with their dates. Its sentences are templates filled from records. No LLM and no vector
    search takes part.
 2. **When it is not sure, the fast path steps aside.** It answers only if every other word of the question occurs in the section shown.
-   "s. 438 CrPC anticipatory bail" is searched, because the section never says "anticipatory".
-3. **Mapping answers are at most MEDIUM** until an admin has verified the crosswalk rows: the table is explanatory (R1, R11).
-4. **A date in the question becomes a filter only if it names one legal position.** "In 2024" spans 1 July 2024: it is not used, and a
-   warning says so. A date that did become a filter is taken out of the search text, where it only misleads the ranking. A filter the
-   user set is never changed.
+   "s. 438 CrPC anticipatory bail" is searched, because the section never says "anticipatory". The same holds for a missing clause
+   ("BNS 103(7)"), for old offences ("does IPC 302 still apply to…", where the savings clause matters) and for whole Acts: "is adultery still
+   an offence under the BNS?" is not about the BNS as a whole.
+3. **Mapping answers are at most MEDIUM** until an admin has verified the crosswalk rows: the table is explanatory (R1, R11). A row
+   that says "new" or "deleted" is never an instant answer, because the drafters rearranged much. Where the table puts several old and new
+   sections in one row, the answer names the group and does not pick a pair.
+4. **A date in the question becomes a filter only if it names one legal position.** "In 2024" spans 1 July 2024, and "amended in 2018" is
+   when something happened: neither is used. A date that did become a filter is taken out of the search text, where it only misleads the ranking. A filter the
+   user set is never changed. **Whatever was read and not used is a doubt** (`QueryPlan.doubts`): it is the first reason of the verdict,
+   which is then at most MEDIUM. A warning beside a HIGH verdict is easy to miss.
 5. **Courts and years narrow only the main search of a question about judgments.** The extra search among the Acts stays, so the law
    is still shown.
 6. **Two more routes: `clarify` and `refuse`.** "Section 302" without an Act, or a follow-up nobody can resolve, is asked back. Both
@@ -31,8 +36,10 @@ an LLM cannot read every question.
    legal word occurs. A wrong refusal is worse than a useless search.
 7. **Intent: rules, then the nearest centroid** of example questions (`query/intent_examples.yaml`), with the embedding model already
    loaded for the search. No LLM.
-8. **A rewrite may not add facts.** Follow-ups are rewritten by Gemini. If the result has a number, an Act or a case that nobody typed,
-   it is refused and the user is asked back. The Act that replaced a named Act is allowed ("and under the new law?").
+8. **A rewrite may not add or lose facts.** Follow-ups are rewritten by Gemini. If the result has a number, an Act, a case or a name that
+   nobody typed, or lacks a number the follow-up had, it is refused and the user is asked back. Sections are checked as pairs of number and
+   Act: "302 IPC, and under the BNS?" must not become "section 302 BNS", which is not about murder. The Act that replaced a named Act is
+   allowed ("and under the new law?").
    A rewrite that lost the subject ("What does the corresponding section say?") is refused as well: a search would find something,
    and it would look like an answer.
 9. **Sessions are kept in memory only:** the last three questions, for 30 minutes. The client chooses the id; it must be long and

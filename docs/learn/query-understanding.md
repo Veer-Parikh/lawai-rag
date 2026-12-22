@@ -44,6 +44,11 @@ crosswalk and the dates in `legal/acts.py`, in milliseconds. A search could only
 Its rule is: **certain, or not at all.** If any word of the question is not explained by the section shown, there is more to it than
 a lookup, and the normal search takes over.
 
+A template is only as true as its records, and that is where this phase went wrong first. A review asked for the old section behind BNS 308,
+extortion. We answered "none: it is new". Our parser had read the table's "383-389" as an empty cell. The answer was instant, fluent and
+false. Two habits follow. A parser must stop at what it cannot read, instead of skipping it. And a sentence should say what the record
+says ("the mapping table names no…"), not what we conclude from it ("there is no…").
+
 ## Follow-ups
 
 "And what is the punishment for that?" matches hundreds of texts and means none of them. An LLM rewrites it with the earlier
@@ -51,7 +56,8 @@ questions of the session: "What is the punishment for section 379 IPC?" The new 
 take the fast path.
 
 LLMs like to help. Asked for "and under the BNS?" they may answer "section 103 BNS" from memory. That could be right, but nobody has
-checked it. So a rewrite that contains a number, an Act or a case nobody typed is thrown away. The opposite mistake is as bad: "What does
+checked it. So a rewrite that contains a number, an Act, a case or a name nobody typed is thrown away. So is "section 302 BNS" after a question
+about 302 IPC: both parts were typed, but not together. The opposite mistake is as bad: "What does
 the corresponding section say?" is a fine sentence, but the subject is gone. That is thrown away too, and the user is asked back.
 
 ## Two ways to search better, switched off

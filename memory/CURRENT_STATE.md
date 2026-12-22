@@ -6,7 +6,7 @@ _Last updated: 2026-12-22 15:20 IST by Claude Opus 5.6_
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0008). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0010). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -32,10 +32,20 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 
 - **Phase 4 (hybrid retrieval)** is built and reviewed, before Phase 3 (ADR-0008):
   - `POST /search` returns up to five pieces of evidence with their legal status, and HIGH, MEDIUM or LOW. No LLM yet;
-  - 46 of 51 smoke questions as expected; the other five need Phase 5's query rewriting;
+  - 46 of 51 smoke questions as expected;
   - p95 is about 2.4 s against a budget of 250 ms, measured while the embedding run used the CPU; almost all of it is reranking.
   - Audit: [`docs/audits/2026-12-22-phase-4.md`](../docs/audits/2026-12-22-phase-4.md); learn notes `docs/learn/hybrid-search.md`,
     `docs/learn/reranking.md`.
+
+- **Phase 5 (query understanding)** is built and reviewed on the branch **`phase-5`** (on top of `t4-delhi`; not merged yet):
+  - `POST /search` first decides what a question wants (nine intents) and takes one of four routes: `fast` (answered from our records in
+    milliseconds, no search, no LLM), `search`, `clarify` (asks back) or `refuse`;
+  - dates, courts and years in the question become filters; follow-ups in a session are rewritten by Gemini;
+  - multi-query and HyDE are built but off until Phase 11 measures them;
+  - the crosswalk seed was wrong in two ways, both our parser: 34 rows from a table of time limits, and 57 false "new" or "omitted" rows
+    ("436-A" and "383-389" were not read). It now has 1,497 rows; the owner's 20 sample rows did not change;
+  - 71 of 76 smoke questions as expected; instant answers p95 31 ms on a quieter machine, 78 ms right after an index step;
+  - Audit: [`docs/audits/2026-12-22-phase-5.md`](../docs/audits/2026-12-22-phase-5.md); learn note `docs/learn/query-understanding.md`.
 
 The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
 
@@ -46,7 +56,8 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 - **Disk:** C: about 73 GB free, D: about 98 GB. Docker's disk image (Qdrant's data) is in `D:/DockerDesktop` since
   2026-12-22 (Docker Desktop setting "Disk image location"); the owner has no administrator rights to compact it. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
   stores stay in the repo's `data/state` (gitignored). Logs of the Phase 1 runs are in `D:/bharat-law/logs/`.
-- `.env` has `BL_AUTH__SECRET` and `BL_CORS_ORIGINS`. **`BL_GEMINI__API_KEY` and `BL_AUTH__ADMIN_PASSWORD` are not set.**
+- `.env` has `BL_AUTH__SECRET`, `BL_CORS_ORIGINS` and, since 2026-12-22, `BL_GEMINI__API_KEY`. **`BL_AUTH__ADMIN_PASSWORD` is not set.**
+- Gemini, free tier: `gemini-2.5-flash` works; `gemini-2.5-flash-lite` is not offered to new keys; `gemini-3.5-flash` did not answer within 20 s.
 - Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
 
 ## Verified (2026-12-22, Phase 4)
@@ -61,14 +72,14 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
    (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
 2. **Owner spot check of the crosswalk:** tick the 20 rows in
    [`docs/audits/2026-12-21-crosswalk-spot-check.md`](../docs/audits/2026-12-21-crosswalk-spot-check.md).
-3. **Gemini free-tier key:** needed from Phase 5 onward.
 
 ## Next
 
 1. When the T3 run says "all judgments are embedded": check the last `index` line has no `problems`, note the final counts in
    the audit and `docs/data/t3.md`, then merge `revamp` (Phases 2 and 4) into `main`. Then time the search on the idle CPU:
    `python -I -m bharat_law.benchmarks.smoke --repeat 3`.
-2. **Phase 5** (query understanding) needs the Gemini key for rewriting; its rules part does not.
+2. **Merge order after the run:** `t4-delhi` into `revamp` (step 3), then `phase-5`. Start the API once after that: the corrected crosswalk
+   replaces the old rows in `data/state/crosswalk.sqlite3` by itself.
 3. **High Courts (T4, ADR-0009):** Delhi 2023 to 2025, criminal cases only. The code is on the branch **`t4-delhi`**, together with the
    fixed citation reader (Phase 4 audit, finding 16). **Do not merge it into `revamp` before the embedding run has ended:** the
    hourly index step loads `ingest/legal_text.py`, and its new version writes every point again. After the run:

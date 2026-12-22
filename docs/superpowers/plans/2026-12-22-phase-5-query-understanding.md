@@ -56,7 +56,7 @@ dependency.
 `read_dates(text, today) -> Dates(start, end, phrases, problem, rest)` with `as_of(today)`; `Citations` gains `acts` and `rest`;
 `read_entities(text, today) -> Entities(provisions, unknown_act, acts, dates, court, cases, domain, words, bare_section)`.
 
-- [ ] Tests: every alias of `ingest.citations.ACT_ALIASES` is read by the query reader too; day-first dates; "before the BNS"; "31 June 2024";
+- [x] Tests: every alias of `ingest.citations.ACT_ALIASES` is read by the query reader too; day-first dates; "before the BNS"; "31 June 2024";
   "in 2024"; future dates; several dates; "302 vs 304" stay apart; precision and recall 1.0 on the fixture list.
 
 ### Task 2: Intent
@@ -75,7 +75,7 @@ fixture `tests/fixtures/questions/intents.jsonl` (not the examples).
 **Produces:** `Statement(text, sources)`, `DiffPart(op, text)`, `Answer(kind, statements, diff)` in `retrieval/types.py`;
 `fast_answer(plan, store, crosswalk, settings, spec, today) -> Fast | None`.
 
-- [ ] Tests: lookup, repealed with successor, dated lookup, clause that never commenced, struck down, inserted later; mapping both ways, omitted,
+- [x] Tests: lookup, repealed with successor, dated lookup, clause that never commenced, struck down, inserted later; mapping both ways, omitted,
   new, unverified → MEDIUM; compare with and without a mapping; Act-level dates; unsure → `None`.
 
 ### Task 4: LLM transforms and sessions
@@ -84,7 +84,7 @@ fixture `tests/fixtures/questions/intents.jsonl` (not the examples).
 
 **Produces:** `rewrite_followup(llm, model, history, text)`, `multi_query(...)`, `hypothetical_passage(...)`; `Sessions.history(id)`, `.add(id, question)`.
 
-- [ ] Tests: a rewrite that adds a number or an Act is refused; empty, overlong and non-JSON replies; time-out; sessions expire, are capped and never
+- [x] Tests: a rewrite that adds a number or an Act is refused; empty, overlong and non-JSON replies; time-out; sessions expire, are capped and never
   written to disk.
 
 ### Task 5: Planner, orchestrator, API
@@ -98,5 +98,5 @@ returns `plan`, `route`, `answer`.
 
 ### Task 6: Verify and document
 
-- [ ] Smoke run with intents, routes and fast-path p95; a few real Gemini calls; independent review; ADR-0010, `docs/learn/query-understanding.md`,
+- [x] Smoke run with intents, routes and fast-path p95; a few real Gemini calls; independent review; ADR-0010, `docs/learn/query-understanding.md`,
   API reference, data contracts, audit, changelog, `CURRENT_STATE.md`.

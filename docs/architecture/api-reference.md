@@ -21,7 +21,7 @@ checks and Prometheus scrapes never use up a client's budget.
 | GET | `/crosswalk` | public | legal | Old↔new section correspondences (`q`, `code`, `relation`), with a source note |
 | GET | `/provisions/{code}/{section}` | public | legal | Provision text from the catalog |
 | GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision (`on` = status on that date) |
-| POST | `/search` | public | search | Understands a question, then answers it from the records or returns evidence (below). An LLM is used only to rewrite follow-ups. 422 for an empty or over-long (2,000 characters) question or an unknown filter; 503 with the reason when Qdrant, the index or the chunk store is missing |
+| POST | `/search` | public | search | Understands a question, then answers it from the records or returns evidence (below). An LLM is used only to rewrite follow-ups. 422 for an empty, broken or over-long (2,000 characters) question, an unknown filter or a future `as_of`; 503 with the reason when Qdrant, the index or the chunk store is missing |
 | GET | `/documents` | public | documents | Document versions in the legal catalog |
 | GET | `/documents/{document_id}` | public | documents | One document summary |
 | GET | `/documents/{from_document_id}/compare/{to_document_id}` | public | documents | Provision-level diff between versions |
