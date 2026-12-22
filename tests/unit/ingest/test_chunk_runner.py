@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import pytest
+
+from bharat_law.core.config import Settings
+from bharat_law.ingest.chunk import ChunkCapExceeded, chunk_all
+from bharat_law.ingest.parent_store import parent_store
+from tests.unit.ingest.conftest import make_record
+
+
+def count_words(texts):
+    return [len(t.split()) for t in texts]
+
+
+@pytest.fixture
+def store(settings):
+    s = parent_store(settings)
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def add(settings, registry):
+    def _add(doc_id="lci:report-1", text="The Commission recommends reform.", sha="a", status="ok", **extra):
+        name = f"t2/{doc_id.replace(':', '_')}.txt"
+        path = settings.paths.normalized_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="")
+        registry.upsert(make_record(doc_id, sha256=sha * 64, tier="t2", authority="explanatory", doc_type="report", **extra))
+        registry.set_normalized(doc_id, text_path=name, status=status, page_count=1)
+    return _add
+
+
+@pytest.fixture
+def run(settings, registry, ledger, store):
+    def _run(config: Settings = settings, **kwargs):
+        return chunk_all(registry, ledger, store, config, count_tokens=count_words, **kwargs)
+    return _run
+
+
+def test_rerun_skips_done_documents(add, run, store):
+    add()
+    assert run() == {"chunks": 1, "ok": 1}
+    assert run() == {"unchanged": 1}
+    assert store.counts()["chunks"] == 1
+
+
+def test_changed_document_replaces_its_chunks(add, run, store):
+    add(text="Old text about theft.")
+    run()
+    add(text="New text about murder.", sha="b")
+    assert run()["ok"] == 1
+    assert [c.text for c in store.chunks_for("lci:report-1")] == ["New text about murder."]
+
+
+def test_changed_chunking_flags_rechunk(add, run, settings):
+    add()
+    run()
+    flags = settings.flags.model_copy(update={"chunking": settings.flags.chunking.model_copy(update={"context_header": False})})
+    assert run(settings.model_copy(update={"flags": flags}))["ok"] == 1
+
+
+def test_needs_ocr_documents_are_skipped_visibly(add, run, store):
+    add(status="needs_ocr")
+    assert run() == {"skipped_needs_ocr": 1} and store.counts()["chunks"] == 0
+
+
+def test_zero_chunks_is_a_failure(add, run, ledger):
+    add(text=" \n ")
+    assert run() == {"failed": 1}
+    assert ledger.failures("chunk") == [("lci:report-1@v1", "no text to chunk")]
+
+
+def test_failure_removes_the_old_chunks(add, run, store):
+    add()
+    run()
+    add(text=" ", sha="b")
+    assert run() == {"failed": 1} and store.counts()["chunks"] == 0
+
+
+def test_chunk_cap_stops_the_run(add, run, settings):
+    add("lci:report-1")
+    add("lci:report-2")
+    capped = settings.model_copy(update={"index": settings.index.model_copy(update={"max_chunks": 1})})
+    with pytest.raises(ChunkCapExceeded):
+        run(capped)
+
+
+def test_limit(add, run):
+    add("lci:report-1")
+    add("lci:report-2")
+    assert run(limit=1)["ok"] == 1 and run() == {"chunks": 1, "ok": 1, "unchanged": 1}

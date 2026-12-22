@@ -71,6 +71,9 @@ class ParentStore:
     def chunks_for(self, doc_id: str) -> list[Chunk]:
         return self._chunks("doc_id = ? ORDER BY seq", doc_id)
 
+    def chunk_count(self, doc_id: str) -> int:
+        return int(self._db.execute("SELECT COUNT(*) FROM chunks WHERE doc_id = ?", (doc_id,)).fetchone()[0])
+
     def by_anchor(self, anchor: str) -> list[Chunk]:
         return self._chunks("anchor = ? ORDER BY doc_id, seq", anchor)
 
