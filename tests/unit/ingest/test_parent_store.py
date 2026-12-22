@@ -63,3 +63,32 @@ def test_embed_text_has_the_header_when_present():
     assert _chunk(1).embed_text == "X Act\nbody 1"
     assert _chunk(1, header="").embed_text == "body 1"
     assert _chunk(1).text_hash != _chunk(1, header="").text_hash
+
+
+def test_chunks_and_parents_by_id_and_anchor(tmp_path):
+    from bharat_law.ingest.models import Chunk, Parent
+
+    path = tmp_path / "v1.sqlite3"
+    store = ParentStore(path)
+    for doc in ("gazette:x", "indiacode:X"):
+        parent = Parent(f"p-{doc}", doc, "act:X:s1", "Section 1", "text", 1)
+        chunk = Chunk(f"c-{doc}", f"p-{doc}", doc, "act:X:s1(1)", "subsection", 0, "", doc, 1, "t", "v1", {"tier": "t0"})
+        store.replace_document(doc, [parent], [chunk])
+    store.close()
+
+    reader = ParentStore(path, read_only=True)
+    found = reader.get_chunks(["c-indiacode:X", "unknown"])
+    assert [c.text for c in found.values()] == ["indiacode:X"]
+    assert found["c-indiacode:X"].payload == {"tier": "t0"}
+    by_anchor = reader.parents_by_anchor(["act:X:s1", "act:X:s2"])
+    assert sorted(p.doc_id for p in by_anchor["act:X:s1"]) == ["gazette:x", "indiacode:X"]
+    assert "act:X:s2" not in by_anchor
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        reader.replace_document("gazette:x", [], [])
+    reader.close()
+
+
+def test_read_only_never_creates_an_empty_store(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        ParentStore(tmp_path / "missing.sqlite3", read_only=True)
+    assert not (tmp_path / "missing.sqlite3").exists()

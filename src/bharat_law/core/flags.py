@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class RetrievalFlags(BaseModel):
@@ -18,6 +18,12 @@ class RetrievalFlags(BaseModel):
     small_to_big: bool = True
     expansion: bool = True
     trim: bool = True
+
+    @model_validator(mode="after")
+    def _server_fusion_is_rrf(self) -> RetrievalFlags:
+        if self.fusion == "weighted" and self.fusion_location == "server":
+            raise ValueError("weighted fusion runs in the client only: set fusion_location=client")
+        return self
 
 
 class ChunkingFlags(BaseModel):
@@ -50,6 +56,10 @@ class EmbedderFlags(BaseModel):
     model: str = "bge-small-en-v1.5"
 
 
+class RerankerFlags(BaseModel):
+    model: str = "ms-marco-MiniLM-L-6-v2"
+
+
 class LLMFlags(BaseModel):
     provider: Literal["gemini", "stub"] = "gemini"
 
@@ -70,6 +80,7 @@ class Flags(BaseModel):
     cache: CacheFlags = CacheFlags()
     index: IndexFlags = IndexFlags()
     embedder: EmbedderFlags = EmbedderFlags()
+    reranker: RerankerFlags = RerankerFlags()
     llm: LLMFlags = LLMFlags()
     guardrails: GuardrailFlags = GuardrailFlags()
     ingest: IngestFlags = IngestFlags()

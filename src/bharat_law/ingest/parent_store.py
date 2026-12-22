@@ -30,10 +30,18 @@ _MAX_PARAMS = 500
 
 
 class ParentStore:
-    """Holds one connection: the bulk stages write tens of thousands of documents."""
+    """Holds one connection: the bulk stages write tens of thousands of documents.
 
-    def __init__(self, path: Path) -> None:
+    Retrieval opens the store ``read_only``: a missing file is then an error instead of a new, empty store.
+    """
+
+    def __init__(self, path: Path, *, read_only: bool = False) -> None:
         self.path = path
+        if read_only:
+            if not path.exists():
+                raise FileNotFoundError(f"no chunk store at {path}")
+            self._db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
@@ -68,6 +76,25 @@ class ParentStore:
             found.update((row[0], Parent(*row)) for row in rows)
         return [found[i] for i in parent_ids if i in found]
 
+    def parents_by_anchor(self, anchors: list[str]) -> dict[str, list[Parent]]:
+        """Every source's copy of each anchor; unknown anchors are left out."""
+        found: dict[str, list[Parent]] = {}
+        for start in range(0, len(anchors), _MAX_PARAMS):
+            batch = anchors[start:start + _MAX_PARAMS]
+            rows = self._db.execute(f"SELECT {_PARENT_COLUMNS} FROM parents WHERE anchor IN "
+                                    f"({', '.join('?' * len(batch))}) ORDER BY doc_id", batch)
+            for row in rows:
+                found.setdefault(row[2], []).append(Parent(*row))
+        return found
+
+    def get_chunks(self, chunk_ids: list[str]) -> dict[str, Chunk]:
+        """Chunks by id; unknown ids are left out."""
+        found: dict[str, Chunk] = {}
+        for start in range(0, len(chunk_ids), _MAX_PARAMS):
+            batch = chunk_ids[start:start + _MAX_PARAMS]
+            found.update((c.chunk_id, c) for c in self._chunks(f"chunk_id IN ({', '.join('?' * len(batch))})", *batch))
+        return found
+
     def chunks_for(self, doc_id: str) -> list[Chunk]:
         return self._chunks("doc_id = ? ORDER BY seq", doc_id)
 
@@ -77,8 +104,8 @@ class ParentStore:
     def by_anchor(self, anchor: str) -> list[Chunk]:
         return self._chunks("anchor = ? ORDER BY doc_id, seq", anchor)
 
-    def _chunks(self, where: str, value: str) -> list[Chunk]:
-        rows = self._db.execute(f"SELECT {_CHUNK_COLUMNS} FROM chunks WHERE {where}", (value,))
+    def _chunks(self, where: str, *values: str) -> list[Chunk]:
+        rows = self._db.execute(f"SELECT {_CHUNK_COLUMNS} FROM chunks WHERE {where}", values)
         names = _CHUNK_COLUMNS.split(", ")
         return [Chunk(**{**dict(zip(names, row, strict=True)), "payload": json.loads(row[-1])}) for row in rows]
 
@@ -89,5 +116,6 @@ class ParentStore:
         return {"documents": row[0], "parents": row[1], "chunks": row[2]}
 
 
-def parent_store(settings: Settings, corpus_version: str | None = None) -> ParentStore:
-    return ParentStore(settings.paths.chunks_dir / f"{corpus_version or settings.index.corpus_version}.sqlite3")
+def parent_store(settings: Settings, corpus_version: str | None = None, *, read_only: bool = False) -> ParentStore:
+    return ParentStore(settings.paths.chunks_dir / f"{corpus_version or settings.index.corpus_version}.sqlite3",
+                       read_only=read_only)

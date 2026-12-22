@@ -125,6 +125,25 @@ class IndexSettings(BaseModel):
     timeout_s: int = Field(default=120, ge=1)  # bulk writes and index builds, not queries
 
 
+class RetrievalSettings(BaseModel):
+    """Sizes and limits of the search pipeline (Phase 4). Which techniques run is a flag: ``Flags.retrieval``."""
+
+    per_search: int = Field(default=50, ge=1)  # results asked from each of dense and BM25
+    candidates: int = Field(default=30, ge=1)  # kept after fusion and given to the reranker
+    rerank_top: int = Field(default=8, ge=1)
+    rrf_k: int = Field(default=60, ge=1)
+    dense_weight: float = Field(default=0.5, ge=0, le=1)  # weighted fusion only
+    hnsw_ef: int = Field(default=128, ge=1)
+    postfilter_factor: int = Field(default=5, ge=1)  # extra results fetched when filtering afterwards
+    rerank_max_tokens: int = Field(default=256, ge=16, le=512)
+    rerank_batch: int = Field(default=8, ge=1)
+    skip_margin: float = Field(default=0.2, ge=0, le=1)  # lead of BM25's first result over its second
+    max_expansions: int = Field(default=2, ge=0)
+    max_evidence: int = Field(default=5, ge=1)
+    context_tokens: int = Field(default=2500, ge=100)
+    threads: int = Field(default=4, ge=1)  # per model call
+
+
 class GeminiSettings(BaseModel):
     api_key: SecretStr | None = None
     model: str = "gemini-2.5-flash"
@@ -186,6 +205,7 @@ class Settings(BaseSettings):
     chunking: ChunkingSettings = ChunkingSettings()
     embed: EmbedSettings = EmbedSettings()
     index: IndexSettings = IndexSettings()
+    retrieval: RetrievalSettings = RetrievalSettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()
 
