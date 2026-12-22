@@ -162,7 +162,7 @@ async def provision(code: str, section: str, settings: Settings = Depends(get_ap
         status=status,
         status_label=STATUS_LABELS[status],
         source_url=act.source_url,
-        extracted_from="Gazette of India PDF" if document.source_authority == "gazette" else "India Code PDF",
+        extracted_from="Gazette of India PDF" if document.source_authority == "gazette" else "Official consolidated PDF",
     )
 
 

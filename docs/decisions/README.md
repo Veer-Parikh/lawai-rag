@@ -33,5 +33,6 @@ Two decision records exist:
 | [0003](0003-qdrant-replaces-pinecone.md) | Accepted | Qdrant (local, Docker) replaces Pinecone; laptop-only infrastructure |
 | [0004](0004-library-based-revamp-src-layout-eval-at-end.md) | Accepted | Library-based revamp in `src/bharat_law`, old code in `legacy/`, golden eval at the end |
 | [0005](0005-acquisition-contracts.md) | Accepted | Acquisition contracts; India Code, MHA and PIB are manual-only (inbox importer), T1 is curated |
+| [0006](0006-official-copies-from-other-government-sites.md) | Accepted | Accept five Act copies from other government sites, cited as such |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

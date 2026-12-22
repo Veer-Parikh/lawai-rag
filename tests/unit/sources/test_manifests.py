@@ -144,8 +144,8 @@ def test_shipped_t0_manifests_load():
     registry = SourceRegistry()
     acts = load_manifest(MANIFEST_DIR / "t0_india_code.yaml", registry)
     assert {e.slug for e in acts} == {"BNS", "BNSS", "BSA", "IPC", "CrPC", "IEA"}
-    assert all(e.manual and e.extra["item_uuid"] and e.url.startswith("https://indiacode.gov.in/items/")
-               for e in acts)
+    assert all(e.manual and e.extra["item_uuid"] for e in acts)
+    assert all(e.url.startswith("https://indiacode.gov.in/items/") for e in acts if e.slug != "CrPC")  # ADR-0006
     gazette = load_manifest(MANIFEST_DIR / "t0_gazette.yaml", registry)
     sos = " ".join(e.match_title or "" for e in gazette)
     assert all(so in sos for so in ("S.O. 848(E)", "S.O. 849(E)", "S.O. 850(E)"))
