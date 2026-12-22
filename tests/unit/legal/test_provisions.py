@@ -100,3 +100,19 @@ def test_awkward_section_starts_are_found():
     headings = {s.number: s.heading for s in sections}
     assert headings["147"] == "Power of Parliament to amend" and headings["148"] == "Procedure for disposal"
     assert headings["146"] == "Public servant disobeying direction" and headings["150"] == "Certain Judges not to try"
+
+
+def test_footnote_mark_glued_to_a_two_digit_section():
+    # CPC: "392. Public charities" is footnote mark 3 on section 92.
+    pages = ["\n".join(f"{n}. Heading {n}.—Text of section." for n in (88, 89, 90, 91)) +
+             "\n392. Public charities.—(1) In the case of a trust.\n93. Exercise of powers.—The powers may be used."]
+    assert [s.number for s in parse_sections(pages)] == ["88", "89", "90", "91", "92", "93"]
+
+
+def test_a_real_three_digit_section_is_never_read_as_a_footnote_mark():
+    # IPC: "135. Abetment of desertion" must not become section 35.
+    toc = [f"{n}. Heading {n}." for n in range(1, 161)]
+    body = [f"{n}. Heading {n}.—Text of section {n} which is reasonably long." for n in range(1, 161)]
+    sections = parse_sections(["\n".join(toc), "\n".join(body)])
+    assert [s.number for s in sections] == [str(n) for n in range(1, 161)]
+    assert all(s.text.startswith(f"Text of section {s.number} ") for s in sections)

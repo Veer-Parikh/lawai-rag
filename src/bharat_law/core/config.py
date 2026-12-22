@@ -94,11 +94,11 @@ class IngestSettings(BaseModel):
 class ChunkingSettings(BaseModel):
     """Chunk sizes in embedder tokens (Phase 2). Which strategy runs is a flag: ``Flags.chunking``."""
 
-    child_tokens: int = Field(default=300, ge=20, le=480)
+    child_tokens: int = Field(default=300, ge=1, le=480)
     overlap_tokens: int = Field(default=60, ge=0)
     parent_tokens: int = Field(default=1500, ge=100)
-    statute_child_tokens: int = Field(default=400, ge=20, le=480)
-    baseline_tokens: int = Field(default=400, ge=20, le=480)
+    statute_child_tokens: int = Field(default=400, ge=1, le=480)
+    baseline_tokens: int = Field(default=400, ge=1, le=480)
     baseline_overlap: int = Field(default=50, ge=0)
 
     @model_validator(mode="after")

@@ -20,7 +20,7 @@ by how much text follows it so the real body beats the table of contents.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 # A candidate section start at a line start, optionally preceded by up to five
 # words of marginal heading and/or an amendment-footnote bracket ("2[").
@@ -76,6 +76,7 @@ class _Candidate:
     num: int
     suffix: str
     margin: str      # Marginal-heading words before the number, if any
+    doubtful: bool = False  # A reading that only counts when no better one fits
 
     @property
     def key(self) -> tuple[int, str]:
@@ -111,14 +112,17 @@ def parse_sections(pages: list[str], *, min_sections: int = 5) -> list[ParsedSec
             suffix=match.group("suffix"),
             margin=margin,
         ))
+        glued = match.group("num")
+        if len(glued) == 3 and glued[1] != "0" and not match.group("bracket"):
+            # "392." may be footnote mark 3 on section 92 (CPC). The chain below keeps whichever reading fits.
+            candidates.append(replace(candidates[-1], num=int(glued[1:]), doubtful=True))
     if not candidates:
         return []
 
-    spans = [
-        (candidates[i + 1].boundary if i + 1 < len(candidates) else len(full)) - candidates[i].boundary
-        for i in range(len(candidates))
-    ]
-    weights = [1.0 + min(span, 4000) / 4000 for span in spans]
+    starts = sorted({c.boundary for c in candidates})
+    next_start = dict(zip(starts, [*starts[1:], len(full)], strict=True))
+    spans = [next_start[c.boundary] - c.boundary for c in candidates]
+    weights = [0.01 if c.doubtful else 1.0 + min(span, 4000) / 4000 for c, span in zip(candidates, spans, strict=True)]
 
     # Longest weighted chain where each step advances the section number by a
     # statute-like amount. O(n * window) with a bounded look-back.
