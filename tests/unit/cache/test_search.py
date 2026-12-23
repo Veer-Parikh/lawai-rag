@@ -307,11 +307,11 @@ async def test_no_word_of_a_question_is_stored(make, redis):
 
 
 async def test_everything_is_kept_only_for_its_time(redis):
-    async def compute():
-        return np.ones(384, dtype=np.float32)
+    async def compute(texts):
+        return [np.ones(384, dtype=np.float32) for _ in texts]
     caches = Caches(redis, Settings(_env_file=None, cache={"ttl_s": 77, "vector_ttl_s": 99}))
     await caches.results.put("key", RetrievalResult([], [], Gate("HIGH", (), .99), {}, "", "", True))
-    await caches.vectors.get("a question", compute)
+    await caches.vectors.get(["a question"], compute)
     assert {key.split(":")[1]: ttl for key, ttl in redis.ttl.items()} == {"result": 77, "vector": 99}
 
 

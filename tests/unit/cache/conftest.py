@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from typing import Self
 
 import pytest
 from redis.exceptions import ConnectionError as RedisDown
@@ -27,6 +28,34 @@ class FakeRedis:
     async def set(self, key, value, *, ex):
         self._called()
         self.data[key], self.ttl[key] = value, ex
+
+    async def mget(self, keys):
+        self._called()
+        return [self.data.get(key) for key in keys]
+
+    def pipeline(self, *, transaction):
+        return FakePipeline(self)
+
+
+class FakePipeline:
+    """Sends its commands together: one call."""
+
+    def __init__(self, redis: FakeRedis) -> None:
+        self._redis, self._values = redis, {}
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc) -> None:
+        pass
+
+    def set(self, key, value, *, ex):
+        self._values[key] = value, ex
+
+    async def execute(self):
+        self._redis._called()
+        for key, (value, ex) in self._values.items():
+            self._redis.data[key], self._redis.ttl[key] = value, ex
 
 
 class RedisServer:
