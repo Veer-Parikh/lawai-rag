@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Citation, Evidence } from "../api.ts";
+import { authorities, caseName, readable, sectionOf, sourceLink, sourceName } from "./evidence.ts";
+
+const citation = (number: number, extra: Partial<Citation>): Citation => ({
+  number, kind: "statute", label: "", text: "", anchor: null, quote: "", page: null, source: "", url: null, file: null, issued_on: null, retrieved_on: null, licence: "", ...extra,
+});
+const item = (anchor: string, title: string, extra: Partial<Evidence> = {}): Evidence => ({
+  anchor, title, text: "", doc_id: "", authority: "", status: "in_force", score: null, tokens: 0, matched: [], notes: [], relation: null,
+  successor_of: null, wording_known: true, court_note: false, also_in: [], cited_by: 0, trimmed: false, citation: null, ...extra,
+});
+
+test("names of cases are written in ordinary letters", () => {
+  for (const [printed, name] of [
+    ["GOLAM HUSSAIN ALIAS GAMA versus THE COMMISSIONER OF POLICE, CALCUTTA, AND OTHERS", "Golam Hussain alias Gama v. The Commissioner of Police, Calcutta, and Others"],
+    ["SK. YUSUF versus STATE OF WEST BENGAL", "Sk. Yusuf v. State of West Bengal"],
+    ["GULFISHA FATIMA versus STATE (GOVT. OF NCT OF DELHI)", "Gulfisha Fatima v. State (Govt. of NCT of Delhi)"],
+    ["GURU DEV SINGH versus STATE OF M.P.", "Guru Dev Singh v. State of M.P."],
+    ["AMBALAL SARABHAI ENTERPRISE LIMITED versus KS INFRASPACE LLP LIMITED AND ANOTHER", "Ambalal Sarabhai Enterprise Limited v. KS Infraspace LLP Limited and Another"],
+    ["IN RE: RIGHT TO PRIVACY OF ADOLESCENTS versus", "In Re: Right to Privacy of Adolescents"],
+    ["BHANWAR SINGH & ORS. versus CBI", "Bhanwar Singh & Ors. v. CBI"],
+    ["SMT. MARY D'SOUZA versus B.S.N.L. LTD.", "Smt. Mary D'Souza v. B.S.N.L. Ltd."],
+    ["Joseph Shine v. Union of India", "Joseph Shine v. Union of India"],
+  ]) assert.equal(caseName(printed), name);
+});
+
+test("anchors name a section only for the six codes", () => {
+  assert.deepEqual(sectionOf("act:IPC:s302"), { code: "IPC", section: "302" });
+  assert.deepEqual(sectionOf("act:BNS:s131:expl1"), { code: "BNS", section: "131" });
+  assert.deepEqual(sectionOf("act:CrPC:s41A"), { code: "CrPC", section: "41A" });
+  for (const anchor of ["act:pocso-act-2012:s6", "sc:2011_8_83_104:p26", "", null]) assert.equal(sectionOf(anchor), null);
+});
+
+test("dates in notes are written out", () => {
+  assert.equal(readable("Repealed on 2024-07-01 by BNS, section 358."), "Repealed on 1 July 2024 by BNS, section 358.");
+});
+
+test("authorities follow their numbers, with and without a passage", () => {
+  const list = authorities(
+    {
+      citations: [
+        citation(3, { label: "BNS s. 358(1)", text: "Bharatiya Nyaya Sanhita, 2023 (Act No. 45 of 2023), s. 358(1)", anchor: "act:BNS:s358", quote: "(1) The Indian Penal Code is hereby repealed." }),
+        citation(1, { label: "IPC s. 302", text: "Indian Penal Code, 1860 (Act No. 45 of 1860), s. 302" }),
+        citation(2, { kind: "judgment", source: "Supreme Court of India (via the AWS Open Data registry)", issued_on: "2011-06-14", label: "SK. YUSUF v. STATE OF WEST BENGAL, [2011] 8 S.C.R. 83, para 26", text: "SK. YUSUF v. STATE OF WEST BENGAL, [2011] 8 S.C.R. 83, 2011 INSC 415 (Supreme Court of India, 14 June 2011), para 26" }),
+      ],
+      evidence: [
+        item("sc:2011_8_83_104:p26", "SK. YUSUF versus STATE OF WEST BENGAL", { status: "judgment", citation: 2 }),
+        item("act:IPC:s302", "Indian Penal Code, 1860 (IPC) › Section 302. Punishment for murder", { citation: 1, status: "repealed" }),
+        item("act:pocso-act-2012:s6", "The Protection of Children from Sexual Offences Act, 2012 › Section 6. Punishment for aggravated penetrative sexual assault"),
+        item("act:BNS:s103", "Bharatiya Nyaya Sanhita, 2023 (BNS) › Section 103"),
+      ],
+    },
+    () => "Heading from the crosswalk",
+  );
+  assert.deepEqual(list.map(({ number, kind, from, section, title }) => [number, kind, from, section, title]), [
+    [1, "statute", "Indian Penal Code, 1860", "302", "Punishment for murder"],
+    [2, "judgment", "Supreme Court of India, 14 June 2011", "", "Sk. Yusuf v. State of West Bengal"],
+    [3, "reference", "", "", "BNS s. 358(1)"],
+    [null, "statute", "Protection of Children from Sexual Offences Act, 2012", "6", "Punishment for aggravated penetrative sexual assault"],
+    [null, "statute", "Bharatiya Nyaya Sanhita, 2023", "103", "Heading from the crosswalk"],
+  ]);
+  assert.deepEqual(list.map(({ label }) => label), [
+    "IPC s. 302", "Sk. Yusuf v. State of West Bengal", "BNS s. 358(1)", "Protection of Children from Sexual Offences Act, 2012, s. 6", "BNS s. 103",
+  ]);
+  assert.equal(list[1].reference, "[2011] 8 S.C.R. 83, 2011 INSC 415 (Supreme Court of India, 14 June 2011), para 26");
+  assert.deepEqual(list[2].ref, { code: "BNS", section: "358" });
+});
+
+test("a link opens a PDF at the page, and an archive as it is", () => {
+  assert.equal(sourceLink({ url: "https://egazette.gov.in/a/250883.pdf", page: 34 }), "https://egazette.gov.in/a/250883.pdf#page=34");
+  assert.equal(sourceLink({ url: "https://example.org/english.tar", page: 8 }), "https://example.org/english.tar");
+  assert.equal(sourceLink({ url: null, page: 8 }), null);
+});
+
+test("sources go by the name that readers know", () => {
+  assert.equal(sourceName("Controller of Publications, Government of India (The Gazette of India)"), "Gazette of India");
+  assert.equal(sourceName("Legislative Department, Ministry of Law and Justice (India Code)"), "India Code");
+  assert.equal(sourceName("Supreme Court of India (via the AWS Open Data registry)"), "Supreme Court of India");
+  assert.equal(sourceName("Law Commission of India"), "Law Commission of India");
+});

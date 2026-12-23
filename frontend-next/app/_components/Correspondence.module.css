@@ -1,0 +1,18 @@
+.answer { display: grid; gap: 10px; margin: 20px 0 28px; }
+.line { max-width: 60ch; font-size: 28px; line-height: 1.24; letter-spacing: -0.02em; text-wrap: balance; }
+.line strong { font-weight: 800; }
+.line a { text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--control); }
+.line a:hover { text-decoration-color: currentColor; }
+.row { display: grid; gap: 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.note { max-width: 72ch; color: var(--ink-2); font-size: 15px; }
+
+.several { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
+.several .line { font-size: 22px; }
+
+@media (max-width: 860px) {
+  .answer { margin: 18px 0 24px; }
+  .line { font-size: 22px; }
+  .several { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .several .line { font-size: 18px; }
+}

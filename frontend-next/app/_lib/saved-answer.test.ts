@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Citation, Evidence, SearchResponse } from "../api.ts";
+import { toSavedAnswer } from "./saved-answer.ts";
+import { isWithdrawn, statusLabel, verdict } from "./status.ts";
+
+const evidence = (extra: Partial<Evidence> = {}): Evidence => ({
+  anchor: "act:IPC:s302", title: "Indian Penal Code, 1860 (IPC) › Section 302. Punishment for murder", text: "Whoever commits murder…",
+  doc_id: "indiacode:IPC", authority: "india_code", status: "repealed", score: null, tokens: 24, matched: [], notes: [], relation: null,
+  successor_of: null, wording_known: true, court_note: false, also_in: [], cited_by: 0, trimmed: false, citation: 1, ...extra,
+});
+const citation = (extra: Partial<Citation> = {}): Citation => ({
+  number: 1, kind: "statute", label: "IPC s. 302", text: "Indian Penal Code, 1860, s. 302", anchor: "act:IPC:s302", quote: "Whoever commits murder",
+  page: 74, source: "India Code", url: "https://indiacode.gov.in/x", file: null, issued_on: null, retrieved_on: null, licence: "", ...extra,
+});
+const result = (extra: Partial<SearchResponse> = {}): SearchResponse => ({
+  route: "search",
+  plan: { intent: "conceptual", decided_by: "rules", text: "", provisions: [], acts: [], court: null, cases: [], domain: null, as_of: null, filters: {}, steps: [] },
+  answer: null, gate: { tier: "HIGH", reasons: [], top_score: 0.9 }, evidence: [evidence()], citations: [citation()], candidates: [], lists: null,
+  reranked: true, warnings: [], timings_ms: {}, cache: null, config_hash: "", corpus_version: "", ...extra,
+});
+
+test("low evidence is an abstention, on screen and in the memo", () => {
+  const low = result({ gate: { tier: "LOW", reasons: ["Nothing found is relevant enough."], top_score: 0 } });
+  assert.equal(verdict(low).state, "abstained");
+  const saved = toSavedAnswer(low);
+  assert.equal(saved.answer, "Nothing found is relevant enough.");
+  assert.deepEqual(saved.citations, []);
+});
+
+test("nothing found is never shown as supported", () => {
+  assert.equal(verdict(result({ evidence: [], citations: [] })).state, "abstained");
+  assert.equal(verdict(result({ route: "clarify" })).state, "clarify");
+  assert.equal(verdict(result({ route: "refuse" })).state, "refused");
+});
+
+test("points to check travel into the memo", () => {
+  const saved = toSavedAnswer(result({ gate: { tier: "MEDIUM", reasons: ["The mapping has not been verified."], top_score: null }, warnings: ["General information."] }));
+  assert.deepEqual(saved.citation_warnings, ["The mapping has not been verified.", "General information."]);
+});
+
+test("an answer from the records keeps its numbers, a search says that nothing was written", () => {
+  const fast = toSavedAnswer(result({ route: "fast", answer: { kind: "compare", statements: [{ text: "Repealed.", sources: [], citations: [1, 3] }], diff: [{ op: "removed", text: "two" }, { op: "added", text: "ten" }] } }));
+  assert.match(fast.answer, /^Repealed\. \[1\] \[3\]/);
+  assert.match(fast.answer, /~~two~~ \*\*ten\*\*/);
+  assert.match(toSavedAnswer(result()).answer, /No answer was written/);
+});
+
+test("the memo finds the Act, the section and the link of each source", () => {
+  const [source] = toSavedAnswer(result()).sources;
+  assert.equal(source.act_name, "Indian Penal Code, 1860 (IPC)");
+  assert.equal(source.section, "302. Punishment for murder");
+  assert.equal(source.source_url, "https://indiacode.gov.in/x");
+  const [judgment] = toSavedAnswer(result({ evidence: [evidence({ anchor: "sc:1:p1", title: "A versus B", status: "judgment" })] })).sources;
+  assert.equal(judgment.case_name, "A versus B");
+  assert.equal(judgment.act_name, null);
+});
+
+test("a whole schedule does not outgrow what the service accepts", () => {
+  const saved = toSavedAnswer(result({ evidence: [evidence({ text: "x".repeat(194_374) })] }));
+  assert.ok(JSON.stringify(saved).length < 20_000);
+  assert.equal(saved.found?.evidence[0].trimmed, true);
+});
+
+test("an unknown status keeps its own name and is not coloured as a known one", () => {
+  assert.deepEqual(statusLabel("on_hold"), { label: "On hold", tone: "muted" });
+  assert.equal(statusLabel(null).label, "Status not known");
+  assert.equal(isWithdrawn("repealed"), true);
+  assert.equal(isWithdrawn("undated"), false);
+});

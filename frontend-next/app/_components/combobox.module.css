@@ -1,0 +1,13 @@
+.list { display: block; overflow-y: auto; }
+.option { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: baseline; gap: 4px 14px; min-height: 40px; padding: 9px 14px; font-size: 15px; font-weight: 400; letter-spacing: 0; line-height: 1.4; cursor: pointer; }
+.option[aria-selected="true"] { background: var(--mark); color: var(--on-mark); }
+.ref { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.other { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.option[aria-selected="true"] .other { color: var(--on-mark); }
+
+@media (max-width: 560px) {
+  .option { grid-template-columns: 82px minmax(0, 1fr); min-height: 48px; }
+  .other { grid-column: 2; }
+  .other:empty { display: none; }
+}

@@ -1,0 +1,6 @@
+.answer { min-height: 116px; }
+.after { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 32px; padding-top: 14px; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 28px; color: var(--ink-2); }
+.examples button { color: var(--ink); }
+
+@media (max-width: 720px) { .examples button { min-height: 32px; } }

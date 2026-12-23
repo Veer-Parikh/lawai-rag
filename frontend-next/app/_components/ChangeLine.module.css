@@ -1,0 +1,12 @@
+.line { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 24px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.title { font-weight: 600; overflow-wrap: anywhere; }
+.detail { margin-top: 2px; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+.line time { color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .line { grid-template-columns: minmax(0, 1fr) auto; }
+  .line > div { grid-column: 1 / -1; grid-row: 2; }
+}
+.proof { margin-top: 6px; font-size: 14px; }
+.proof summary { width: fit-content; cursor: pointer; color: var(--ink-2); }
+.proof p { margin-top: 4px; }

@@ -1,0 +1,46 @@
+.examples { margin-top: 20px; color: var(--ink-2); }
+.examples button { color: var(--ink); }
+.asOn { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin: 28px 0 24px; }
+.asOn input { width: 172px; }
+
+.verdict { display: grid; gap: 8px; margin-bottom: 28px; }
+.verdict > p + p { color: var(--ink-2); }
+.verdict > :global(.note) { max-width: 88ch; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); border-block: 2px solid var(--ink); }
+
+/* The rail is the margin of the page: dates outside, what happened inside. */
+.rail { position: relative; padding: 20px 28px 28px 0; }
+.rail::before { content: ""; position: absolute; top: 0; bottom: 0; left: 159px; width: 2px; background: var(--ink); }
+.event, .now { position: relative; display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 32px; }
+.event { padding: 10px 0; font-size: 14.5px; }
+.event::before { content: ""; position: absolute; top: 16px; left: 155px; width: 10px; height: 10px; background: var(--tone); outline: 3px solid var(--paper); }
+.event button { align-self: start; text-align: right; color: var(--ink-2); }
+.event button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.event p + p { margin-top: 2px; color: var(--ink-2); }
+.event p + p a { color: var(--ink); }
+.event[data-later] { color: var(--muted); }
+.event[data-later]::before { width: 6px; height: 6px; border: 2px solid var(--control); background: var(--paper); box-sizing: content-box; }
+.event[data-later] p + p { color: var(--muted); }
+.now { align-items: baseline; margin: 10px 0; font-size: 14.5px; }
+.now span { text-align: right; font-weight: 600; }
+.now mark { justify-self: start; margin-left: -26px; padding: 3px 12px 3px 26px; background: var(--mark); font-weight: 700; }
+
+.leaf { padding: 22px 0 32px 36px; border-left: 2px solid var(--ink); }
+.leaf h2 { margin-bottom: 14px; }
+.grey { padding-right: 32px; background: var(--ground); }
+.source { max-width: 68ch; margin-top: 20px; color: var(--ink-2); font-size: 13.5px; }
+
+@media (max-width: 860px) {
+  .columns { display: flex; flex-direction: column-reverse; }
+  .leaf { padding: 18px 0 28px; border-left: 0; border-bottom: 2px solid var(--ink); }
+  .leaf.grey { margin: 0 calc(var(--gutter) * -1); padding-inline: var(--gutter); }
+  .rail { padding-right: 0; }
+  .rail::before { left: 4px; }
+  .event, .now { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-left: 26px; }
+  .event::before { left: 0; }
+  .event button { min-height: 28px; text-align: left; }
+  .now { padding-left: 0; }
+  .now span { padding-left: 26px; text-align: left; }
+  .now mark { margin-left: 0; padding-left: 26px; }
+}

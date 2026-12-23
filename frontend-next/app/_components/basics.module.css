@@ -1,0 +1,20 @@
+.empty { max-width: 60ch; padding: 24px 0; }
+.empty h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+.empty p { margin-top: 8px; color: var(--ink-2); }
+.empty > :global(.actions) { margin-top: 18px; }
+
+/* Hatched like the unused part of a printed form: visibly blank, not visibly empty. */
+.unavailable {
+  display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 8px 32px;
+  padding: 18px 20px 20px; border: 1px solid var(--control);
+  background: repeating-linear-gradient(135deg, transparent 0 7px, var(--ground) 7px 14px);
+}
+.unavailable h1, .unavailable h2, .unavailable h3 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.unavailable > div { display: grid; gap: 8px; max-width: 64ch; }
+.unavailable p { color: var(--ink-2); }
+.routes { font-size: 13.5px; }
+.routes code { font: 500 12.5px/1.5 var(--mono); overflow-wrap: anywhere; color: var(--ink); }
+
+@media (max-width: 860px) {
+  .unavailable { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+}

@@ -1,0 +1,23 @@
+.trigger { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 10px; border: 1px solid var(--control); border-radius: var(--radius); color: var(--ink-2); font-size: 14.5px; white-space: nowrap; transition: border-color var(--fast), color var(--fast); }
+.trigger:hover { border-color: var(--ink); color: var(--ink); }
+.trigger kbd { min-width: 20px; margin-left: 20px; padding: 1px 5px; border: 1px solid var(--rule); border-radius: var(--radius); font: 600 12px/1.4 var(--sans); text-align: center; color: var(--muted); }
+
+.dialog { width: min(680px, calc(100vw - 24px)); max-width: none; max-height: none; margin: min(12vh, 120px) auto 0; padding: 0; border: 0; background: none; color: var(--ink); overflow: visible; }
+.dialog::backdrop { background: var(--veil); }
+.panel { background: var(--paper); border-top: 4px solid var(--ink); box-shadow: var(--float); }
+.field { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--rule); }
+.field input { flex: 1; min-width: 0; height: 60px; padding: 0; background: none; border: 0; outline: none; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+.field input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+.options { max-height: min(56vh, 480px); padding: 6px 0; }
+.search { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 16px; border-top: 1px solid var(--rule); font-weight: 600; }
+.search span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search:hover { background: var(--ground); }
+.search:focus-visible { outline-offset: -2px; }
+.message { padding: 14px 16px 16px; color: var(--ink-2); }
+
+@media (max-width: 1240px) { .trigger kbd { display: none; } .trigger { padding-right: 12px; } }
+@media (max-width: 920px) {
+  .trigger { min-height: 44px; min-width: 44px; justify-content: center; border: 0; padding: 0; }
+  .trigger span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dialog { margin-top: 12px; }
+}
