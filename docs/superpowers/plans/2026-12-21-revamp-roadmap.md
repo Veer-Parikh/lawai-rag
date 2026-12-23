@@ -226,7 +226,7 @@ provenance; and the citation extractor reaches ≥ 0.95 precision on a 50-senten
    - latency and recall for filters matching ~0.1%, 1%, 10% and 100% of points;
    - pre-filter vs post-filter;
    - a test that no result ever falls outside the filter.
-6. **T4 subset indexing** up to the 3M-chunk cap, then re-run the key sweeps at full scale.
+6. **T4 subset indexing** (Delhi 2023 to 2025, criminal cases: ADR-0009) up to the 3M-chunk cap, then re-run the key sweeps at full scale.
 7. **Plots and ADR:** plots and CSV in `reports/ann/`. ADR for the production HNSW + quantization config, the
    cheapest one with recall@10 ≥ 0.95.
 

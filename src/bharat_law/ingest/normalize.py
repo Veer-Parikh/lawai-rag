@@ -1,6 +1,8 @@
 """Normalisation: raw PDF / HTML / text -> page-mapped plain text with an honest extraction status.
 
-    python -I -m bharat_law.ingest.normalize [--tier t3] [--workers N]
+    python -I -m bharat_law.ingest.normalize [--tier t3] [--workers N] [--refresh-citations]
+
+``--refresh-citations`` reads the cited sections of judgments again from the stored text, after ``citations.py`` changed.
 
 A page with (almost) no text is never passed off as ``ok``: it is OCR'd when Tesseract is available and
 the flag allows it, and otherwise the document is ``partial`` or ``needs_ocr``. Documents inside tar
@@ -15,7 +17,7 @@ import re
 import sys
 import tarfile
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import Executor, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
@@ -102,6 +104,18 @@ def strip_boilerplate(pages: list[str]) -> list[str]:
         drop = {i for i in _zones(lines) if _boilerplate_key(lines[i]) in frequent}
         result.append("\n".join(line for i, line in enumerate(lines) if i not in drop))
     return result
+
+
+# Printed on every page of a Delhi High Court order; the signer is an official of the registry, not the court.
+_SIGNATURE = r"""(?:Signature\ Not\ Verified[ ]*\n)?(?:Digitally\ )?Signed\s*By:[^\n]*\n(?:[A-Z .]+\n)?
+    Signing\ Date:[^\n]*\n[ ]*\d\d:\d\d:\d\d(?:[ ]*\n[ ]*Signature\ Not\ Verified)?"""
+_NOTICE = r"""This\ is\ a\ digitally\ signed\ order\.|The\ authenticity\ of\ the\ order\ can\ be\ re-verified\ from[^\n]*|
+    The\ Order\ is\ downloaded\ from\ the\ DHC\ Server\ on[^\n]*"""
+_STAMP = re.compile(rf"(?:\n|\A)[ ]*(?:{_SIGNATURE}|{_NOTICE})[ ]*(?=\n|\Z)", re.VERBOSE)
+
+
+def strip_stamps(pages: list[str]) -> list[str]:
+    return [_STAMP.sub("", page) for page in pages]
 
 
 def html_to_text(html: str) -> str:
@@ -235,6 +249,8 @@ def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[Do
     except Exception as exc:  # any parser error fails this document, loudly  # noqa: BLE001
         detail = f"{type(exc).__name__}: {exc}"[:500]
         return record.model_copy(update=_FAILED), detail
+    if record.tier == "t4" and settings.flags.ingest.strip_boilerplate:
+        text.pages = strip_stamps(text.pages)
     text_path = write_normalized(settings.paths.normalized_dir, record, text)
     cited = cited_sections_for(record, text)
     updated = record.model_copy(
@@ -249,6 +265,36 @@ def cited_sections_for(record: DocumentRecord, text: NormalizedText) -> tuple[st
     if record.tier not in ("t3", "t4"):
         return ()
     return tuple(extract_cited_sections("\n".join(text.pages)))
+
+
+def _stored_citations(path: Path) -> tuple[str, ...]:
+    return tuple(extract_cited_sections(path.read_bytes().decode("utf-8").replace("\f", "\n")))
+
+
+def refresh_citations(registry: DocumentRegistry, settings: Settings, *, tier: Tier, workers: int | None = None) -> dict[str, int]:
+    """Read the cited sections of every normalised judgment of a tier again. A changed record is chunked and indexed again;
+    its vectors are kept, because its text is the same."""
+    records = [r for r in registry.iter(tier=tier) if r.text_path]
+    paths = [settings.paths.normalized_dir / str(r.text_path) for r in records]
+    counts: Counter[str] = Counter()
+    workers = workers or settings.ingest.normalize_workers
+
+    def store(results: Iterable[tuple[str, ...]]) -> None:
+        for record, cited in zip(records, results, strict=True):
+            if cited == record.cited_sections:
+                counts["unchanged"] += 1
+                continue
+            registry.set_normalized(record.doc_id, text_path=record.text_path, status=record.extraction_status,
+                                    page_count=record.page_count, cited_sections=cited)
+            counts["changed"] += 1
+
+    with stage("ingest.refresh_citations", documents=len(records), workers=workers):
+        if workers == 1:
+            store(map(_stored_citations, paths))
+        else:
+            with ProcessPoolExecutor(workers) as pool:
+                store(pool.map(_stored_citations, paths, chunksize=64))
+    return dict(sorted(counts.items()))
 
 
 def _read_member(tar: tarfile.TarFile, name: str) -> bytes:
@@ -374,10 +420,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -I -m bharat_law.ingest.normalize")
     parser.add_argument("--tier", choices=["t0", "t1", "t2", "t3", "t4"], default=None)
     parser.add_argument("--workers", type=int, default=None)
+    parser.add_argument("--refresh-citations", action="store_true", help="only read the cited sections again (t3 or t4)")
     args = parser.parse_args(argv)
+    if args.refresh_citations and args.tier not in ("t3", "t4"):
+        parser.error("--refresh-citations needs --tier t3 or --tier t4")
     configure_logging()
     settings = get_settings()
     registry = document_registry(settings)
+    if args.refresh_citations:
+        print(json.dumps(refresh_citations(registry, settings, tier=args.tier, workers=args.workers)))
+        return 0
     ledger = stage_ledger(settings)
     counts = normalize_all(registry, ledger, RawStore(settings.paths.raw_dir), settings, tier=args.tier,
                            workers=args.workers)

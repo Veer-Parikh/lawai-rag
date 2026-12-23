@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -24,6 +23,7 @@ from bharat_law.core.logging import configure_logging, get_logger
 from bharat_law.core.metrics import INGEST_DOCUMENTS, INGEST_VECTORS
 from bharat_law.core.tracing import stage
 from bharat_law.ingest.chunk import versioned_key
+from bharat_law.ingest.citations import cites_criminal_act
 from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry, document_registry
 from bharat_law.ingest.embedder import Embedder, ensure_model, make_embedder
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
@@ -36,7 +36,6 @@ logger = get_logger(__name__)
 
 EmbedBatches = Callable[[list[list[str]]], Iterator[np.ndarray]]
 
-_CRIMINAL = re.compile(r"act:(?:IPC|CrPC|IEA|BNS|BNSS|BSA):")
 _GROUP_CHUNKS = 1024  # work between two commits: about 40 s here, so a stopped run loses little
 _TASK_CHUNKS = 32
 
@@ -57,7 +56,7 @@ def priority(record: DocumentRecord) -> tuple[int, int, str]:
     """Sort key: T0, T1, T2, then judgments citing a criminal Act, then other judgments; newest judgment first."""
     if record.tier in ("t0", "t1", "t2"):
         return (int(record.tier[1]), 0, record.doc_id)
-    criminal = any(_CRIMINAL.match(anchor) for anchor in record.cited_sections)
+    criminal = cites_criminal_act(record.cited_sections)
     newest_first = -record.decision_date.toordinal() if record.decision_date else 0
     return (3 if criminal else 4, newest_first, record.doc_id)
 

@@ -115,3 +115,42 @@ def test_curated_act_dates_are_part_of_the_fingerprint(settings, monkeypatch):
     before = fingerprint(record, settings)
     monkeypatch.setitem(ACTS, "BNS", replace(ACTS["BNS"], not_in_force=()))
     assert fingerprint(record, settings) != before
+
+
+@pytest.fixture
+def add_case(settings, registry):
+    def _add(cited=(), text="+ CRL.M.C. 1/2025\nThe petition is allowed.", sha="a", **extra):
+        name = "t4/case.txt"
+        path = settings.paths.normalized_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="")
+        registry.upsert(make_record("hc:7_26:case", sha256=sha * 64, tier="t4", authority="judgment", doc_type="judgment",
+                                    domain="other", court="High Court of Delhi", **extra))
+        registry.set_normalized("hc:7_26:case", text_path=name, status="ok", page_count=1, cited_sections=cited)
+    return _add
+
+
+def test_high_court_cases_that_cite_no_criminal_act_are_left_out(add_case, run, store):
+    add_case(cited=("act:COI:a226",))
+    assert run() == {"skipped_not_criminal": 1} and store.counts()["chunks"] == 0
+
+
+def test_a_case_that_no_longer_qualifies_leaves_the_store(add_case, run, store):
+    add_case(cited=("act:BNSS:s528",))
+    assert run()["ok"] == 1
+    add_case(sha="b")
+    assert run() == {"skipped_not_criminal": 1, "withdrawn": 1} and store.counts()["chunks"] == 0
+
+
+def test_without_metadata_the_first_page_tells_the_case_type(add_case, run):
+    missing = {"extra": {"metadata": "missing"}, "cited": ("act:IEA:s65B",)}
+    add_case(text="* IN THE HIGH COURT\n+ W.P.(C) 12/2025 & CM APPL. 3/2025\nEvidence.", **missing)
+    assert run() == {"skipped_not_criminal": 1}
+    add_case(text="* IN THE HIGH COURT\n+ BAIL APPLN. 12/2025\nEvidence.", sha="b", **missing)
+    assert run()["ok"] == 1
+
+
+def test_every_case_is_chunked_when_the_filter_is_off(add_case, run, settings):
+    add_case()
+    everything = settings.model_copy(update={"sources": settings.sources.model_copy(update={"t4_criminal_only": False})})
+    assert run(everything)["ok"] == 1

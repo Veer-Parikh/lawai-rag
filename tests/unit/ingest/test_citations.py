@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from bharat_law.ingest.citations import extract_case_citations, extract_cited_sections
+from bharat_law.ingest.citations import cites_criminal_act, extract_case_citations, extract_cited_sections
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "citations" / "sentences.jsonl"
 
@@ -45,6 +45,57 @@ def test_an_unknown_act_after_the_reference_blocks_an_act_named_before():
 
 def test_a_reference_does_not_bind_across_sentences():
     assert extract_cited_sections("convicted under Section 302 IPC. Section 34 applies too") == ["act:IPC:s302"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Sections 363/366/376 of IPC, Section 6 of the POCSO", ["act:IPC:s363", "act:IPC:s366", "act:IPC:s376"]),
+    ("u/s 4 PMLA and s. 420 IPC", ["act:IPC:s420"]),
+    ("Section 151 C.P.C. and Section 302 IPC", ["act:IPC:s302"]),
+    ("under Section 302 IPC and Section 20(b)(ii)(C) of the N.D.P.S. Act", ["act:IPC:s302"]),
+])
+def test_an_act_we_do_not_read_never_lends_its_sections_to_another(text, expected):
+    assert extract_cited_sections(text) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Section 439 of the Criminal Procedure Code, 1973", ["act:CrPC:s439"]),
+    ("Section 528 of the Bhartiya Nagarik Suraksha Sanhita, 2023", ["act:BNSS:s528"]),
+    ("Section 393(5) of the Bhartiya Nagarika Suraksha Sanhita", ["act:BNSS:s393(5)"]),
+    ("Section 69 of the Bhartiya Nyay Sanhita", ["act:BNS:s69"]),
+    ("Section 63 of the Bhartiya Sakshya Adhiniyam", ["act:BSA:s63"]),
+])
+def test_other_names_courts_use(text, expected):
+    assert extract_cited_sections(text) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("BNS s. 103", ["act:BNS:s103"]), ("B.N.S. S. 103", ["act:BNS:s103"]), ("BNS ss. 103 and 109", ["act:BNS:s103", "act:BNS:s109"]),
+    ("s. 483 B.N.S.S.", ["act:BNSS:s483"]), ("s. 483 B. N. S. S.", ["act:BNSS:s483"]), ("Section 483 BNSS", ["act:BNSS:s483"]),
+])
+def test_bns_before_a_section_sign_is_not_the_bnss(text, expected):
+    assert extract_cited_sections(text) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Section 376AB IPC", ["act:IPC:s376AB"]), ("Section 376-DA IPC", ["act:IPC:s376DA"]), ("Section 302IPC", ["act:IPC:s302"]),
+    ("Section 498a IPC", ["act:IPC:s498A"]),
+])
+def test_letters_after_a_section_number(text, expected):
+    assert extract_cited_sections(text) == expected
+
+
+def test_a_misread_digit_is_not_a_letter_of_the_section():
+    assert extract_cited_sections("an offence under s. 30i Indian Penal Code") != ["act:IPC:s30I"]
+
+
+def test_in_a_headnote_the_act_comes_first():
+    text = "Code of Criminal Procedure, 1973 – s.439 – Penal Code, 1860 – ss.302, 34 – Arms Act, 1959 – s.25 – Evidence Act"
+    assert extract_cited_sections(text) == ["act:CrPC:s439", "act:IPC:s302", "act:IPC:s34"]
+
+
+def test_which_judgments_cite_a_criminal_act():
+    assert cites_criminal_act(["act:COI:a21", "act:BNSS:s528"])
+    assert not cites_criminal_act(["act:COI:a226"]) and not cites_criminal_act([])
 
 
 def test_case_citations_are_normalised():

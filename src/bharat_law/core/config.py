@@ -83,6 +83,7 @@ class SourcesSettings(BaseModel):
     sc_year_to: int | None = None
     t4_courts: list[str] = []
     t4_years: list[int] = []
+    t4_criminal_only: bool = True  # criminal case types, and of those the judgments that cite a criminal Act
     watch_interval_hours: float = Field(default=0.0, ge=0)  # scheduled change-watch checks; 0 = admin-triggered only
 
 
