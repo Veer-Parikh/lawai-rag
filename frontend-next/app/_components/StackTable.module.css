@@ -1,0 +1,14 @@
+.stack tbody th { padding: var(--cell, 12px) 20px var(--cell, 12px) 0; border-bottom: 1px solid var(--rule); font-size: inherit; font-weight: 400; white-space: normal; vertical-align: top; }
+
+@media (max-width: 720px) {
+  .stack, .stack tbody, .stack tr, .stack tbody th { display: block; }
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack tbody { border-top: 2px solid var(--ink); }
+  .stack tbody tr { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .stack tbody th, .stack tbody td { padding: 0; border: 0; }
+  .stack tbody td:global(.end) { text-align: left; }
+  .stack tbody th { margin-bottom: 8px; font-size: 16px; }
+  .stack tbody td { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 14px; padding: 3px 0; }
+  .stack tbody td::before { content: attr(data-column); color: var(--muted); }
+  .stack tbody td[data-empty] { display: none; }
+}

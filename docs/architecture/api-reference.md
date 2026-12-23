@@ -62,7 +62,7 @@ digits, `-` or `_`; a new random UUID for each conversation, needed for follow-u
 `status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `struck_down`, `consolidated_text`,
 `notification`, `judgment`, `explanatory`; see [data contracts](data-contracts.md).
 
-**Not served yet** (legacy routes the frontend still calls): `/chat` (Phase 7),
+**Not served yet** (the frontend shows them as "not available yet" and does not call them): `/chat` (Phase 7),
 `/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,
 `/admin/review*`, `/admin/evals` (ported or replaced in Phases 7 and 10).
 

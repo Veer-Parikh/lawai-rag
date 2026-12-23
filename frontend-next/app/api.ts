@@ -1,8 +1,15 @@
-// Typed client for the FastAPI service. Every call attaches the session token.
+// Typed client for the FastAPI service. The types mirror src/bharat_law/api (routers/ and schemas/) and are kept in step
+// by hand. Only routes that the service serves are called here; what is missing is listed in _lib/unserved.ts.
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const TOKEN_KEY = "lawai.session";
+import { anySignal, randomId } from "./_lib/compat.ts";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+
+const SESSION_KEY = "lawai.session";
 const DEVICE_KEY = "lawai.device";
+const TIMEOUT_MS = 60_000;
+
+// ── Session ──────────────────────────────────────────────────────────────────
 
 export type Role = "researcher" | "admin";
 
@@ -10,41 +17,60 @@ export type Session = {
   token: string;
   name: string;
   role: Role;
+  /** Seconds since 1970. */
   expires_at: number;
 };
 
-export class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+const listeners = new Set<() => void>();
+let stored: { raw: string | null; session: Session | null } = { raw: null, session: null };
+/** Only when the browser refuses storage: the session then lasts as long as the page. Else storage decides, so that signing out in one tab does so in all. */
+let unsaved: Session | null = null;
 
-export function readStoredSession(): Session | null {
+/** The session of this browser. Returns the same object until it changes, so React can subscribe to it. */
+export function readSession(): Session | null {
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(TOKEN_KEY);
-    if (!raw) return null;
-    const session = JSON.parse(raw) as Session;
-    return session.expires_at * 1000 > Date.now() ? session : null;
+    raw = window.localStorage.getItem(SESSION_KEY);
   } catch {
-    return null;
+    // Storage is unavailable (private mode).
   }
+  if (raw !== stored.raw) {
+    try {
+      stored = { raw, session: raw ? (JSON.parse(raw) as Session) : null };
+    } catch {
+      stored = { raw, session: null };
+    }
+  }
+  const session = unsaved ?? stored.session;
+  return session && session.expires_at * 1000 > Date.now() ? session : null;
 }
 
 export function storeSession(session: Session | null) {
+  unsaved = null;
   try {
-    if (session) window.localStorage.setItem(TOKEN_KEY, JSON.stringify(session));
-    else window.localStorage.removeItem(TOKEN_KEY);
+    if (session) window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else window.localStorage.removeItem(SESSION_KEY);
   } catch {
-    // Storage can be unavailable (private mode); the session then lasts for this tab only.
+    unsaved = session;
   }
+  listeners.forEach((listener) => listener());
 }
 
-/** A random per-browser ID so a demo researcher gets their own matters back next time. */
+export function subscribeToSession(listener: () => void) {
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+/** A random ID of this browser, so a demo researcher finds their own matters again next time. */
 function deviceId(): string | undefined {
   try {
     let id = window.localStorage.getItem(DEVICE_KEY);
     if (!id) {
-      id = crypto.randomUUID();
+      id = randomId();
       window.localStorage.setItem(DEVICE_KEY, id);
     }
     return id;
@@ -53,148 +79,122 @@ function deviceId(): string | undefined {
   }
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
-  const session = typeof window === "undefined" ? null : readStoredSession();
-  const headers = new Headers(init.headers);
-  if (session) headers.set("Authorization", `Bearer ${session.token}`);
-  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+// ── Requests ─────────────────────────────────────────────────────────────────
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
-  } catch {
-    throw new ApiError(0, `The research service at ${API_URL} is not reachable. Start the API and try again.`);
+/** `status` is 0 when no answer came at all. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
   }
-  if (!response.ok) {
-    let detail = `Request failed with status ${response.status}`;
-    try {
-      const body = await response.json();
-      if (typeof body.detail === "string") detail = body.detail;
-      else if (Array.isArray(body.detail) && body.detail[0]?.msg) detail = body.detail[0].msg;
-    } catch {
-      // Non-JSON error body; keep the status message.
-    }
-    throw new ApiError(response.status, detail);
-  }
-  return response;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await send(path, init);
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+export const isStatus = (error: unknown, ...statuses: number[]) => error instanceof ApiError && statuses.includes(error.status);
+
+/** An answer that has arrived as a whole. */
+type Reply = { status: number; body: string };
+
+/** What went wrong, from any of the service's error bodies: `detail` as text or as a list, or `error` alone. */
+function problem({ status, body: text }: Reply): string {
+  if (status === 429) {
+    // The limit differs from route to route: "Rate limit exceeded: 5 per 1 minute".
+    const allowed = /(\d+) per 1 minute/.exec(text)?.[1];
+    return `${allowed ? `The service allows ${allowed} requests of this kind a minute, and they are used up.` : "Too many requests at once."} Wait a moment, then try again.`;
+  }
+  try {
+    const body = JSON.parse(text);
+    if (typeof body.detail === "string") return body.detail;
+    if (Array.isArray(body.detail) && body.detail[0]?.msg) return String(body.detail[0].msg).replace(/^Value error, /, "");
+    if (typeof body.error === "string") return body.error;
+  } catch {
+    // The body is not JSON; the status has to do.
+  }
+  return `The service answered with an error (${status}).`;
+}
+
+async function send(path: string, init: RequestInit = {}): Promise<Reply> {
+  const session = readSession();
+  const headers = new Headers(init.headers);
+  if (session) headers.set("Authorization", `Bearer ${session.token}`);
+  if (init.body) headers.set("Content-Type", "application/json");
+
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  let ok: boolean;
+  let reply: Reply;
+  try {
+    const response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: init.signal ? anySignal([init.signal, timeout]) : timeout });
+    ok = response.ok;
+    // The connection can still break, or the time run out, while the body arrives.
+    reply = { status: response.status, body: await response.text() };
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    if (timeout.aborted) throw new ApiError(0, "The service took longer than a minute to answer. Try again.");
+    throw new ApiError(0, `The research service at ${API_URL} cannot be reached. Start the API, then try again.`);
+  }
+  if (ok) return reply;
+  // The token has expired, or the service was restarted with another signing secret.
+  if (reply.status === 401 && session && !path.startsWith("/auth/admin")) storeSession(null);
+  throw new ApiError(reply.status, problem(reply));
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const { status, body } = await send(path, init);
+  if (status === 204) return undefined as T;
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    throw new ApiError(status, "The service sent an answer that this page cannot read.");
+  }
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+const id = encodeURIComponent;
 
-// ── Auth ─────────────────────────────────────────────────────────────────────
+// ── Service state ────────────────────────────────────────────────────────────
+
+export type Health = {
+  status: string;
+  version: string;
+  config_hash: string;
+  /** "up", "down", "configured" or "missing" for each of qdrant, redis and gemini. */
+  dependencies: Record<string, string>;
+};
+
+export const fetchHealth = () => request<Health>("/health");
+
+// ── Sign-in ──────────────────────────────────────────────────────────────────
 
 export const signInDemo = () => request<Session>("/auth/demo", json("POST", { device_id: deviceId() }));
-
 export const signInAdmin = (password: string) => request<Session>("/auth/admin", json("POST", { password }));
-
 export const fetchMe = () => request<Omit<Session, "token">>("/auth/me");
 
-// ── Document comparison ─────────────────────────────────────────────────────
+// ── Acts, crosswalk, provisions, timelines ───────────────────────────────────
 
-export type DocumentSummary = {
-  document_id: string;
-  title: string;
-  act_code: string;
-  publisher: string;
-  source_url: string;
-  status: string;
-  publication_date?: string | null;
-  effective_date?: string | null;
-  source_authority: string;
-};
-
-export type DocumentChangeResponse = {
-  from_document_id: string;
-  to_document_id: string;
-  changed_sections: string[];
-  added_sections: string[];
-  removed_sections: string[];
-};
-
-export const listDocuments = () => request<DocumentSummary[]>("/documents");
-
-export const compareDocuments = (fromDocumentId: string, toDocumentId: string) =>
-  request<DocumentChangeResponse>(
-    `/documents/${encodeURIComponent(fromDocumentId)}/compare/${encodeURIComponent(toDocumentId)}`,
-  );
-
-// ── Research ─────────────────────────────────────────────────────────────────
-
-export type Source = {
-  chunk_id: string;
-  document_id?: string | null;
-  source_file: string;
-  source_url?: string | null;
-  publisher?: string | null;
-  source_authority?: string | null;
-  doc_type: string;
-  act_name?: string | null;
-  case_name?: string | null;
-  citation?: string | null;
-  section?: string | null;
-  publication_date?: string | null;
-  effective_date?: string | null;
-  effective_until?: string | null;
-  legal_status?: string | null;
-  page_anchor?: string | null;
-  score: number;
-};
-
-export type CitationReference = {
-  text: string;
-  verified: boolean;
-  source_chunk_ids: string[];
-  source_urls: string[];
-  page_anchors: string[];
-};
-
-export type ChatResponse = {
-  answer: string;
-  relevant_sections: string[];
-  legal_explanation: string;
-  disclaimer: string;
-  citation_warnings: string[];
-  citations: CitationReference[];
-  confidence_tier: "HIGH" | "MEDIUM" | "LOW";
-  sources: Source[];
-  domain_detected: string;
-  domain_router_stage: string;
-  latency_ms: number;
-  context_chunks_used: number;
-};
-
-export const askQuestion = (body: { query: string; as_of?: string; session_id?: string }) =>
-  request<ChatResponse>("/chat", json("POST", { domain: "criminal", top_k: 5, ...body }));
-
-export type FeedbackKind = "helpful" | "wrong_source" | "stale_status" | "missing_authority" | "poor_explanation";
-
-export type FeedbackPayload = {
-  query: string;
-  kind: FeedbackKind;
-  comment?: string;
-  share_question?: boolean;
-  answer?: string;
-  citations?: string[];
-  sources?: { title: string; section?: string | null; status?: string | null }[];
-  confidence_tier?: string;
-};
-
-export const sendFeedback = (body: FeedbackPayload) =>
-  request<{ recorded: boolean; queued_for_review: boolean }>("/feedback", json("POST", body));
-
-// ── Legal reference: Acts, crosswalk, provisions, timelines ──────────────────
+/** Of a provision on a date, of a document, or the kind of a source that has no such status. */
+export type LegalStatus =
+  | "in_force"
+  | "partly_in_force"
+  | "not_in_force"
+  | "not_yet_in_force"
+  | "repealed"
+  | "struck_down"
+  | "undated"
+  | "superseded"
+  | "notified"
+  | "enacted"
+  | "consolidated_text"
+  | "notification"
+  | "judgment"
+  | "explanatory";
 
 export type ActSummary = {
   code: string;
   title: string;
   act_number: string;
-  status: "in_force" | "repealed";
+  status: LegalStatus;
   in_force_from: string;
   repealed_on: string | null;
   repealed_by: string | null;
@@ -206,6 +206,8 @@ export type ActSummary = {
   catalog_built_at: string | null;
 };
 
+export type Relation = "equivalent" | "modified" | "omitted" | "new";
+
 export type CrosswalkRow = {
   id: string;
   from_code: string | null;
@@ -214,14 +216,14 @@ export type CrosswalkRow = {
   to_code: string | null;
   to_section: string | null;
   to_heading: string | null;
-  relation: "equivalent" | "modified" | "omitted" | "new";
+  relation: Relation;
   note: string;
   verified: boolean;
   verified_by: string | null;
   verified_at: string | null;
 };
 
-export type CrosswalkResult = { note: string; total: number; verified: number; rows: CrosswalkRow[] };
+export type Crosswalk = { note: string; total: number; verified: number; rows: CrosswalkRow[] };
 
 export type Provision = {
   code: string;
@@ -230,7 +232,7 @@ export type Provision = {
   heading: string | null;
   text: string;
   page_anchor: string | null;
-  status: string;
+  status: LegalStatus;
   status_label: string;
   source_url: string;
   extracted_from: string;
@@ -252,7 +254,7 @@ export type Timeline = {
   section: string;
   act_title: string;
   heading: string | null;
-  status: string;
+  status: LegalStatus;
   status_label: string;
   source_url: string;
   text: string | null;
@@ -261,24 +263,145 @@ export type Timeline = {
   related: CrosswalkRow[];
 };
 
-const sectionPath = (code: string, section: string) =>
-  `${encodeURIComponent(code)}/${encodeURIComponent(section.trim())}`;
+export const fetchActs = () => request<ActSummary[]>("/acts");
+export const fetchCrosswalk = () => request<Crosswalk>("/crosswalk");
+export const fetchProvision = (code: string, section: string) => request<Provision>(`/provisions/${id(code)}/${id(section)}`);
 
-export const listActs = () => request<ActSummary[]>("/acts");
+/** `on` is the date that the status is given for, as YYYY-MM-DD; without it, today. */
+export const fetchTimeline = (code: string, section: string, on?: string | null) =>
+  request<Timeline>(`/timeline/${id(code)}/${id(section)}${on ? `?on=${id(on)}` : ""}`);
 
-export const searchCrosswalk = (params: { q?: string; code?: string; relation?: string }) => {
-  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
-  return request<CrosswalkResult>(`/crosswalk?${query}`);
+export const verifyCrosswalkRow = (rowId: string, verified: boolean, note?: string) =>
+  request<CrosswalkRow>(`/admin/crosswalk/${id(rowId)}`, json("PATCH", { verified, ...(note ? { note } : {}) }));
+
+// ── Versions of an Act ───────────────────────────────────────────────────────
+
+export type DocumentSummary = {
+  document_id: string;
+  title: string;
+  act_code: string;
+  publisher: string;
+  source_url: string;
+  status: LegalStatus;
+  publication_date: string | null;
+  effective_date: string | null;
+  source_authority: string;
 };
 
-export const fetchProvision = (code: string, section: string) =>
-  request<Provision>(`/provisions/${sectionPath(code, section)}`);
+export type DocumentComparison = {
+  from_document_id: string;
+  to_document_id: string;
+  changed_sections: string[];
+  added_sections: string[];
+  removed_sections: string[];
+};
 
-export const fetchTimeline = (code: string, section: string) =>
-  request<Timeline>(`/timeline/${sectionPath(code, section)}`);
+export const fetchDocuments = () => request<DocumentSummary[]>("/documents");
+export const compareDocuments = (from: string, to: string) => request<DocumentComparison>(`/documents/${id(from)}/compare/${id(to)}`);
 
-export const verifyCrosswalkRow = (id: string, verified: boolean) =>
-  request<CrosswalkRow>(`/admin/crosswalk/${encodeURIComponent(id)}`, json("PATCH", { verified }));
+// ── Search ───────────────────────────────────────────────────────────────────
+
+export type SearchFilters = {
+  tiers?: string[];
+  authorities?: string[];
+  doc_types?: string[];
+  domains?: string[];
+  act_codes?: string[];
+  sections?: string[];
+  courts?: string[];
+  cited_sections?: string[];
+  year_from?: number | null;
+  year_to?: number | null;
+  /** The law as on this date, YYYY-MM-DD. The service refuses dates in the future. */
+  as_of?: string | null;
+};
+
+export type SearchRequest = {
+  query: string;
+  filters?: SearchFilters;
+  /** Chosen by this client, random and new for each conversation; follow-up questions need it. */
+  session_id?: string;
+  debug?: boolean;
+  fresh?: boolean;
+};
+
+export type Tier = "HIGH" | "MEDIUM" | "LOW";
+export type Route = "fast" | "search" | "clarify" | "refuse";
+export type DiffPart = { op: "same" | "added" | "removed"; text: string };
+
+export type Evidence = {
+  anchor: string;
+  title: string;
+  text: string;
+  doc_id: string;
+  authority: string;
+  status: LegalStatus;
+  score: number | null;
+  tokens: number;
+  matched: string[];
+  notes: string[];
+  relation: string | null;
+  successor_of: string | null;
+  wording_known: boolean;
+  court_note: boolean;
+  also_in: string[];
+  cited_by: number;
+  trimmed: boolean;
+  /** Its number in `citations`. */
+  citation: number | null;
+};
+
+export type Citation = {
+  number: number;
+  kind: "statute" | "judgment" | "notification" | "explanatory" | "instrument" | "mapping_table";
+  label: string;
+  text: string;
+  anchor: string | null;
+  /** Copied word for word from the evidence; "…" stands where it was cut. */
+  quote: string;
+  page: number | null;
+  source: string;
+  url: string | null;
+  /** The PDF inside the archive at `url`. */
+  file: string | null;
+  issued_on: string | null;
+  retrieved_on: string | null;
+  licence: string;
+};
+
+export type Candidate = { anchor: string; doc_id: string; score: number; stage: string };
+
+export type SearchResponse = {
+  route: Route;
+  plan: {
+    intent: string;
+    decided_by: string;
+    text: string;
+    provisions: string[];
+    acts: string[];
+    court: string | null;
+    cases: string[];
+    domain: string | null;
+    as_of: string | null;
+    filters: SearchFilters;
+    steps: { name: string; detail: string }[];
+  };
+  /** From our own records, by template. No language model wrote it. */
+  answer: { kind: string; statements: { text: string; sources: string[]; citations: number[] }[]; diff: DiffPart[] } | null;
+  gate: { tier: Tier; reasons: string[]; top_score: number | null };
+  evidence: Evidence[];
+  citations: Citation[];
+  candidates: Candidate[];
+  lists: Record<string, Candidate[]> | null;
+  reranked: boolean;
+  warnings: string[];
+  timings_ms: Record<string, number>;
+  cache: { layer: "retrieval" | "semantic"; age_s: number; similarity: number | null } | null;
+  config_hash: string;
+  corpus_version: string;
+};
+
+export const search = (body: SearchRequest, signal?: AbortSignal) => request<SearchResponse>("/search", { ...json("POST", body), signal });
 
 // ── Changes ──────────────────────────────────────────────────────────────────
 
@@ -296,14 +419,28 @@ export type ChangeEvent = {
   detail: string | null;
 };
 
-export const fetchChanges = (limit = 50) => request<{ events: ChangeEvent[] }>(`/changes?limit=${limit}`);
+export const fetchChanges = (limit = 200) => request<{ events: ChangeEvent[] }>(`/changes?limit=${limit}`);
 
 // ── Matters ──────────────────────────────────────────────────────────────────
 
-export type SavedAnswer = Pick<
-  ChatResponse,
-  "answer" | "confidence_tier" | "citations" | "sources" | "citation_warnings" | "legal_explanation" | "disclaimer"
->;
+/** What is kept with a saved question. The memo export reads every field but `found`. */
+export type SavedAnswer = {
+  answer: string;
+  confidence_tier: Tier;
+  citations: { text: string; verified: boolean; source_urls: string[] }[];
+  sources: {
+    act_name?: string | null;
+    case_name?: string | null;
+    source_file?: string | null;
+    section?: string | null;
+    legal_status?: string | null;
+    effective_date?: string | null;
+    source_url?: string | null;
+  }[];
+  citation_warnings: string[];
+  /** The result as it was when it was saved, for showing it again. Entries of the old workspace do not have it. */
+  found?: Pick<SearchResponse, "route" | "answer" | "gate" | "evidence" | "citations" | "warnings">;
+};
 
 export type MatterEntry = {
   id: string;
@@ -326,150 +463,24 @@ export type Matter = {
   entries: MatterEntry[];
 };
 
-export const listMatters = () => request<Matter[]>("/matters");
-export const fetchMatter = (id: string) => request<Matter>(`/matters/${encodeURIComponent(id)}`);
-export const createMatter = (body: { title: string; reference?: string; notes?: string }) =>
-  request<Matter>("/matters", json("POST", body));
-export const updateMatter = (id: string, body: { title?: string; reference?: string; notes?: string }) =>
-  request<Matter>(`/matters/${encodeURIComponent(id)}`, json("PATCH", body));
-export const deleteMatter = (id: string) => request<void>(`/matters/${encodeURIComponent(id)}`, { method: "DELETE" });
-export const saveToMatter = (id: string, body: { question: string; as_of?: string | null; answer: SavedAnswer; note?: string }) =>
-  request<MatterEntry>(`/matters/${encodeURIComponent(id)}/entries`, json("POST", body));
+const matterPath = (matterId: string, entryId?: string) => `/matters/${id(matterId)}${entryId ? `/entries/${id(entryId)}` : ""}`;
+
+export const fetchMatters = () => request<Matter[]>("/matters");
+export const fetchMatter = (matterId: string) => request<Matter>(matterPath(matterId));
+export const createMatter = (body: { title: string; reference?: string; notes?: string }) => request<Matter>("/matters", json("POST", body));
+export const updateMatter = (matterId: string, body: { title?: string; reference?: string; notes?: string }) =>
+  request<Matter>(matterPath(matterId), json("PATCH", body));
+export const deleteMatter = (matterId: string) => request<void>(matterPath(matterId), { method: "DELETE" });
+export const saveEntry = (matterId: string, body: { question: string; as_of: string | null; answer: SavedAnswer; note: string }) =>
+  request<MatterEntry>(`${matterPath(matterId)}/entries`, json("POST", body));
 export const updateEntryNote = (matterId: string, entryId: string, note: string) =>
-  request<MatterEntry>(`/matters/${encodeURIComponent(matterId)}/entries/${encodeURIComponent(entryId)}`, json("PATCH", { note }));
-export const deleteEntry = (matterId: string, entryId: string) =>
-  request<void>(`/matters/${encodeURIComponent(matterId)}/entries/${encodeURIComponent(entryId)}`, { method: "DELETE" });
+  request<MatterEntry>(matterPath(matterId, entryId), json("PATCH", { note }));
+export const deleteEntry = (matterId: string, entryId: string) => request<void>(matterPath(matterId, entryId), { method: "DELETE" });
+export const fetchMemo = async (matterId: string) => (await send(`${matterPath(matterId)}/memo.md`)).body;
 
-export async function downloadMemo(matterId: string): Promise<{ filename: string; text: string }> {
-  const response = await send(`/matters/${encodeURIComponent(matterId)}/memo.md`);
-  const disposition = response.headers.get("Content-Disposition") ?? "";
-  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "memo.md";
-  return { filename, text: await response.text() };
-}
+// ── Administration ───────────────────────────────────────────────────────────
 
-// ── Admin ────────────────────────────────────────────────────────────────────
-
-export type DailyPoint = {
-  date: string;
-  total: number;
-  high: number;
-  medium: number;
-  low: number;
-  p50_latency_ms: number;
-  p95_latency_ms: number;
-};
-
-export type Analytics = {
-  window_days: number;
-  window_start: string;
-  window_end: string;
-  totals: {
-    requests: number;
-    answered: number;
-    abstained: number;
-    abstention_rate: number;
-    p50_latency_ms: number;
-    p95_latency_ms: number;
-    tokens_used: number;
-    citation_warnings: number;
-    rewritten_queries: number;
-    sessions: number;
-    feedback: number;
-  };
-  confidence: Record<"HIGH" | "MEDIUM" | "LOW", number>;
-  domains: Record<string, number>;
-  router_stages: Record<string, number>;
-  daily: DailyPoint[];
-  recent: {
-    timestamp: string;
-    query_ref: string;
-    domain: string;
-    confidence_tier: string;
-    top_chunk_score: number;
-    chunks_used: number;
-    citation_warnings: number;
-    latency_ms: number;
-    answered: boolean;
-  }[];
-  feedback: {
-    by_kind: Record<string, number>;
-    recent: { timestamp: string; kind: string; query_ref: string; comment: string | null }[];
-  };
-  http: {
-    counters: { name: string; labels: Record<string, string>; value: number }[];
-    observations: { name: string; labels: Record<string, string>; count: number; mean: number }[];
-  };
-};
-
-export type LedgerEntry = {
-  path: string;
-  doc_type: string;
-  status: "ingested" | "dry_run" | "failed";
-  chunks_created: number;
-  chunks_uploaded: number;
-  error: string | null;
-  job_id: string | null;
-  sha256: string | null;
-  ingested_at: string;
-};
-
-export type CorpusFile = {
-  path: string;
-  name: string;
-  folder: string;
-  topic: string;
-  kind: "pdf" | "html";
-  ingestible: boolean;
-  empty: boolean;
-  size_bytes: number;
-  modified_at: string;
-  title: string | null;
-  publisher: string | null;
-  authority: string | null;
-  source_url: string | null;
-  acquired_via: string | null;
-  retrieved_at: string | null;
-  sha256: string | null;
-  ingestion: LedgerEntry | null;
-};
-
-export type Corpus = {
-  summary: {
-    files: number;
-    pdfs: number;
-    ingested: number;
-    failed: number;
-    pending: number;
-    empty: number;
-    chunks_uploaded: number;
-    bytes: number;
-    unavailable_sources: number;
-  };
-  files: CorpusFile[];
-  unavailable: { source_id: string; title: string; url: string; authority: string; error: string }[];
-  destinations: { folder: string; label: string; authority: string }[];
-  history: LedgerEntry[];
-};
-
-export type IngestJob = {
-  job_id: string;
-  status: "started" | "running" | "completed" | "failed";
-  target_path: string;
-  dry_run: boolean;
-  requested_by: string;
-  started_at: string | null;
-  finished_at: string | null;
-  progress_done: number;
-  progress_total: number;
-  current_file: string;
-  files_found: number;
-  files_processed: number;
-  total_chunks_created: number;
-  total_chunks_uploaded: number;
-  errors: string[];
-};
-
-export type BackgroundJob<R = unknown> = {
+export type Job<Result = unknown> = {
   job_id: string;
   kind: string;
   status: "running" | "completed" | "failed";
@@ -479,30 +490,14 @@ export type BackgroundJob<R = unknown> = {
   progress_done: number;
   progress_total: number;
   current: string;
-  result: R | null;
+  result: Result | null;
   error: string | null;
 };
 
-export type IndexStats =
-  | { available: true; index: string; dimension: number; total_vectors: number; namespaces: Record<string, number> }
-  | { available: false; index: string; error: string };
+export type CatalogResult = { code: string; status: "built" | "skipped" | "failed"; sections: number; reason: string | null };
 
-export const fetchAnalytics = (days: number) => request<Analytics>(`/admin/analytics?days=${days}`);
-export const fetchCorpus = () => request<Corpus>("/admin/corpus");
-export const fetchIndexStats = () => request<IndexStats>("/admin/index");
-export const fetchJobs = () => request<IngestJob[]>("/admin/ingest/jobs");
-
-export const startIngest = (target_path: string, options: { dry_run?: boolean; skip_ingested?: boolean } = {}) =>
-  request<IngestJob>("/admin/ingest", json("POST", { target_path, doc_type: "all", dry_run: false, skip_ingested: false, ...options }));
-
-export const uploadDocument = (form: FormData) =>
-  request<{ path: string; size_bytes: number }>("/admin/corpus/upload", { method: "POST", body: form });
-
-export type CatalogBuildResult = { code: string; status: "built" | "skipped" | "failed"; sections: number; reason: string | null };
-
-export const startCatalogBuild = (codes?: string[]) =>
-  request<BackgroundJob<CatalogBuildResult[]>>("/admin/catalog/build", json("POST", { codes: codes ?? null }));
-export const fetchCatalogBuild = () => request<{ job: BackgroundJob<CatalogBuildResult[]> | null }>("/admin/catalog/build");
+export const fetchCatalogBuild = () => request<{ job: Job<CatalogResult[]> | null }>("/admin/catalog/build");
+export const startCatalogBuild = () => request<Job<CatalogResult[]>>("/admin/catalog/build", json("POST", { codes: null }));
 
 export type WatchedSource = {
   source_id: string;
@@ -517,50 +512,11 @@ export type WatchedSource = {
 export type SourcesOverview = {
   sources: WatchedSource[];
   not_watched: { source_id: string; title: string; authority: string | null; reason: string }[];
+  /** 0 when the service does not check by itself. */
   interval_hours: number;
-  job: BackgroundJob<Record<string, number>> | null;
+  job: Job<Record<string, number>> | null;
 };
 
 export const fetchSources = () => request<SourcesOverview>("/admin/sources");
-export const startSourceCheck = (source_ids?: string[]) =>
-  request<BackgroundJob<Record<string, number>>>("/admin/sources/check", json("POST", { source_ids: source_ids ?? null }));
-
-export type ReviewStatus = "open" | "confirmed" | "dismissed" | "promoted";
-
-export type ReviewItem = {
-  id: number;
-  created_at: string;
-  kind: Exclude<FeedbackKind, "helpful">;
-  query_hash: string;
-  question: string | null;
-  answer: string | null;
-  citations: string[];
-  sources: { title: string; section?: string | null; status?: string | null }[];
-  confidence_tier: string | null;
-  comment: string | null;
-  status: ReviewStatus;
-  reviewer_note: string | null;
-  expected_sections: string[];
-  must_abstain: boolean;
-  resolved_by: string | null;
-  resolved_at: string | null;
-  eval_case_id: string | null;
-};
-
-export type EvalDataset = {
-  name: string;
-  cases: number;
-  abstention_cases: number;
-  categories: Record<string, number>;
-  from_review: number;
-};
-
-export const fetchReview = (status?: ReviewStatus) =>
-  request<{ counts: Record<ReviewStatus, number>; items: ReviewItem[] }>(`/admin/review${status ? `?status=${status}` : ""}`);
-export const resolveReview = (
-  id: number,
-  body: { status: "open" | "confirmed" | "dismissed"; reviewer_note?: string; expected_sections?: string[]; must_abstain?: boolean },
-) => request<ReviewItem>(`/admin/review/${id}`, json("PATCH", body));
-export const promoteReview = (id: number) =>
-  request<{ eval_case: { id: string }; dataset: string }>(`/admin/review/${id}/promote`, { method: "POST" });
-export const fetchEvalDatasets = () => request<{ datasets: EvalDataset[] }>("/admin/evals");
+export const startSourceCheck = (sourceIds?: string[]) =>
+  request<Job<Record<string, number>>>("/admin/sources/check", json("POST", { source_ids: sourceIds ?? null }));

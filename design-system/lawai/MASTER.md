@@ -1,115 +1,95 @@
-# LawAI design system: "Marked-up Bare Act"
+# Bharat Law design system: "Chandigarh"
 
-Source of truth for every LawAI screen. Page files in `pages/` override this
-file where they disagree (see `.github/skills/ui-ux-pro-max/SKILL.md`, step 2b).
+Source of truth for every screen of `frontend-next/`. [`pages/admin.md`](pages/admin.md) adds what is special to
+administration. Decision: [ADR-0015](../../docs/decisions/0015-chandigarh-design-and-ask.md). It replaces the
+"Marked-up Bare Act" system of October 2026. The values live in `frontend-next/app/globals.css`; if this file and the
+stylesheet differ, fix one of them in the same change.
 
-## Where this came from
+## The idea
 
-- **ui-ux-pro-max product match:** "Legal Services" and "Research Lab". The
-  primary style recommendation for both is **Swiss Modernism 2.0 + Minimalism
-  & Swiss Style**, with Accessible & Ethical as a secondary style.
-- **Rejected:** the generator's default legal profile (navy + gold + EB
-  Garamond + Lato). It is the stock "law firm" look and read as templated in
-  review on 2026-10-21.
-- **Subject vernacular:** lawyers read statutes as *bare acts* and mark them up
-  with a highlighter. That's the one bold element here: highlighter yellow is
-  the only accent, used where a lawyer would use a highlighter.
+The High Court at Chandigarh is raw concrete with three painted pillars, behind a façade of openings. The criminal law of
+India has three codes, made of numbered sections. So:
 
-## Principles
+- **Three pillars, three codes.** Offences are red (IPC, BNS), procedure is green (CrPC, BNSS), evidence is yellow (Evidence Act, BSA).
+- **The façade is the code.** Each section is one opening. The whole law is on one wall, and a question lights up the sections it touches.
+- **The old law is bare concrete.** A repealed section loses its paint and keeps the lines that the boards left in it. On a date before
+  1 July 2024 it is painted, and its successor is not there yet.
+- **Planes, not cards.** A page is a set of square planes with a 12px rib of concrete between them.
 
-1. **Grid carries hierarchy, not boxes.** A 12-column grid, black rules and
-   whitespace separate content. No cards, no drop shadows, no gradients.
-2. **One accent with one job.** Highlighter yellow marks what matters: cited
-   authorities, the active nav item, the current selection. It is never used
-   for text and never used for status.
-3. **Serif means the law.** Source Serif 4 is reserved for statute text and
-   answers drawn from it. The interface around it is always sans.
-4. **Status is never colour alone.** Every status has a label. Green, amber and
-   red are reserved for in force / superseded / repealed-or-error.
-5. **Say less.** Headings have no explanatory subtitle unless it changes what
-   the reader does. Labels are sentence case, never all caps.
+## Rules
 
-## Color tokens
+1. **Colour says what a law is about.** Never a status, never a change, never decoration. Blue is the voice of the tool (focus,
+   numbers of citations, selection) and every law outside the three codes.
+2. **Status is a shape with words beside it** (`Sign`): full disc = in force or supported, half = supported with points to check, ring with a
+   bar = repealed, dashed = not known, crossed = struck down or refused. Colour is never needed to read it.
+3. **A changed word is tinted, a dropped word is struck.** The tint is that of the code, not green and red.
+4. **A failure is printed in reverse** (`.note-problem`): ink on the ground, paper for the words. It names what failed and offers the next step.
+5. **The serif is the law.** Tiro Devanagari Hindi sets quoted words of an Act or a judgment, and nothing else.
+6. **Say less.** Sentence case, plain verbs, one job per sentence. A button says what happens.
+
+## Colour
 
 | Token | Light | Dark | Use |
-|---|---|---|---|
-| `--paper` | `#FFFFFF` | `#141414` | Page background |
-| `--ground` | `#F4F4F4` | `#1C1C1C` | Input wells, table hover, code |
-| `--ink` | `#000000` | `#F2F2F2` | Text, primary buttons, strong rules |
-| `--ink-2` | `#3D3D3D` | `#C8C8C8` | Secondary text (11:1 / 10:1) |
-| `--muted` | `#666666` | `#9A9A9A` | Tertiary text, axis labels (5.7:1 / 6.3:1) |
-| `--rule` | `#E0E0E0` | `#2E2E2E` | Hairlines between rows |
-| `--control` | `#8A8A8A` | `#6E6E6E` | Input borders (3.4:1 non-text contrast) |
-| `--mark` | `#FFE14D` | `#FFE14D` | Highlighter. Text on it is always `#000` (16:1) |
-| `--mark-soft` | `#FFF2A8` | `#4D4300` | Hover state of marked elements |
-| `--ok` | `#0B7A3B` | `#4CC27A` | In force, success (5.4:1) |
-| `--warn` | `#9A5B00` | `#F0B44C` | Superseded, needs review (5.3:1) |
-| `--bad` | `#C0261A` | `#FF7A6B` | Repealed, failed, error (5.6:1) |
+| --- | --- | --- | --- |
+| `--ground` | `#dcdedb` | `#1d2021` | Concrete: the page |
+| `--ground-2` | `#cfd2ce` | `#323739` | Darker concrete: old law, the reader's question, what is not available |
+| `--surface` | `#ffffff` | `#2a2e30` | Planes |
+| `--ink`, `--ink-2` | `#17191a`, `#404546` | `#f0f1ee`, `#c9cdcb` | Text |
+| `--muted`, `--muted-2` | `#5b6162`, `#4d5354` | `#9fa5a5`, `#adb3b2` | Quiet text; the second one on `--ground-2` |
+| `--rule`, `--control` | `#d5d8d4`, `#7d8483` | `#3d4345`, `#7f8787` | Hairlines; borders of controls |
+| `--red`, `--red-tint` | `#ec5f3e`, `#ffd0c2` | `#d9573a`, `#7a2f1b` | Offences |
+| `--green`, `--green-tint` | `#52a871`, `#c4e8cf` | `#48965f`, `#1f5a36` | Procedure |
+| `--yellow`, `--yellow-tint` | `#f6c71e`, `#ffe684` | `#dcb118`, `#5f4d00` | Evidence |
+| `--blue`, `--blue-tint` | `#2743c4`, `#d3dbff` | `#8fa2ff`, `#33429a` | The tool, and other law |
 
-### Chart ramps (validated with the dataviz palette validator)
+Set `data-domain="offences|procedure|evidence|other"` on an element and use `--plane`, `--tint` and `--on` inside it. Do not name a pillar in a
+component. Text on a painted plane is `--on` in both themes. The dark values stand twice in the stylesheet; keep the two lists equal.
 
-| Ramp | Light | Dark |
-|---|---|---|
-| Ordinal, 3 steps (low → high) | `#A6A6A6` `#5E5E5E` `#111111` | `#4A4A4A` `#8C8C8C` `#E6E6E6` |
-| Ordinal, 2 steps (p95 → median) | `#8F8F8F` `#111111` | `#5A5A5A` `#E6E6E6` |
-
-Charts are monochrome. The highlighter may mark one annotated point, never a series.
-
-## Typography
+## Type
 
 | Role | Family | Settings |
-|---|---|---|
-| Interface and headings | **Schibsted Grotesk** 400/500/700/800 | Headings 800, tracking −0.03em |
-| Law and answers | **Source Serif 4** 400/600, optical sizing | 18px/1.65, max 68ch |
-| Identifiers (hashes, paths, IDs) | **JetBrains Mono** 400/500 | 12.5px |
+| --- | --- | --- |
+| Everything | **Anek Latin**, variable weight and width | 16px/1.5. Titles 800 at `font-stretch: 125%`, tracking −0.03 to −0.05em |
+| Hindi names of the Acts | **Anek Devanagari** | As the text around it |
+| Words of the law | **Tiro Devanagari Hindi** | 18 to 19px, line height 1.55 to 1.75, 60 to 72 characters |
+| Hashes, routes, commands | System monospace | 13px, administration only |
 
-Scale (px): 12 · 13 · 15 (UI base) · 18 (serif body) · 22 · 28 · 40 · clamp(40–64) display.
-Numbers in tables and figures use `font-variant-numeric: tabular-nums`.
+Numbers in tables and plates are tabular. The width of the headline on the home page follows its plane (`cqi`), not the window.
 
 ## Layout
 
-- **Shell:** a top bar (56px, 2px black bottom rule) instead of a sidebar.
-  Primary nav: Research, Crosswalk, Timeline, Changes, Matters. An admin
-  sub-nav row appears inside `/admin`.
-- **Grid:** 12 columns, max width 1320px, 24px gutters, side margins
-  `clamp(16px, 4vw, 48px)`. Page titles sit in columns 1–8, left aligned.
-- **Spacing:** 8px base (4, 8, 12, 16, 24, 32, 48, 64).
-- **Radius:** 2px on controls, 0 on sections. Shadows only on floating layers
-  (menus, tooltips).
+- **Rail** on the left (248px) from 961px on: new question, find a section, four places, questions of this visit, state of the service, theme.
+  Below that a bar with a menu.
+- **Ask** is a conversation in the middle and the sources beside it. On narrower screens the sources stand under their answer.
+- **Planes** have radius 0, controls are fully round. Shadows only under what floats (dialog, menu, tooltip).
+- The composer is docked at the bottom of the window. A new question goes to the top of it, so that its answer is read from the start.
 
-## Components
+## Parts
 
-- **Buttons:** primary = black fill, white text; secondary = 1px black
-  outline; tertiary = underlined text. 40px tall (44px under 720px).
-- **Inputs:** 1px `--control` border, 2px black on focus, label above.
-- **Marks:** `.mark` puts a highlighter stroke behind inline text. Use for
-  cited sections, active nav and the selected row.
-- **Status tag:** 8px square swatch in the status colour + label in ink.
-- **Tables:** bold 13px header with a 1px black rule below; hairline rows;
-  numeric columns right-aligned; wide tables scroll horizontally.
-- **Focus:** 2px black outline, 2px offset; on black controls a white inner
-  ring plus black outer ring.
+| Part | File | Use |
+| --- | --- | --- |
+| Plate | `Plate.tsx` | A section as a sign: number, Act, state. Small in lists, large beside an answer |
+| Façade | `Facade.tsx` | All sections of an Act. Pointer and arrow keys find an opening. The table under it says the same in words |
+| Composer | `Composer.tsx` | The question, where to search, and on which day |
+| Sources | `Sources.tsx` | Numbered as in the answer: quote, state, reference, link to the page |
+| Spread, Redline | `Spread.tsx`, `Redline.tsx` | Two texts side by side, or as one with the changes in it |
+| NotAvailable | `basics.tsx` | What the design has and the service does not serve yet, and what to do meanwhile |
 
 ## Motion
 
-Colour and opacity transitions at 120ms. No entrance animations. Loading is a
-thin indeterminate bar, not a skeleton shimmer. `prefers-reduced-motion`
-disables everything.
+Only as the answer to an action: 120ms on colour, a turning chevron, the bar while the service reads. Nothing enters by itself.
+`prefers-reduced-motion` switches everything off.
 
 ## Avoid
 
-- Cards with shadows, gradient washes, glassmorphism.
-- Serif headlines, navy + gold, cream backgrounds.
-- All-caps eyebrow labels, `A · B · C` meta strings, arrows appended to buttons.
-- Pastel pill badges as the only status signal.
-- Emoji as icons. Icons are Phosphor, regular weight, 18px, `aria-hidden` when
-  next to text.
+- Rounded cards with a soft shadow, gradients, glass, cream paper, navy and gold.
+- Small labels above headings, capitals for labels, `A · B · C`, an arrow after a link, emoji.
+- A pillar colour for success, warning or error. A score shown as a degree of certainty.
 
-## Pre-delivery checklist (ui-ux-pro-max)
+## Before a screen is done
 
-- [ ] Text contrast ≥ 4.5:1 in light and dark; control borders ≥ 3:1
-- [ ] Visible keyboard focus everywhere; skip link present
-- [ ] Works at 375px, 768px, 1024px, 1440px with no horizontal page scroll
-- [ ] `prefers-reduced-motion` respected
-- [ ] Every empty state offers the next action
-- [ ] Destructive actions ask for confirmation; successful actions confirm
+- [ ] Text at 4.5:1 or more, borders of controls at 3:1, in both themes; `axe-core` reports nothing
+- [ ] 375, 768, 1024 and 1440px without sideways scrolling
+- [ ] Usable by keyboard alone; focus is visible, and goes somewhere sensible after a dialog or a deletion
+- [ ] Loading, empty, failed, abstained and "not available yet" all look different, and each says what to do next
+- [ ] Prints as a memo: white paper, no controls, links written out

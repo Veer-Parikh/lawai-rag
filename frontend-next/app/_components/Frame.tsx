@@ -1,0 +1,154 @@
+"use client";
+
+import { Desktop, List, Moon, Plus, Sun, X } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { type ReactNode, useRef, useSyncExternalStore } from "react";
+import { useSession, useSignIn } from "../auth";
+import { talk, useTalk } from "../_lib/conversation";
+import { useHealth } from "../_lib/data";
+import { isCurrent, MAIN, type NavItem } from "../_lib/nav";
+import { chooseTheme, readTheme, subscribeToTheme, type Theme, THEMES } from "../_lib/theme";
+import { Tag } from "./basics";
+import { Finder, openFinder } from "./Finder";
+import styles from "./Frame.module.css";
+
+/** The three pillars at the door of the High Court in Chandigarh; here they are the three codes. */
+function Wordmark({ onFollow }: { onFollow?: () => void }) {
+  const pathname = usePathname();
+  return (
+    <Link href="/" className={styles.wordmark} aria-current={pathname === "/" ? "page" : undefined} onClick={onFollow}>
+      <span className={styles.pillars} aria-hidden="true"><i data-domain="offences" /><i data-domain="procedure" /><i data-domain="evidence" /></span>
+      Bharat Law
+    </Link>
+  );
+}
+
+const ADMIN_LINK: NavItem = { href: "/admin", label: "Admin" };
+
+function Conversations({ onFollow }: { onFollow?: () => void }) {
+  const { conversations, open } = useTalk();
+  const router = useRouter();
+  const pathname = usePathname();
+  if (conversations.length === 0) return null;
+  const show = (id: string) => {
+    talk.show(id);
+    onFollow?.();
+    router.push("/ask");
+  };
+  return (
+    <section className={styles.visit} aria-labelledby="visit-title">
+      <h2 id="visit-title">This visit</h2>
+      <ul>
+        {conversations.map(({ id, turns }) => (
+          <li key={id}>
+            <button type="button" onClick={() => show(id)} aria-current={pathname === "/ask" && id === open ? "true" : undefined}>{turns[0]?.question}</button>
+            <button type="button" className={styles.forget} onClick={() => talk.forget(id)} aria-label={`Forget “${turns[0]?.question}”`} title="Forget this conversation"><X size={14} aria-hidden="true" /></button>
+          </li>
+        ))}
+      </ul>
+      <p>This list is gone when you close the tab.</p>
+    </section>
+  );
+}
+
+const THEME: Record<Theme, { name: string; icon: ReactNode }> = {
+  system: { name: "Like the system", icon: <Desktop size={18} aria-hidden="true" /> },
+  light: { name: "Light", icon: <Sun size={18} aria-hidden="true" /> },
+  dark: { name: "Dark", icon: <Moon size={18} aria-hidden="true" /> },
+};
+
+function Appearance({ name }: { name: string }) {
+  const theme = useSyncExternalStore(subscribeToTheme, readTheme, () => "system" as const);
+  return (
+    <fieldset className={styles.appearance}>
+      <legend className="sr-only">Appearance</legend>
+      {THEMES.map((option) => (
+        <label key={option} title={THEME[option].name}>
+          <input type="radio" name={name} checked={theme === option} onChange={() => chooseTheme(option)} />
+          {THEME[option].icon}<span className="sr-only">{THEME[option].name}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function ServiceState() {
+  const { data, error } = useHealth();
+  if (error) return <Tag sign="crossed">The service cannot be reached</Tag>;
+  if (!data) return null;
+  if (data.dependencies.qdrant !== "up") return <Tag sign="half">Search is down, lookups work</Tag>;
+  return <Tag sign="full">Service running</Tag>;
+}
+
+function Account({ onFollow }: { onFollow?: () => void }) {
+  const { session, ready } = useSession();
+  const { signOut } = useSignIn();
+  const pathname = usePathname();
+  if (!ready) return null;
+  if (!session) return <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="link" onClick={onFollow}>Sign in</Link>;
+  return (
+    <>
+      <span className={styles.name}>{session.name}</span>
+      <button type="button" className="link" onClick={() => { onFollow?.(); signOut(); }}>Sign out</button>
+    </>
+  );
+}
+
+function Side({ place, onFollow }: { place: string; onFollow?: () => void }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { session } = useSession();
+  const items = session?.role === "admin" ? [...MAIN, ADMIN_LINK] : MAIN;
+  const begin = () => {
+    talk.begin();
+    onFollow?.();
+    router.push("/ask");
+  };
+  return (
+    <>
+      <div className={styles.first}>
+        <button type="button" className={styles.new} onClick={begin}><Plus size={18} weight="bold" aria-hidden="true" />New question</button>
+        <button type="button" className={styles.find} onClick={() => { onFollow?.(); openFinder(); }} aria-keyshortcuts="/ Control+K">Find a section<kbd aria-hidden="true">/</kbd></button>
+      </div>
+      <nav className={styles.nav} aria-label="Main">
+        {items.map((item) => <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item) ? "page" : undefined} onClick={onFollow}>{item.label}</Link>)}
+      </nav>
+      <Conversations onFollow={onFollow} />
+      <div className={styles.foot}>
+        <ServiceState />
+        <div className={styles.account}><Account onFollow={onFollow} /></div>
+        <Appearance name={`theme-${place}`} />
+      </div>
+    </>
+  );
+}
+
+/** What stands around every page: the wall on the left, or a bar with a menu where there is no room for it. */
+export function Frame({ children }: { children: ReactNode }) {
+  const menu = useRef<HTMLDialogElement>(null);
+  const close = () => menu.current?.close();
+  return (
+    <div className={styles.frame}>
+      <header className={`${styles.side} no-print`}>
+        <Wordmark />
+        <Side place="side" />
+      </header>
+      <header className={`${styles.bar} no-print`}>
+        <Wordmark />
+        <button type="button" className={styles.icon} onClick={() => menu.current?.showModal()} aria-label="Open the menu"><List size={24} aria-hidden="true" /></button>
+      </header>
+      <dialog ref={menu} className={styles.menu} aria-label="Menu" onClick={(event) => event.target === event.currentTarget && close()}>
+        <div className={styles.menuInner}>
+          <div className={styles.menuHead}>
+            <Wordmark onFollow={close} />
+            <button type="button" className={styles.icon} onClick={close} aria-label="Close the menu"><X size={24} aria-hidden="true" /></button>
+          </div>
+          <Side place="menu" onFollow={close} />
+        </div>
+      </dialog>
+      <Finder />
+      <main id="main" className={styles.main} tabIndex={-1}>{children}</main>
+    </div>
+  );
+}
