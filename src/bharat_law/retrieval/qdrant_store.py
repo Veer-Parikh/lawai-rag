@@ -105,11 +105,14 @@ def alias_target(client: QdrantClient, alias: str) -> str | None:
     return next((a.collection_name for a in client.get_aliases().aliases if a.alias_name == alias), None)
 
 
+def point_payload(chunk: Chunk) -> dict[str, Any]:
+    """No text: Qdrant finds chunk ids, SQLite holds what they say."""
+    return {**chunk.payload, "doc_id": chunk.doc_id, "parent_id": chunk.parent_id, "anchor": chunk.anchor,
+            "kind": chunk.kind, "chunker": chunk.chunker}
+
+
 def to_point(chunk: Chunk, vector: np.ndarray) -> models.PointStruct:
-    """No text in the payload: Qdrant finds chunk ids, SQLite holds what they say."""
-    payload = {**chunk.payload, "doc_id": chunk.doc_id, "parent_id": chunk.parent_id, "anchor": chunk.anchor,
-               "kind": chunk.kind, "chunker": chunk.chunker}
-    return models.PointStruct(id=chunk.chunk_id, payload=payload,
+    return models.PointStruct(id=chunk.chunk_id, payload=point_payload(chunk),
                               vector={DENSE: vector.tolist(), BM25: bm25_document(chunk.embed_text, chunk.anchor)})
 
 

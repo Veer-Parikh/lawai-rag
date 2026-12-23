@@ -8,6 +8,7 @@
 | [Revamp roadmap: Phases 0–11 (2026-12-21)](../superpowers/plans/2026-12-21-revamp-roadmap.md) | Active: each phase gets a detailed plan when it starts |
 | [Phase 0: Foundations (2026-12-21)](../superpowers/plans/2026-12-21-phase-0-foundations.md) | Done on branch `revamp/phase-0`, final review fixed (owner spot check of the crosswalk and merge pending) |
 | [Phase 1: Data acquisition and normalisation (2026-12-21)](../superpowers/plans/2026-12-21-phase-1-data-acquisition.md) | Written; awaiting owner review |
+| [Phase 3: ANN and quantization study (2026-12-23)](../superpowers/plans/2026-12-23-phase-3-ann-study.md) | Code done (Tasks 1 to 6); the runs (Tasks 7 to 12) wait for the owner and an idle laptop |
 
 The next steps toward the spec's target architecture are listed under "Next" in
 [`memory/CURRENT_STATE.md`](../../memory/CURRENT_STATE.md). When a step is large enough to need its

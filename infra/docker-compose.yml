@@ -14,6 +14,19 @@ services:
       - qdrant_storage:/qdrant/storage
     restart: unless-stopped
 
+  # A second, throwaway Qdrant: the index study (python -m bharat_law.benchmarks.ann) builds and deletes its collections here, so that the one above only gets
+  # searches. Start: docker compose -f infra/docker-compose.yml --profile bench up -d qdrant-bench
+  qdrant-bench:
+    image: qdrant/qdrant:v1.20.4
+    profiles: ["bench"]
+    ports:
+      - "127.0.0.1:6343:6333"
+      - "127.0.0.1:6344:6334"
+    volumes:
+      - qdrant_bench:/qdrant/storage
+    mem_limit: 8g
+    restart: "no"
+
   redis:
     image: redis:8.8.6
     # Caches only: no RDB snapshots and no append-only file, so nothing query-derived reaches disk.
@@ -56,3 +69,4 @@ services:
 
 volumes:
   qdrant_storage:
+  qdrant_bench:
