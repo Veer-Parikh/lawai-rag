@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from bharat_law.ingest.chunking import chunk_record
-from bharat_law.ingest.chunking.judgment import chunk_judgment, clean_pages
+from bharat_law.ingest.chunking.judgment import body_start, chunk_judgment, clean_pages
 from tests.unit.ingest.conftest import make_record
 
 HEAD = ("D\nE\n102 SUPREME COURT REPORTS [2022] 10 S.C.R.\nA\nv.\nB\nMurder – Whether proved – Held: The appeal fails.\n"
@@ -37,6 +39,31 @@ def test_headnote_children_are_marked(judgment, make_settings, count_tokens):
 
 def test_headnotes_flag_off_marks_nothing(judgment, make_settings, count_tokens):
     assert {c.kind for c in _chunk(judgment, make_settings(headnotes=False), count_tokens).chunks} == {"body"}
+
+
+@pytest.mark.parametrize("heading", [
+    "CRIMINAL APPELLATE JURISDICTION: Criminal Appeal No. 1", "CIVIL APPELLATE JuRISDICTION : Civil Appeal", "APPELLATE jURISDICTION: Civil Appeal", "Appellate Jurisdiction: Appeal",
+    "APPELLA rE JURISDICTION: Civil Appeal", "CIVIL APPELLATl,l JURISDICTION: Civil Appeal", "CRIMINALAPPELLATE c JURISDICTION: Criminal Appeal", "The Judgment of the Court was delivered by", "Judgement of the Court was delivered",
+])
+def test_the_judgment_begins_at_its_heading(heading):
+    assert body_start(["Held: The appeal fails.", heading]) >= len("Held: The appeal fails.\n")
+
+
+@pytest.mark.parametrize("prose", [
+    "forwarded to a Magistrate having such jurisdiction: Provided that no Magistrate shall remand him.", "Scope of revisional jurisdiction: Held: On facts, there was sufficient",
+    "Writ jurisdiction: Held: The petition lies.", "in exercise of Jurisdiction: under Article 226", "a court of competent Jurisdiction : merely because",
+])
+def test_running_text_about_jurisdiction_does_not_begin_the_judgment(prose):
+    assert body_start(["Held: The appeal fails.", prose]) == 0
+
+
+def test_a_high_court_judgment_has_no_headnote(make_settings, count_tokens):
+    """Only the law report has a summary by its editors. What comes before a heading in a High Court's own copy are the words of the court."""
+    record = make_record("hc:7_26:X", tier="t4", authority="judgment", doc_type="judgment", court="High Court of Delhi")
+    pages = ["1. The petitioner seeks bail.\n2. The facts are short.", "ORDINARY ORIGINAL JURISDICTION: Rule 3 is quoted.\n3. Bail is granted."]
+    chunks = _chunk(record, make_settings({"child_tokens": 10, "overlap_tokens": 0}), count_tokens, pages).chunks
+    assert {c.kind for c in chunks} == {"body"}
+    assert list(dict.fromkeys(c.anchor for c in chunks)) == [f"hc:7_26:X:p{n}" for n in (1, 2, 3)]
 
 
 def test_paragraph_anchors_follow_the_numbering(judgment, make_settings, count_tokens):

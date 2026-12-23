@@ -20,7 +20,9 @@ from bharat_law.ingest.models import Chunked
 _NOISE = re.compile(
     r"^\s*(?:[A-H]|\d{1,4}\s?[A-H]?|.{0,60}SUPREME\s+COURT\s+REPORTS.{0,60}|\[\d{4}\][\s\dA-Za-z.()]{0,20}S\.?\s?C\.?\s?R\.?[\s\dA-H]*)\s*$"
 )
-_BODY_START = re.compile(r"\b[A-Z]+\s+JURISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
+# "APPELLATl,l JURISDICTION:" and "APPELLATE JuRISDICTION:" are headings in a scan; "a Magistrate having such jurisdiction:" and "Writ jurisdiction: Held" are not
+_BODY_START = re.compile(r"\b[A-Z]+\s+(?-i:JURISDICTION)\s*:|\b(?!(?-i:[a-z]+\s))[A-Z]+\s+(?!(?-i:jurisdiction))JURISDICTION\s*:"
+                         r"|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
 _PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")
 _NUMBERED_LINE = re.compile(_PARAGRAPH.pattern, re.MULTILINE)
 _MAX_TITLE = 160
@@ -46,9 +48,14 @@ def clean_pages(pages: list[str]) -> list[str]:
     return result
 
 
-def body_start(pages: list[str]) -> int:
+def is_reported(record: DocumentRecord) -> bool:
+    """Whether the text is from the law report, whose editors put a headnote before the judgment. High Court copies have none."""
+    return record.tier == "t3"
+
+
+def body_start(pages: list[str], *, reported: bool = True) -> int:
     """Where the judgment begins after the reporter's headnote, as an offset in the pages joined by line breaks; 0 if that is not marked."""
-    start = _BODY_START.search("\n".join(pages))
+    start = _BODY_START.search("\n".join(pages)) if reported else None
     return start.start() if start else 0
 
 
@@ -57,10 +64,10 @@ def _begins(number: int, paragraph: int) -> bool:
     return 1 <= number - paragraph <= 3
 
 
-def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[int]]:
+def paragraph_heads(pages: list[str], *, reported: bool = True) -> tuple[list[tuple[int, int, int]], list[int]]:
     """Every line of the body that starts with a number, as (page index, offset in the page, number), and which of them begin a
     paragraph; the others belong to lists and to quotations from other judgments."""
-    body_from, offset, paragraph = body_start(pages), 0, 0
+    body_from, offset, paragraph = body_start(pages, reported=reported), 0, 0
     lines: list[tuple[int, int, int]] = []
     begins: list[int] = []
     for index, page in enumerate(pages):
@@ -75,9 +82,9 @@ def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[
     return lines, begins
 
 
-def _segments(judgment_id: str, pages: list[str], *, headnotes: bool) -> list[Segment]:
+def _segments(judgment_id: str, pages: list[str], *, headnotes: bool, reported: bool) -> list[Segment]:
     """Lines grouped by anchor: the page in the headnote and before paragraph 1, then the paragraph."""
-    body_from = body_start(pages)
+    body_from = body_start(pages, reported=reported)
     segments: list[tuple[str, str, list[str]]] = []
     offset = paragraph = 0
     for page_number, page in enumerate(pages, start=1):
@@ -113,7 +120,7 @@ def chunk_judgment(record: DocumentRecord, pages: list[str], *, settings: Settin
                "cited_sections": _with_base_sections(record.cited_sections)}
     builder = ChunkBuilder(record, chunker=f"judgment-{settings.flags.chunking.judgment}-{PROSE_VERSION}",
                            corpus_version=corpus_version, context_header=settings.flags.chunking.context_header)
-    add_prose(builder, _segments(record.doc_id, clean_pages(pages), headnotes=settings.flags.chunking.headnotes),
+    add_prose(builder, _segments(record.doc_id, clean_pages(pages), headnotes=settings.flags.chunking.headnotes, reported=is_reported(record)),
               header=" › ".join(str(part) for part in (title, record.court, year) if part), title=title,
               payload={k: v for k, v in payload.items() if v is not None}, settings=settings, count_tokens=count_tokens)
     return builder.result()
