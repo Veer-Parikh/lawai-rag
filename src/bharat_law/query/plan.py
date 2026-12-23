@@ -81,7 +81,7 @@ class Planner:
                 intent, reason = await self._complete(draft, given, history)
             decided_by = "rules"
             if intent is None:
-                intent, decided_by = await self._by_wording(draft.text)
+                intent, decided_by = await self._by_wording(standard(draft.text))  # the text that is searched, so the model runs once
             if reason is None and intent == "exact_lookup" and draft.entities.bare_section:
                 reason = _WHICH_ACT
             if reason is None and draft.entities.either:
