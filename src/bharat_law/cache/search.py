@@ -16,7 +16,7 @@ import redis.asyncio as aioredis
 
 from bharat_law.cache.embedding import VectorCache
 from bharat_law.cache.keys import guard_key, plan_key
-from bharat_law.cache.results import ResultStore, Stored
+from bharat_law.cache.results import ResultStore
 from bharat_law.cache.semantic import SemanticIndex
 from bharat_law.cache.store import RedisStore, keep, look
 from bharat_law.core.config import Settings
@@ -25,6 +25,7 @@ from bharat_law.core.metrics import CACHE_HIT_SECONDS
 from bharat_law.core.tracing import stage
 from bharat_law.query.plan import Planner
 from bharat_law.query.types import QueryPlan, question_hash
+from bharat_law.retrieval.gate import doubt
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
 from bharat_law.retrieval.types import RetrievalResult, SearchFilters
 
@@ -74,21 +75,26 @@ class CachedSearch:
                 raise outage
             if epoch is None:
                 return await self._search(plan)
-            key, guard, vector = plan_key(epoch, plan), "", None
-            if self._flags.semantic and plan.route == "search":
-                guard = guard_key(epoch, plan, self._flags.semantic_guard)
-                vector = (await self._retriever.embed_queries([plan.text]))[0]
-            found = None if fresh else await self._stored(plan, key, guard, vector)
-            span.set_attribute("cache", found.hit.layer if found and found.hit else "miss")
-            if found and found.hit:
+            key = plan_key(epoch, plan)
+            stored: tuple[RetrievalResult, Hit] | None = None
+            similar: tuple[str, np.ndarray] | None = None  # guard and vector, where a similar question may do
+            if self._flags.retrieval and not fresh and (same := await look("retrieval", self._results.get(key))):
+                stored = same.result, Hit("retrieval", same.age_s)
+            elif self._flags.semantic and plan.route == "search":
+                similar = guard_key(epoch, plan, self._flags.semantic_guard), (await self._retriever.embed_queries([plan.text]))[0]
+                if not fresh:
+                    stored = await look("semantic", self._near(*similar))
+            span.set_attribute("cache", stored[1].layer if stored else "miss")
+            if stored:
+                result, hit = stored
                 seconds = time.perf_counter() - started
-                CACHE_HIT_SECONDS.labels(layer=found.hit.layer).observe(seconds)
-                return replace(found, result=replace(found.result, timings_ms={"total": round(seconds * 1000, 2)}))
+                CACHE_HIT_SECONDS.labels(layer=hit.layer).observe(seconds)
+                return Found(plan, replace(result, gate=doubt(result.gate, plan.doubts), timings_ms={"total": round(seconds * 1000, 2)}), hit)
             found = await self._search(plan)
             if not (found.plan.partial or found.result.partial):
-                await keep(self._results.put(key, found.result))
-                if vector is not None:
-                    await keep(self._similar.add(guard, vector, key))
+                await keep("retrieval", self._results.put(key, _without_doubts(found.result, plan)))
+                if similar is not None:
+                    await keep("semantic", self._similar.add(*similar, key))
             return found
 
     async def _epoch(self) -> tuple[str | None, RetrievalUnavailable | None]:
@@ -103,19 +109,17 @@ class CachedSearch:
             logger.warning("the state of the corpus could not be read (%s): this question is not cached", type(exc).__name__)
             return None, None
 
-    async def _stored(self, plan: QueryPlan, key: str, guard: str, vector: np.ndarray | None) -> Found | None:
-        if self._flags.retrieval and (same := await look("retrieval", self._results.get(key))):
-            return Found(plan, same.result, Hit("retrieval", same.age_s))
-        if vector is not None and (near := await look("semantic", self._near(guard, vector))):
-            stored, similarity = near
-            return Found(plan, stored.result, Hit("semantic", stored.age_s, round(similarity, 4)))
-        return None
-
-    async def _near(self, guard: str, vector: np.ndarray) -> tuple[Stored, float] | None:
+    async def _near(self, guard: str, vector: np.ndarray) -> tuple[RetrievalResult, Hit] | None:
         near = await self._similar.find(guard, vector)
         stored = await self._results.get(near.result_key) if near else None
-        return (stored, near.similarity) if near and stored else None
+        return (stored.result, Hit("semantic", stored.age_s, round(near.similarity, 4))) if near and stored else None
 
     async def _search(self, plan: QueryPlan) -> Found:
         plan = await self._planner.widen(plan)
         return Found(plan, await self._retriever.retrieve(plan))
+
+
+def _without_doubts(result: RetrievalResult, plan: QueryPlan) -> RetrievalResult:
+    """The doubts of a plan quote the question ("What 4521 refers to was not understood"), and Redis gets no text of a question. A hit has the same doubts in
+    its own plan, because they are part of both keys, and takes them from there."""
+    return replace(result, gate=replace(result.gate, reasons=tuple(r for r in result.gate.reasons if r not in plan.doubts)))

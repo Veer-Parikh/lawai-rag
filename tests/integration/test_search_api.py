@@ -5,6 +5,7 @@ import json
 from dataclasses import replace
 from datetime import date
 
+from bharat_law.api.deps import crosswalk_store
 from bharat_law.cache.search import Caches
 from bharat_law.retrieval.types import (
     Answer,
@@ -64,6 +65,15 @@ def test_a_repeated_question_is_answered_from_the_cache_and_says_so(client, sett
     assert len(fake.plans) == 3
     metrics = client.get("/metrics").text
     assert 'bl_cache_requests_total{layer="retrieval",result="hit"}' in metrics
+
+
+def test_the_app_connects_the_cache_to_what_it_depends_on(client, settings):
+    """Nothing fails when this is missing: answers from before an admin's correction would only live on, and vectors be computed twice."""
+    state, store = client.app.state, crosswalk_store(settings)
+    before = state.retriever._crosswalk_state()
+    store.set_verified(store.all()[0].id, verified=True, by="admin")
+    assert state.retriever._crosswalk_state() != before
+    assert state.retriever._vectors is state.caches.vectors
 
 
 def test_without_redis_questions_are_answered_and_the_metric_shows_it(client):

@@ -30,7 +30,7 @@ class VectorCache:
         if vector is None:
             vector = await compute()
             if self._store is not None:
-                await keep(self._store.set(key, vector.astype(np.float32).tobytes(), ttl_s=self._ttl_s))
+                await keep("embedding", self._store.set(key, vector.astype(np.float32).tobytes(), ttl_s=self._ttl_s))
         self._memory[key] = vector
         self._memory.move_to_end(key)
         if len(self._memory) > self._size:

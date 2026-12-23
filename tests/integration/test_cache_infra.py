@@ -30,11 +30,11 @@ async def redis():
 
 
 @pytest.fixture
-async def index(redis, monkeypatch):
-    """An index of its own: the name comes from the model, and nobody else has this one."""
+async def index(redis, monkeypatch, request):
+    """An index of its own: the name comes from the model, and nobody else has this one. The parameter is the life of an entry in seconds."""
     spec = embedder.MODELS["bge-small-en-v1.5"]
     monkeypatch.setitem(embedder.MODELS, spec.name, embedder.ModelSpec(**{**vars(spec), "revision": uuid.uuid4().hex}))
-    index = SemanticIndex(RedisStore(redis, pause_s=0), Settings(_env_file=None, cache={"ttl_s": 2}))
+    index = SemanticIndex(RedisStore(redis, pause_s=0), Settings(_env_file=None, cache={"ttl_s": getattr(request, "param", 60)}))
     yield index
     await redis.ft(index.name).dropindex(delete_documents=True)
 
@@ -55,6 +55,17 @@ async def test_the_store_works_with_the_stack_as_it_is_set_up(redis):
     assert await store.get(key) is None
 
 
+async def test_many_questions_at_once_wait_for_a_connection():
+    """More lookups than connections are a busy moment. Taken for an outage, they would switch the cache off just when it is needed."""
+    clients = await open_clients(Settings(_env_file=None, redis={"max_connections": 1, "timeout_s": .2}))
+    try:
+        store, keys = RedisStore(clients.redis, pause_s=60), [f"bl:test:{uuid.uuid4().hex}" for _ in range(500)]
+        await asyncio.gather(*(store.set(key, b"v", ttl_s=30) for key in keys))  # takes longer than one answer may take
+        assert await asyncio.gather(*(store.get(key) for key in keys)) == [b"v"] * 500
+    finally:
+        await close_clients(clients)
+
+
 async def test_a_similar_question_is_found_only_under_its_guard(index):
     one, two = "a" * 64, "b" * 64
     assert await index.find(one, unit(1)) is None  # makes the index
@@ -67,6 +78,7 @@ async def test_a_similar_question_is_found_only_under_its_guard(index):
     assert await index.find(one, unit(1, .3286)) is not None and await index.find(one, unit(1, .3288)) is None  # 0.95 is the border
 
 
+@pytest.mark.parametrize("index", [2], indirect=True)
 async def test_entries_expire(index):
     await index.find("a" * 64, unit(1))
     await index.add("a" * 64, unit(1), "r1")

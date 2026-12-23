@@ -25,6 +25,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 
 from bharat_law.benchmarks.smoke import load_queries, percentile
+from bharat_law.cache.embedding import VectorCache
 from bharat_law.cache.keys import guard_key
 from bharat_law.cache.search import CachedSearch, Caches
 from bharat_law.core.clients import close_clients, open_clients
@@ -70,7 +71,9 @@ async def run(settings: Settings, *, questions: int, repeat: int) -> dict[str, A
     clients = await open_clients(settings)
     crosswalk = CrosswalkStore(settings.paths.state_dir / "crosswalk.sqlite3")
     caches = Caches(clients.redis, settings)
-    retriever = Retriever(clients.qdrant, settings, crosswalk=crosswalk.all, crosswalk_state=crosswalk.state, vectors=caches.vectors)
+    # remembers only the last vector: a user's new wording has to be embedded, and so has every question here
+    last_only = VectorCache(None, settings.model_copy(update={"embed": settings.embed.model_copy(update={"query_cache_size": 1})}))
+    retriever = Retriever(clients.qdrant, settings, crosswalk=crosswalk.all, crosswalk_state=crosswalk.state, vectors=last_only)
     planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: make_llm(settings, purpose="api"))
     search = CachedSearch(planner, retriever, settings, results=caches.results, similar=caches.similar)
     times: dict[str, list[float]] = {}
@@ -99,13 +102,13 @@ async def run(settings: Settings, *, questions: int, repeat: int) -> dict[str, A
                     problems.append(f"{query.id}: the stored result differs")
         pairs = await judge(planner, retriever, load_pairs(), settings.flags.cache.semantic_threshold)
         guard = settings.flags.cache.semantic_guard
-        for pair in [p for p in pairs if p[guard]]:
+        similar = [p for p in pairs if p[guard]]
+        for pair in similar:
             await ask(pair["a"], fresh=True)
-            for _ in range(repeat):
-                if (found := await ask(pair["b"])).hit is None:
+        for _ in range(repeat):
+            for pair in similar:
+                if (await ask(pair["b"])).hit is None:
                     problems.append(f"{pair['b']!r} did not get the answer of {pair['a']!r}")
-                elif found.hit.layer != "semantic":
-                    break  # the same plan: "a" and "b" differ only in capital letters or in how a reference is written
     finally:
         await retriever.close()
         await close_clients(clients)

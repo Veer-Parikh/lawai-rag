@@ -76,3 +76,52 @@
 - {same: false, kind: wording, a: "consent of a minor to a medical examination", b: "consent for a minor to a medical examination"}
 - {same: false, kind: wording, a: "claim for damage to property", b: "claim for damages to property"}
 - {same: true, kind: filler, a: "murder attempt punishment", b: "punishment for attempt to murder"}
+# From the independent review of Phase 6 (2026-12-23). The first guard of ours let most of the different ones through.
+- {same: false, kind: wording, a: "what should police do with a woman who is trafficked", b: "what should police do with a woman who trafficked"}
+- {same: false, kind: wording, a: "medical examination of a man who is assaulted", b: "medical examination of a man who assaulted"}
+- {same: false, kind: wording, a: "rights of a person who is robbed at gunpoint", b: "rights of a person who robbed at gunpoint"}
+- {same: false, kind: wording, a: "can a person who is cheated online compound the offence", b: "can a person who cheated online compound the offence"}
+- {same: false, kind: wording, a: "what if a soldier is killed during a riot", b: "what if a soldier killed during a riot"}
+- {same: false, kind: wording, a: "who is liable when the guard is shot during a robbery", b: "who is liable when the guard shot during a robbery"}
+- {same: false, kind: wording, a: "what are the terms of bail", b: "what is the term of bail"}
+- {same: false, kind: wording, a: "what are the terms of imprisonment for theft", b: "what is the term of imprisonment for theft"}
+- {same: false, kind: wording, a: "bail in minors' offences", b: "bail in minor offences"}
+- {same: false, kind: wording, a: "which court tries minors offences", b: "which court tries minor offences"}
+- {same: false, kind: wording, a: "what are the powers of attorneys in criminal trials", b: "what is the power of attorney in criminal trials"}
+- {same: false, kind: wording, a: "can a court convict on a little evidence", b: "can a court convict on little evidence"}
+- {same: false, kind: wording, a: "can an accused be convicted if a few witnesses support the case", b: "can an accused be convicted if few witnesses support the case"}
+- {same: false, kind: wording, a: "is it murder if B kills A while asleep", b: "is it murder if B kills while asleep"}
+- {same: false, kind: wording, a: "punishment for selling class A drugs", b: "punishment for selling class drugs"}
+- {same: false, kind: wording, a: "is 1/2 kg of charas a commercial quantity", b: "is 1-2 kg of charas a commercial quantity"}
+- {same: false, kind: wording, a: "is 2.5 kg of ganja a small quantity", b: "is 2-5 kg of ganja a small quantity"}
+- {same: false, kind: wording, a: "punishment for cheating of 1.5 lakh rupees", b: "punishment for cheating of 1-5 lakh rupees"}
+- {same: false, kind: wording, a: "can a sentence of 3-5 years be suspended", b: "can a sentence of 3.5 years be suspended"}
+- {same: false, kind: wording, a: "do shaadi karne ki saza kya hai", b: "shaadi karne ki saza kya hai"}
+- {same: false, kind: wording, a: "do logon ki hatya ki saza", b: "logon ki hatya ki saza"}
+- {same: false, kind: wording, a: "police kahe roko, mat jaane do", b: "police kahe roko mat, jaane do"}
+- {same: false, kind: wording, a: "पुलिस को रोको, मत जाने दो", b: "पुलिस को रोको मत, जाने दो"}
+- {same: false, kind: wording, a: "can the judge say hang him, not leave him", b: "can the judge say hang him not, leave him"}
+- {same: false, kind: wording, a: "re: arrest of a woman at night", b: "re-arrest of a woman at night"}
+- {same: false, kind: wording, a: "can a wife prosecute her husband for cruelty", b: "can a husband prosecute his wife for cruelty"}
+- {same: false, kind: wording, a: "complaint to a magistrate about an offence", b: "complaint by a magistrate about an offence"}
+- {same: false, kind: wording, a: "can notice be served on a relative", b: "can notice be served by a relative"}
+- {same: false, kind: wording, a: "can the police record a confession", b: "must the police record a confession"}
+- {same: false, kind: wording, a: "can a woman be arrested only by a woman officer", b: "can only a woman be arrested by a woman officer"}
+- {same: false, kind: wording, a: "punishment for an omission to do an act required by law", b: "punishment for an omission to act required by law"}
+- {same: false, kind: wording, a: "पति पत्नी को मारे तो सजा", b: "पत्नी पति को मारे तो सजा"}
+- {same: false, kind: wording, a: "bail kab milti hai", b: "bail kab nahi milti hai"}
+- {same: true, kind: filler, a: "explain the punishment for dowry death", b: "punishment for dowry death"}
+- {same: true, kind: filler, a: "please explain cheating by personation", b: "what is cheating by personation"}
+- {same: true, kind: filler, a: "what is the meaning of wrongful gain", b: "definition of wrongful gain"}
+- {same: true, kind: filler, a: "what is criminal conspiracy", b: "define criminal conspiracy"}
+- {same: true, kind: filler, a: "Can a woman be arrested at night?", b: "can woman be arrested at night"}
+- {same: true, kind: filler, a: "what must be proved for cheating under IPC", b: "what must be proved for cheating under the I.P.C."}
+- {same: true, kind: filler, a: "can the accused be tried twice for the same offence", b: "can an accused be tried twice for the same offence"}
+- {same: true, kind: filler, a: "is wife bound to give evidence against her husband", b: "is a wife bound to give evidence against her husband"}
+- {same: true, kind: filler, a: "can the magistrate order further investigation?", b: "can a magistrate order further investigation"}
+- {same: true, kind: filler, a: "is a dying declaration admissible", b: "are dying declarations admissible"}
+- {same: true, kind: filler, a: "punishment for non-bailable offences", b: "punishment for non bailable offences"}
+- {same: true, kind: filler, a: "punishment for theft in a dwelling house", b: "punishment for theft in dwelling houses"}
+- {same: true, kind: filler, a: "procedure for the recording of an FIR", b: "procedure for recording an FIR"}
+- {same: true, kind: reworded, a: "when can a court refuse bail", b: "in which cases can a court refuse bail"}
+- {same: true, kind: reworded, a: "who can record a confession", b: "who may record a confession"}

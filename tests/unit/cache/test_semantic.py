@@ -51,6 +51,11 @@ async def test_only_what_is_similar_enough(index, distance, found):
         assert hit.result_key == "r1" and hit.similarity == pytest.approx(1 - distance)
 
 
+async def test_an_entry_that_expires_during_the_search_is_a_miss(index):
+    """Redis then still names it, but without its fields."""
+    assert await index(FakeSearch([SimpleNamespace(id="bl:similar:1:r1", payload=None)])).find("a" * 64, VECTOR) is None
+
+
 async def test_the_threshold_is_a_setting(index):
     assert await index(FakeSearch([near(.2)]), semantic_threshold=.75).find("a" * 64, VECTOR)
 

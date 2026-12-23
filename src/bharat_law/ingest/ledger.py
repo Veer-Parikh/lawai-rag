@@ -27,8 +27,9 @@ CREATE TABLE IF NOT EXISTS stage_changes (stage TEXT PRIMARY KEY, changes INTEGE
 
 
 class StageLedger:
-    def __init__(self, path: Path) -> None:
-        self.path = path
+    def __init__(self, path: Path, *, wait_s: float = 60) -> None:
+        """``wait_s``: how long to wait for another process that is writing. Several stages may run at once."""
+        self.path, self._wait_s = path, wait_s
         path.parent.mkdir(parents=True, exist_ok=True)
         connection = self._connect()
         try:
@@ -37,7 +38,7 @@ class StageLedger:
             connection.close()
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.path), timeout=60)  # several stages may run at once
+        return sqlite3.connect(str(self.path), timeout=self._wait_s)
 
     def mark(self, key: str, stage: Stage, status: StageStatus, *, sha256: str | None = None, detail: str = "") -> None:
         connection = self._connect()
@@ -117,5 +118,5 @@ class StageLedger:
         return [(key, detail) for key, detail in rows]
 
 
-def stage_ledger(settings: Settings) -> StageLedger:
-    return StageLedger(settings.paths.state_dir / "ingest_ledger.sqlite3")
+def stage_ledger(settings: Settings, *, wait_s: float = 60) -> StageLedger:
+    return StageLedger(settings.paths.state_dir / "ingest_ledger.sqlite3", wait_s=wait_s)

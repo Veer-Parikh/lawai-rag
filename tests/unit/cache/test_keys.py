@@ -97,22 +97,29 @@ def test_questions_with_another_meaning_never_share_a_guard(pair):
 
 def test_enough_equal_questions_do_share_one():
     shared = [p for p in PAIRS if p["same"] and wording(p["a"]) == wording(p["b"])]
-    assert len(shared) >= 9
+    assert len(shared) >= 17
 
 
 @pytest.mark.parametrize(("one", "other"), [
     ("What is the punishment for theft?", "punishment for theft"), ("Please explain anticipatory bail", "what is anticipatory bail"),
-    ("rights of an arrested person", "rights of arrested persons"), ("meaning of dying declaration", "Define a dying declaration."),
-    ("punishment under section 302 of the IPC", "punishment under section 302 IPC"), ("what's theft", "what is theft")])
+    ("meaning of dying declaration", "Define a dying declaration."), ("punishment under section 302 of the IPC", "punishment under section 302 IPC"),
+    ("what's theft", "what is theft"), ("Can the police arrest without a warrant?", "can police arrest without warrant"),
+    ("tell me the punishment for theft please", "punishment for theft"), ("A woman is arrested at night", "a woman is arrested at night"),
+    ("\u0938\u091c\u093e \u0915\u094d\u092f\u093e \u0939\u0948\u0964", "\u0938\u091c\u093e \u0915\u094d\u092f\u093e \u0939\u0948")])
 def test_wording_ignores_what_carries_no_meaning(one, other):
-    assert wording(one) == wording(other) != ()
+    assert wording(one) == wording(other) != ""
 
 
 @pytest.mark.parametrize(("one", "other"), [
     ("wife kills", "kills wife"), ("bailable", "non-bailable"), ("damages for hurt", "damage for hurt"), ("what if a wife kills", "wife kills"),
     ("offences with < 7 years", "offences with > 7 years"), ("\u0915\u093f", "\u0915\u0940"), ("can police arrest", "can't police arrest"),
-    ("consent of a minor", "consent for a minor"), ("who can arrest", "can arrest")])
+    ("consent of a minor", "consent for a minor"), ("who can arrest", "can arrest"), ("A few offences are bailable", "few offences are bailable"),
+    ("a hospital charges for a test", "hospital charge for a test"), ("explain", "define"),
+    ("if b kills a while asleep is it murder", "if b kills while asleep is it murder"),  # "a" is a person here
+    ("a guard in the charge of prisoners is killed", "a guard in charge of prisoners is killed"),
+    ("does a number of witnesses matter", "does number of witnesses matter")])
 def test_wording_keeps_what_does(one, other):
+    """The labelled pairs of the benchmark have many more."""
     assert wording(one) != wording(other)
 
 

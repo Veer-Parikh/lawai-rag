@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+import zlib
 from dataclasses import replace
 from datetime import date
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from bharat_law.cache.results import ResultStore
-from bharat_law.cache.search import CachedSearch
+from bharat_law.cache.search import CachedSearch, Caches
 from bharat_law.cache.semantic import Near
 from bharat_law.core.config import Settings
 from bharat_law.core.metrics import REGISTRY
@@ -17,6 +18,7 @@ from bharat_law.generation.llm import LLMUnavailable
 from bharat_law.query.intent import examples
 from bharat_law.query.plan import Planner
 from bharat_law.query.types import QuestionError
+from bharat_law.retrieval.gate import doubt
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable
 from bharat_law.retrieval.types import Gate, RetrievalResult, SearchFilters
 from tests.unit.query.test_plan import FakeLLM
@@ -45,7 +47,8 @@ class FakeRetriever:
             return RetrievalResult([], [], Gate("LOW", (plan.reason,), None), {"total": 0.0}, "", "", False, route=plan.route)
         if self.down:
             raise self.down
-        return RetrievalResult([], [], Gate("HIGH", (f"result {len(self.plans)}",), .99), {"total": 1300.0, "rerank": 900.0}, "abc", "v1", True, partial=self.partial)
+        gate = doubt(Gate("HIGH", (f"result {len(self.plans)}",), .99), plan.doubts)
+        return RetrievalResult([], [], gate, {"total": 1300.0, "rerank": 900.0}, "abc", "v1", True, partial=self.partial)
 
 
 class FakeIndex:
@@ -91,6 +94,19 @@ async def test_the_same_question_is_searched_once(make, clock):
     assert again.result.gate == first.result.gate and len(retriever.plans) == 1
     assert set(again.result.timings_ms) == {"total"} and again.result.timings_ms["total"] < 1300  # of this question, not of the first one
     assert hits("retrieval") == before + 1
+
+
+async def test_the_same_question_needs_no_vector(make):
+    search, retriever, _ = make()
+    embedded = []
+
+    async def embed(texts):
+        embedded.extend(texts)
+        return [vector_of(t) for t in texts]
+    retriever.embed_queries = embed  # the planner has its own reference; it asks for vectors only when no rule fits
+    await search.find("Supreme Court on bail")
+    assert embedded == ["Supreme Court on bail"]
+    assert (await search.find("Supreme Court on bail")).hit.layer == "retrieval" and len(embedded) == 1
 
 
 async def test_a_similar_question_gets_the_result_with_its_similarity(make):
@@ -212,6 +228,29 @@ async def test_fresh_searches_again_and_replaces_what_was_stored(make):
     assert (await search.find("is theft bailable")).result.gate == fresh.result.gate
 
 
+async def test_a_similar_question_whose_result_is_gone_is_searched(make, redis):
+    """A Redis that is full drops the large results before the small entries that point to them."""
+    search, retriever, similar = make()
+    await search.find("is theft bailable")
+    redis.data.clear()
+    assert (await search.find("Is theft bailable?")).hit is None
+    assert similar.asked == 2 and len(retriever.plans) == 2
+
+
+async def test_a_change_during_planning_belongs_to_the_old_epoch(make):
+    """The plan may have been made with the old rows of the crosswalk. Under the new epoch its result would live on for a day."""
+    search, retriever, _ = make()
+    plan = search._planner.plan
+
+    async def slow_plan(question, **options):
+        planned = await plan(question, **options)
+        retriever.state = "e2"  # an admin corrected a row just now
+        return planned
+    search._planner.plan = slow_plan
+    await search.find("is theft bailable")
+    assert (await search.find("is theft bailable")).hit is None
+
+
 async def test_without_redis_every_question_is_searched(make, redis):
     search, retriever, _ = make()
     redis.down = True
@@ -254,12 +293,26 @@ async def test_the_span_names_the_layer_and_nothing_of_the_question(make, redis,
 
 
 async def test_no_word_of_a_question_is_stored(make, redis):
-    import zlib
-
+    """The user is told what was not understood, and that quotes the question: a tax number, a phone number."""
     search, _, _ = make()
     await search.find("did zanzibar commit theft")
+    question = "is cheating by PAN ABCDE1234F holder punishable under section 420 IPC"
+    first = await search.find(question)
+    assert "ABCDE1234F" in str(first.result.gate.reasons) and first.result.gate.tier == "MEDIUM"
     stored = [zlib.decompress(v) for k, v in redis.data.items() if k.startswith("bl:result:")]
-    assert stored and not any(b"zanzibar" in v for v in stored)
+    assert len(stored) == 2 and not any(word in v for v in stored for word in (b"zanzibar", b"ABCDE1234F"))
+    for again, layer in ((question, "retrieval"), (f"Explain {question}?", "semantic")):
+        found = await search.find(again)
+        assert found.hit.layer == layer and found.result.gate == first.result.gate
+
+
+async def test_everything_is_kept_only_for_its_time(redis):
+    async def compute():
+        return np.ones(384, dtype=np.float32)
+    caches = Caches(redis, Settings(_env_file=None, cache={"ttl_s": 77, "vector_ttl_s": 99}))
+    await caches.results.put("key", RetrievalResult([], [], Gate("HIGH", (), .99), {}, "", "", True))
+    await caches.vectors.get("a question", compute)
+    assert {key.split(":")[1]: ttl for key, ttl in redis.ttl.items()} == {"result": 77, "vector": 99}
 
 
 async def test_a_result_is_the_same_from_the_cache(make):

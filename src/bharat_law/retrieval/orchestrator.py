@@ -54,6 +54,7 @@ from bharat_law.retrieval.types import Candidate, Evidence, Gate, RetrievalResul
 logger = get_logger(__name__)
 
 _TTL_S = 30.0  # how long a moved alias may go unnoticed
+_LEDGER_WAIT_S = .5  # a question does not wait longer for a job that is writing
 _ACT_TIERS = ("t0", "t1")
 _OUTAGES = (grpc.RpcError, ApiException, OSError)  # OSError covers refused connections and timeouts
 
@@ -138,8 +139,10 @@ class Retriever:
         self._vectors = vectors or VectorCache(None, settings)
         self._citer = Citer(settings)
         self._config_hash = config_hash(settings)
+        self._code = code_state()  # now, because the files may change while the program runs
         self._spec = reranker_spec(settings)
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="retrieval")
+        self._vector_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vectors")  # 10 ms of work must not wait behind seconds of reranking
         self._lock = asyncio.Lock()
         self._index: _Index | None = None
         self._ledger: StageLedger | None = None
@@ -147,6 +150,7 @@ class Retriever:
 
     async def close(self) -> None:
         self._pool.shutdown(wait=True)
+        self._vector_pool.shutdown(wait=True)
         if self._index is not None:
             self._index.store.close()
 
@@ -155,13 +159,13 @@ class Retriever:
         search. What is searched may then be newer than the epoch, but never older, and no old result is found under a new epoch."""
         index = await self._live_index()
         records = await asyncio.to_thread(self._records)  # not in the pool of the models: a stored answer must not wait for a search
-        return digest(code_state(), self._config_hash, index.collection, *records, self._today())
+        return digest(self._code, self._config_hash, index.collection, *records, self._today())
 
     def _records(self) -> tuple[object, ...]:
         registry = self._settings.paths.state_dir / "documents.sqlite3"  # publishers, links and dates in the citations
         found = registry.stat() if registry.exists() else None
         if self._ledger is None:
-            self._ledger = stage_ledger(self._settings)
+            self._ledger = stage_ledger(self._settings, wait_s=_LEDGER_WAIT_S)
         return self._ledger.state(), found and (found.st_mtime_ns, found.st_size), self._crosswalk_state()
 
     async def embed_queries(self, texts: Sequence[str]) -> list[np.ndarray]:
@@ -172,7 +176,7 @@ class Retriever:
         async def compute() -> np.ndarray:
             await self._load_embedder()
             assert self._embedder is not None
-            vector: np.ndarray = await self._run(self._embedder.embed_query, text)
+            vector: np.ndarray = await asyncio.get_running_loop().run_in_executor(self._vector_pool, self._embedder.embed_query, text)
             return vector
         return await self._vectors.get(text, compute)
 

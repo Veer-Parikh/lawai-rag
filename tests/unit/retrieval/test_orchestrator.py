@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
+import sqlite3
+import threading
 import time
+from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace
 
@@ -463,6 +467,52 @@ async def test_the_epoch_names_all_that_a_result_depends_on(make, settings):
     retriever._index = None
     with pytest.raises(RetrievalUnavailable):
         await retriever.epoch()
+
+
+async def test_the_epoch_names_the_code_that_is_running(make, monkeypatch):
+    """Files that change under a running program (a git pull) do not change what it computes. Its results must not pass for those of the new code."""
+    monkeypatch.setattr("bharat_law.retrieval.orchestrator.code_state", lambda: "started with this")
+    retriever, _ = make()
+    before = await retriever.epoch()
+    monkeypatch.setattr("bharat_law.retrieval.orchestrator.code_state", lambda: "pulled later")
+    assert await retriever.epoch() == before
+    restarted, _ = make()
+    assert await restarted.epoch() != before
+
+
+async def test_the_epoch_names_the_collection_behind_the_alias(make, settings):
+    retriever, client = make()
+    before = await retriever.epoch()
+    client.aliases = [SimpleNamespace(alias_name="chunks", collection_name="chunks_v1b")]
+    shutil.copy(settings.paths.chunks_dir / "v1.sqlite3", settings.paths.chunks_dir / "v1b.sqlite3")
+    retriever._index = replace(retriever._index, checked_at=float("-inf"))
+    assert await retriever.epoch() != before
+
+
+async def test_the_epoch_does_not_wait_for_a_job_that_holds_the_ledger(make, settings):
+    from bharat_law.ingest.ledger import stage_ledger
+
+    retriever, _ = make()
+    job = sqlite3.connect(stage_ledger(settings).path, isolation_level=None)
+    job.execute("BEGIN EXCLUSIVE")
+    with pytest.raises(sqlite3.OperationalError):
+        await asyncio.wait_for(retriever.epoch(), 5)
+    job.execute("ROLLBACK")
+    job.close()
+    assert await retriever.epoch()
+
+
+async def test_a_vector_does_not_wait_behind_searches(make):
+    """A reworded question needs a vector before its stored answer can be found."""
+    retriever, _ = make()
+    searches_end = threading.Event()
+    busy = [asyncio.create_task(retriever._run(searches_end.wait)) for _ in range(4)]
+    await asyncio.sleep(0)
+    try:
+        assert len(await asyncio.wait_for(retriever.embed_queries(["a reworded question"]), 5)) == 1
+    finally:
+        searches_end.set()
+        await asyncio.gather(*busy)
 
 
 async def test_a_result_with_something_missing_says_so(make):

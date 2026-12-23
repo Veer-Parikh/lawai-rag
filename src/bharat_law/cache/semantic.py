@@ -50,7 +50,7 @@ class SemanticIndex:
             return []
 
         docs = await self._store.call(ask)
-        if not docs:
+        if not docs or not hasattr(docs[0], "result"):  # the second: it expired while Redis was searching, and has no fields any more
             return None
         near = Near(docs[0].result, 1 - float(docs[0].distance))
         return near if near.similarity >= self._threshold - 1e-6 else None  # distances are 32-bit numbers

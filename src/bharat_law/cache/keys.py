@@ -29,11 +29,14 @@ NOT_IN_KEY = frozenset({
     "Dates.phrases", "Dates.rest", "Dates.topic"})
 
 _CODES = "ipc|crpc|iea|bnss|bns|bsa"
-_OPENING = re.compile(r"^(?:(?:please|kindly|explain|describe|define|tell me|give me|show me|what(?:'s| is| are)|(?:the )?(?:meaning|definition) of|the|an?)\s+)+")
-_OF_THE_ACT = re.compile(rf"\bof (?:the )?(?=(?:{_CODES})\b)")
-_WORD = re.compile(r"[^\s.,;:?!'\"()\[\]{}/-]+")  # signs like "<" stay, and so do the vowel signs of Hindi
-_NO_MEANING = {"a", "an", "the", "is", "are", "do", "does", "please"}
-_NOT_PLURAL = {"damages", "customs", "arms", "goods", "news"}  # another meaning than without the "s"
+# What ``wording`` leaves out. It was tried on pairs of questions with another meaning (benchmarks/cache_pairs.yaml).
+_IDIOM = r"(?! (?:few|little|number|charge of)\b) "  # "a few witnesses" are not "few witnesses"
+_ARTICLE = re.compile(rf"(?<!\S)(?:[Tt]he|[Aa]n|a){_IDIOM}")  # a capital "A" inside a question is a person or a class of drugs
+_THE_OR_AN = re.compile(rf"(?<!\S)(?:[Tt]he|[Aa]n){_IDIOM}")
+_PERSON = re.compile(r"(?<![\w'])[b-zB-Z](?![\w'])")  # "if b kills a": where there is a "b", a small "a" can be a person too
+_OPENING = re.compile(r"^(?:(?:please|kindly|explain|describe|define|tell me|give me|show me|what(?:'s| is| are)|(?:meaning|definition) of) )+")
+_ENDING = re.compile(r"(?:[\s?!.\u0964]|\bplease)+$")  # \u0964 ends a sentence in Hindi
+_OF_THE_ACT = re.compile(rf"\bof (?=(?:{_CODES})\b)")
 
 
 def _plain(value: Any) -> Any:
@@ -68,29 +71,25 @@ def code_state() -> str:
     return whole.hexdigest()
 
 
-def _singular(word: str) -> str:
-    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")) and word not in _NOT_PLURAL else word
-
-
-def wording(text: str) -> tuple[str, ...]:
-    """The words that carry the meaning of a question, in their order. Two questions with the same words in another order can be opposites: "can a son
-    claim maintenance from his father". When in doubt a word stays: a search too many costs a second, a wrong answer more."""
-    text = standard(text).lower()
-    short = _OF_THE_ACT.sub("", _OPENING.sub("", text))
-    words = tuple(_singular(w) for w in _WORD.findall(short) if w not in _NO_MEANING)
-    return words or tuple(_WORD.findall(text))
+def wording(text: str) -> str:
+    """The question without politeness, articles, capital letters and the sign at its end. Everything else stays as it was typed, because it can change
+    the meaning: "a woman who is trafficked" and "a woman who trafficked", the terms and the term of bail, 1/2 kg and 1-2 kg, a son and his father in
+    the other order. A search too many costs a second, a wrong answer more."""
+    text = standard(text)
+    short = (_THE_OR_AN if _PERSON.search(text) else _ARTICLE).sub("", text[:1].lower() + text[1:]).lower()
+    return _ENDING.sub("", _OPENING.sub("", _OF_THE_ACT.sub("", short))) or text.lower()
 
 
 def plan_key(epoch: str, plan: QueryPlan) -> str:
     """For everything the retriever takes from a plan. "u/s 302 I.P.C." and "Section 302 IPC" are one plan.
 
-    The text counts as the search sees it: both models ignore capital letters, and for BM25 "304 B" is a section but "304 b" is not."""
+    The text counts as the search sees it: the models that are used by default ignore capital letters, and for BM25 "304 B" is a section but "304 b" is not."""
     return digest("plan", epoch, bm25_text(plan.text).lower(), _fields(plan, without=frozenset({"QueryPlan.text"})))
 
 
 def guard_key(epoch: str, plan: QueryPlan, mode: Literal["entities", "wording"]) -> str:
     """What two *similar* questions must have in common. "entities": provisions, Acts, dates, courts, numbers, intent, filters and doubts.
-    "wording": the meaningful words as well."""
+    "wording": what ``wording`` returns as well."""
     own = _fields(plan, without=frozenset({"QueryPlan.text", "QueryPlan.entities"}))
     entities = _fields(plan.entities, without=frozenset({"Entities.words"}))
     return digest("guard", epoch, own, entities, wording(plan.text) if mode == "wording" else None)

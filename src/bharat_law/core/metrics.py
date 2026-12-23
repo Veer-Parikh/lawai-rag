@@ -34,7 +34,7 @@ INDEX_SECONDS = Histogram(
 )
 
 
-CACHE_REQUESTS = Counter("bl_cache_requests_total", "Cache lookups; an outage counts as error", ["layer", "result"], registry=REGISTRY)
+CACHE_REQUESTS = Counter("bl_cache_requests_total", "Cache lookups (hit, miss, error) and failed writes (not_stored)", ["layer", "result"], registry=REGISTRY)
 CACHE_HIT_SECONDS = Histogram(
     "bl_cache_hit_seconds",
     "From the question to a stored answer",
