@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from bharat_law.core.config import RetrievalSettings
+from bharat_law.retrieval.evidence import build_evidence
+from bharat_law.retrieval.types import SearchFilters
+
+TODAY = date(2026, 12, 22)
+
+
+@pytest.fixture
+def build(library, crosswalk):
+    def run(*candidates, whole=False, **options):
+        collected = collect(*candidates, **options)
+        return collected if whole else collected.evidence
+
+    def collect(*candidates, filters=None, cited=(), min_score=0.0, **options):
+        return build_evidence(list(candidates), library.store, crosswalk, filters or SearchFilters(), RetrievalSettings(),
+                              cited=cited, today=TODAY, min_score=min_score, **options)
+    return run
+
+
+def test_children_become_their_section_once(build, library):
+    evidence = build(library.found("gazette:bns|act:BNS:s103(2)", .9), library.found("gazette:bns|act:BNS:s103(1)", .8))
+    assert [e.anchor for e in evidence] == ["act:BNS:s103"]
+    assert evidence[0].text.startswith("Whoever commits murder") and "group" in evidence[0].text
+    assert evidence[0].score == .9
+    assert evidence[0].matched == ("act:BNS:s103(2)", "act:BNS:s103(1)")
+
+
+def test_the_gazette_copy_is_preferred_and_the_other_named(build, library):
+    evidence = build(library.found("indiacode:BNS|act:BNS:s103(1)"))
+    assert (evidence[0].doc_id, evidence[0].authority) == ("gazette:bns", "gazette")
+    assert evidence[0].also_in == ("indiacode:BNS",)
+
+
+def test_the_preferred_copy_must_pass_the_users_filter(build, library):
+    only = SearchFilters(authorities=("india_code",))
+    assert build(library.found("indiacode:BNS|act:BNS:s103(1)"), filters=only)[0].doc_id == "indiacode:BNS"
+
+
+def test_a_repealed_section_is_labelled_and_brings_its_successor(build, library):
+    old, new = build(library.found("indiacode:IPC|act:IPC:s302"))
+    assert (old.anchor, old.status) == ("act:IPC:s302", "repealed")
+    assert any("2024-07-01" in n for n in old.notes)
+    assert any("BNS s. 103(1)" in n and "not verified" in n for n in old.notes)
+    assert (new.anchor, new.status, new.relation, new.score) == ("act:BNS:s103", "in_force", "successor", None)
+
+
+def test_a_filter_keeps_the_successors_text_out_but_not_its_name(build, library):
+    evidence = build(library.found("indiacode:IPC|act:IPC:s302"), filters=SearchFilters(act_codes=("IPC",)))
+    assert [e.anchor for e in evidence] == ["act:IPC:s302"]
+    assert any("BNS s. 103(1)" in n for n in evidence[0].notes)
+
+
+def test_on_an_earlier_date_the_old_section_is_in_force(build, library):
+    evidence = build(library.found("indiacode:IPC|act:IPC:s302"), filters=SearchFilters(as_of=date(2020, 1, 1)))
+    assert [(e.anchor, e.status) for e in evidence] == [("act:IPC:s302", "in_force")]
+
+
+def test_a_later_insertion_is_undated_while_its_act_was_in_force(build, library):
+    found = library.found("indiacode:IPC|act:IPC:s498A")
+    evidence = build(found, filters=SearchFilters(as_of=date(2020, 1, 1)))
+    assert evidence[0].status == "undated" and any("date" in n for n in evidence[0].notes)
+    assert build(found)[0].status == "repealed"  # today that is certain
+
+
+def test_a_clause_that_never_commenced(build, library):
+    whole = build(library.found("gazette:bns|act:BNS:s106(1)"))[0]
+    assert whole.status == "partly_in_force" and any("106(2)" in n for n in whole.notes)
+    assert build(library.found("gazette:bns|act:BNS:s106(2)"))[0].status == "not_in_force"
+
+
+def test_text_without_a_dated_history_says_so(build, library):
+    coi = build(library.found("indiacode:constitution|act:COI:a21"))[0]
+    assert coi.status == "consolidated_text" and any("2026-12-22" in n for n in coi.notes)
+    assert build(library.found("lci:1|doc:lci:1:p1"))[0].status == "explanatory"
+
+
+def test_a_judgment_on_the_old_law_names_the_new_section(build, library):
+    case = build(library.found("sc:1|sc:1:p4"), cited=("act:IPC:s302",))[-1]  # after the section itself
+    assert case.status == "judgment"
+    assert case.notes[0].startswith("Cites IPC s. 302, now BNS s. 103(1)")
+
+
+def test_weak_matches_are_left_out_when_there_is_a_strong_one(build, library):
+    strong, weak = library.found("gazette:bns|act:BNS:s103(1)", .97), library.found("lci:1|doc:lci:1:p1", .01)
+    assert [e.anchor for e in build(strong, weak, min_score=.5)] == ["act:BNS:s103"]
+    assert [e.anchor for e in build(weak, min_score=.5)] == ["doc:lci:1:p1"]  # the gate decides about this one
+
+
+def test_expansion_stays_within_the_evidence_limit(library, crosswalk):
+    candidates = [library.found(f"indiacode:IPC|act:IPC:s{n}", s) for n, s in (("302", .9), ("304", .8), ("498A", .7))]
+    evidence = build_evidence(candidates, library.store, crosswalk, SearchFilters(), RetrievalSettings(max_evidence=3),
+                              cited=(), today=TODAY, min_score=0).evidence
+    assert len(evidence) == 3 and evidence[0].anchor == "act:IPC:s302"
+
+
+def test_switches(build, library):
+    found = library.found("indiacode:IPC|act:IPC:s302")
+    assert [e.relation for e in build(found, expand=False)] == [None]
+    child = build(library.found("gazette:bns|act:BNS:s103(2)"), small_to_big=False)[0]
+    assert (child.anchor, child.text) == ("act:BNS:s103(2)", "When a group acts!")
+
+
+def test_a_named_section_comes_first_even_if_no_search_found_it(build, library):
+    first, successor, case = build(library.found("sc:1|sc:1:p4"), cited=("act:IPC:s302",))
+    assert (first.anchor, first.score, first.status) == ("act:IPC:s302", None, "repealed")
+    assert successor.anchor == "act:BNS:s103" and case.anchor == "sc:1:p4"
+    assert build(cited=("act:IPC:s999",)) == []
+    assert build(cited=("act:IPC:s302",), exact=False) == []
+
+
+def test_a_named_section_keeps_the_score_of_the_match(build, library):
+    items = build(library.found("indiacode:IPC|act:IPC:s304", .003), cited=("act:IPC:s304",), min_score=.5)
+    assert [(e.anchor, e.score) for e in items if e.relation is None] == [("act:IPC:s304", .003)]
+
+
+def test_weak_matches_do_not_accompany_a_named_section(build, library):
+    items = build(library.found("lci:1|doc:lci:1:p1", .01), cited=("act:IPC:s304",), min_score=.5)
+    assert "doc:lci:1:p1" not in [e.anchor for e in items]
+
+
+def test_a_named_section_repealed_by_then_is_explained_and_its_successor_shown(build):
+    found = build(filters=SearchFilters(as_of=date(2025, 1, 1)), cited=("act:IPC:s302",), whole=True)
+    assert [(e.anchor, e.relation, e.successor_of) for e in found.evidence] == [
+        ("act:BNS:s103", "successor", "act:IPC:s302")]
+    assert "repealed on 2024-07-01" in found.absent["act:IPC:s302"]
+
+
+def test_a_named_section_that_other_filters_exclude_is_explained(build):
+    found = build(filters=SearchFilters(as_of=date(2020, 1, 1)), cited=("act:BNS:s103",), whole=True)
+    assert found.evidence == [] and "not in force before 2024-07-01" in found.absent["act:BNS:s103"]
+    found = build(filters=SearchFilters(tiers=("t3",)), cited=("act:BNS:s103",), whole=True)
+    assert "filters" in found.absent["act:BNS:s103"]
+    assert build(cited=("act:IPC:s999",), whole=True).absent == {}
+
+
+def test_every_named_section_comes_before_any_successor(build):
+    cited = ("act:IPC:s302", "act:IPC:s304", "act:IPC:s497", "act:BNS:s103", "act:BNS:s106")
+    assert [e.anchor for e in build(cited=cited)] == list(cited)
+    more = build(cited=(*cited, "act:COI:a21"), whole=True)
+    assert len(more.evidence) == 5 and "at most 5" in more.absent["act:COI:a21"]
+
+
+def test_a_clause_that_does_not_exist_is_reported(build):
+    found = build(cited=("act:BNS:s103(9)",), whole=True)
+    assert found.evidence[0].anchor == "act:BNS:s103" and found.evidence[0].matched == ()
+    assert found.absent["act:BNS:s103(9)"] == "BNS s. 103 has no clause (9)."
+    assert build(cited=("act:BNS:s103(2)",), whole=True).absent == {}
+
+
+def test_old_wording_is_not_vouched_for(build, library):
+    hit = library.found("indiacode:IPC|act:IPC:s497")
+    then = build(hit, filters=SearchFilters(as_of=date(2010, 1, 1)))[0]
+    assert then.status == "in_force" and not then.wording_known and any("wording" in n for n in then.notes)
+    assert build(hit)[0].wording_known  # the last wording of a repealed Act
+
+
+def test_a_section_struck_down_by_the_supreme_court(build, library):
+    hit = library.found("indiacode:IPC|act:IPC:s497")
+    status = {year: build(hit, filters=SearchFilters(as_of=date(year, 1, 1)))[0] for year in (2018, 2020)}
+    assert status[2018].status == "in_force" and status[2020].status == "struck_down"
+    assert any("Joseph Shine" in n and "2018-09-27" in n for n in status[2020].notes)
+    assert any("Joseph Shine" in n for n in build(hit)[0].notes)  # repealed since, still worth knowing
+
+
+def test_a_gazette_notification_is_not_called_explanatory(build, library):
+    assert build(library.found("gazette:so-850e|doc:gazette:so-850e:p1"))[0].status == "notification"
+
+
+def test_each_mapping_carries_its_own_verification():
+    from dataclasses import replace
+
+    from bharat_law.legal.crosswalk import CrosswalkStore
+    from bharat_law.retrieval.evidence import CrosswalkIndex
+
+    rows = [r for r in CrosswalkStore(":memory:").all() if (r.from_code, r.from_section) == ("IPC", "498A")]
+    note = CrosswalkIndex([replace(rows[0], verified=True), *rows[1:]]).case_note("act:IPC:s498A")
+    assert note.count("mapping not verified") == 1 and note.index(", verified") < note.index("not verified")
+
+
+def test_the_status_of_a_named_clause_is_its_own(build, library):
+    hit = library.found("gazette:bns|act:BNS:s106(2)")
+    assert build(hit, cited=("act:BNS:s106(2)",))[0].status == "not_in_force"
+    assert build(hit, cited=("act:BNS:s106",))[0].status == "partly_in_force"
+
+
+def test_one_document_cannot_fill_the_evidence(build, library):
+    for n in range(2, 7):
+        library.add("sc:1", f"sc:1:p{n * 10}", f"Paragraph {n}.", {"tier": "t3", "authority": "judgment"})
+    assert len(build(*[library.found(f"sc:1|sc:1:p{n * 10}") for n in range(2, 7)])) == 2
+
+
+def test_the_law_keeps_a_place_among_many_judgments(build, library):
+    for n in range(2, 9):
+        library.add(f"sc:{n}", f"sc:{n}:p1", f"Judgment {n}.", {"tier": "t3", "authority": "judgment"})
+    hits = [library.found(f"sc:{n}|sc:{n}:p1", .99) for n in range(2, 9)]
+    law, weak = (library.found("gazette:bns|act:BNS:s103(1)", score) for score in (.8, .1))
+    with_law = [e.anchor for e in build(*hits, law, min_score=.5)]
+    assert len(with_law) == 5 and with_law[-1] == "act:BNS:s103"
+    assert "act:BNS:s103" not in [e.anchor for e in build(*hits, weak, min_score=.5)]
+    assert "act:BNS:s103" not in [e.anchor for e in build(*hits, law, min_score=.5, statute_places=False)]
+
+
+def test_text_added_without_a_match_can_still_be_cut_by_clause(build, library):
+    _, successor = build(library.found("indiacode:IPC|act:IPC:s302"))
+    assert successor.passages == ("Whoever commits murder shall be punished!", "When a group acts!")
+
+
+def test_passages_come_from_the_copy_that_is_shown(build, library):
+    item, = build(library.found("indiacode:BNS|act:BNS:s103(2)"))
+    assert item.doc_id == "gazette:bns" and item.passages == ("When a group acts!",)

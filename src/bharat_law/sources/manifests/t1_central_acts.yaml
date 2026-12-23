@@ -18,10 +18,24 @@ defaults:
     no redistribution
   attribution: IndiaCode Portal, Legislative Department, Ministry of Law and Justice, Government of India
 entries:
-  - {slug: constitution, title: The Constitution of India, doc_type: constitution, match_title: THE CONSTITUTION OF INDIA}
+  # Entries with their own url, publisher and licence were saved from another official site (ADR-0006).
+  - slug: constitution
+    title: "The Constitution of India"
+    doc_type: constitution
+    match_title: THE CONSTITUTION OF INDIA
+    url: https://www.legislative.gov.in/static/uploads/2025/07/95ef471035ee0b5e4e5b1cac3d3584c1.pdf
+    publisher: Legislative Department, Ministry of Law and Justice, Government of India
+    licence: Copy saved by hand from an official Government of India site; personal research use, no redistribution
+    attribution: Legislative Department, Ministry of Law and Justice, Government of India
   - {slug: ndps-act-1985, title: "The Narcotic Drugs and Psychotropic Substances Act, 1985", match_title: NARCOTIC DRUGS AND PSYCHOTROPIC SUBSTANCES ACT}
   - {slug: arms-act-1959, title: "The Arms Act, 1959", match_title: "THE ARMS ACT, 1959"}
-  - {slug: pc-act-1988, title: "The Prevention of Corruption Act, 1988", match_title: PREVENTION OF CORRUPTION ACT}
+  - slug: pc-act-1988
+    title: "The Prevention of Corruption Act, 1988"
+    match_title: PREVENTION OF CORRUPTION ACT
+    url: https://documents.doptcirculars.nic.in/D2/D02ser/Prevention%20of%20Corruption%20Act%201988%20-%20%20English%20VersionRghdD.pdf
+    publisher: Department of Personnel and Training, Government of India
+    licence: Copy saved by hand from an official Government of India site; personal research use, no redistribution
+    attribution: Department of Personnel and Training, Government of India
   - {slug: pocso-act-2012, title: "The Protection of Children from Sexual Offences Act, 2012", match_title: PROTECTION OF CHILDREN FROM SEXUAL OFFENCES ACT}
   - {slug: uapa-1967, title: "The Unlawful Activities (Prevention) Act, 1967", match_title: UNLAWFUL ACTIVITIES (PREVENTION) ACT}
   - {slug: pmla-2002, title: "The Prevention of Money-laundering Act, 2002", match_title: PREVENTION OF MONEY-LAUNDERING ACT}
@@ -33,9 +47,21 @@ entries:
   - {slug: probation-of-offenders-act-1958, title: "The Probation of Offenders Act, 1958", match_title: PROBATION OF OFFENDERS ACT}
   - {slug: ni-act-1881, title: "The Negotiable Instruments Act, 1881", match_title: NEGOTIABLE INSTRUMENTS ACT}
   - {slug: mv-act-1988, title: "The Motor Vehicles Act, 1988", domain: criminal, match_title: "THE MOTOR VEHICLES ACT, 1988"}
-  - {slug: explosive-substances-act-1908, title: "The Explosive Substances Act, 1908", match_title: EXPLOSIVE SUBSTANCES ACT}
+  - slug: explosive-substances-act-1908
+    title: "The Explosive Substances Act, 1908"
+    match_title: EXPLOSIVE SUBSTANCES ACT
+    url: https://licensing.delhipolice.gov.in/V2/GetActsnRulesPDFPdf?fileName=15945_The%20Explosive%20Substances%20Act%201908.pdf
+    publisher: Delhi Police Licensing Unit
+    licence: Copy saved by hand from an official Government of India site; personal research use, no redistribution
+    attribution: Delhi Police Licensing Unit
   - {slug: itpa-1956, title: "The Immoral Traffic (Prevention) Act, 1956", match_title: IMMORAL TRAFFIC (PREVENTION) ACT}
   - {slug: official-secrets-act-1923, title: "The Official Secrets Act, 1923", match_title: OFFICIAL SECRETS ACT}
-  - {slug: crpc-identification-act-2022, title: "The Criminal Procedure (Identification) Act, 2022", match_title: CRIMINAL PROCEDURE (IDENTIFICATION) ACT}
+  - slug: crpc-identification-act-2022
+    title: "The Criminal Procedure (Identification) Act, 2022"
+    match_title: CRIMINAL PROCEDURE (IDENTIFICATION) ACT
+    url: https://www.mha.gov.in/files/documents/TheCriminalProcedure%28Identification%29Act2022_13092024.pdf
+    publisher: Ministry of Home Affairs, Government of India
+    licence: Copy saved by hand from an official Government of India site; personal research use, no redistribution
+    attribution: Ministry of Home Affairs, Government of India
   - {slug: extradition-act-1962, title: "The Extradition Act, 1962", match_title: "THE EXTRADITION ACT, 1962"}
   - {slug: cpc-1908, title: "The Code of Civil Procedure, 1908", match_title: CODE OF CIVIL PROCEDURE}

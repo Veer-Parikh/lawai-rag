@@ -10,6 +10,7 @@ from bharat_law.core.clients import Clients
 from bharat_law.core.config import Settings
 from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.legal.store import DocumentStore
+from bharat_law.retrieval.orchestrator import Retriever
 from bharat_law.workspace.matters import MatterStore
 
 _lock = threading.Lock()
@@ -24,6 +25,11 @@ def get_app_settings(request: Request) -> Settings:
 def get_clients(request: Request) -> Clients:
     clients: Clients = request.app.state.clients
     return clients
+
+
+def get_retriever(request: Request) -> Retriever:
+    retriever: Retriever = request.app.state.retriever
+    return retriever
 
 
 def catalog_path(settings: Settings) -> Path:

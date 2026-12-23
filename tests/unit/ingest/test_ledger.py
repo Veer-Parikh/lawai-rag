@@ -21,3 +21,13 @@ def test_latest_mark_wins_and_failures_are_listed(tmp_path):
 
 def test_stage_ledger_lives_in_state_dir(settings):
     assert stage_ledger(settings).path == settings.paths.state_dir / "ingest_ledger.sqlite3"
+
+
+def test_done_keys_and_forget(ledger):
+    ledger.mark("a@chunks_v1", "upsert", "ok", sha256="1")
+    ledger.mark("a@chunks_v2", "upsert", "ok", sha256="2")
+    ledger.mark("b@chunks_v1", "upsert", "failed")
+    ledger.mark("a@chunks_v1", "embed", "ok", sha256="3")
+    assert ledger.done_keys("upsert") == {"a@chunks_v1": "1", "a@chunks_v2": "2"}
+    ledger.forget("upsert", "@chunks_v1")
+    assert ledger.done_keys("upsert") == {"a@chunks_v2": "2"} and ledger.done_keys("embed") == {"a@chunks_v1": "3"}

@@ -14,19 +14,19 @@ defaults:
 entries:
   - slug: bns-act-45-of-2023
     title: The Bharatiya Nyaya Sanhita, 2023 (No. 45 of 2023), Gazette of India Extraordinary, Part II, Section 1
-    url: https://egazette.gov.in/
+    url: https://egazette.gov.in/WriteReadData/2023/250883.pdf
     match_title: "(No. 45 of 2023)"
     publication_date: 2023-12-25
     doc_type: act
   - slug: bnss-act-46-of-2023
     title: The Bharatiya Nagarik Suraksha Sanhita, 2023 (No. 46 of 2023), Gazette of India Extraordinary, Part II, Section 1
-    url: https://egazette.gov.in/
+    url: https://egazette.gov.in/WriteReadData/2023/250884.pdf
     match_title: "(No. 46 of 2023)"
     publication_date: 2023-12-25
     doc_type: act
   - slug: bsa-act-47-of-2023
     title: The Bharatiya Sakshya Adhiniyam, 2023 (No. 47 of 2023), Gazette of India Extraordinary, Part II, Section 1
-    url: https://egazette.gov.in/
+    url: https://egazette.gov.in/WriteReadData/2023/250882.pdf
     match_title: "(No. 47 of 2023)"
     publication_date: 2023-12-25
     doc_type: act
@@ -37,11 +37,11 @@ entries:
     publication_date: 2024-02-23
   - slug: so-849e-bsa-commencement
     title: S.O. 849(E), Ministry of Home Affairs, commencement of the Bharatiya Sakshya Adhiniyam, 2023
-    url: https://egazette.gov.in/
+    url: https://egazette.gov.in/WriteReadData/2024/252352.pdf
     match_title: S.O. 849(E)
     publication_date: 2024-02-23
   - slug: so-850e-bns-commencement
     title: S.O. 850(E), Ministry of Home Affairs, commencement of the Bharatiya Nyaya Sanhita, 2023
-    url: https://egazette.gov.in/
+    url: https://egazette.gov.in/WriteReadData/2024/252353.pdf
     match_title: S.O. 850(E)
     publication_date: 2024-02-23

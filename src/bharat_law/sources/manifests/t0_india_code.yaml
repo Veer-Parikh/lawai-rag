@@ -44,8 +44,12 @@ entries:
     extra: {item_uuid: 972afbe0-a2de-415d-9df5-8d70038056ad, act_number: "45"}
   - slug: CrPC
     title: The Code of Criminal Procedure, 1973 (repealed by Act 46 of 2023)
-    url: https://indiacode.gov.in/items/973d60aa-105c-4a2f-94f1-7640f0b5d6a7
-    expected_filename: 1974-2.pdf
+    # Saved from the government's S3WaaS file host, not India Code (ADR-0006); the UUID below is the Act's India Code item.
+    url: https://cdnbbsr.s3waas.gov.in/s3ec044a11654ad1e1e48352252859ff30/uploads/2023/11/2023110156.pdf
+    expected_filename: 2023110156.pdf
+    publisher: Government of India (S3WaaS file host; the department is not identified)
+    licence: Copy saved by hand from an official Government of India site; personal research use, no redistribution
+    attribution: Government of India (S3WaaS file host)
     match_title: CODE OF CRIMINAL PROCEDURE
     extra: {item_uuid: 973d60aa-105c-4a2f-94f1-7640f0b5d6a7, act_number: "2"}
   - slug: IEA

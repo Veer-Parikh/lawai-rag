@@ -84,3 +84,16 @@ def test_catalog_build_job_reports_skipped_acts(isolated, client):
         time.sleep(0.05)
     assert job["status"] == "completed"
     assert job["result"][0]["status"] == "skipped"
+
+
+def test_consolidated_text_is_not_labelled_india_code(isolated, client):
+    """The CrPC copy comes from another government site (ADR-0006), so the label may not name India Code."""
+    catalog_store(isolated).upsert(LegalDocument(
+        document_id="crpc-1973", title="Code of Criminal Procedure, 1973", act_code="CrPC",
+        source_url="https://www.indiacode.nic.in/", publisher="Legislative Department",
+        status=DocumentStatus.REPEALED,
+        provisions=[ProvisionVersion("crpc-1973-s154", "154", "Information in cognizable cases",
+                                     "(1) Every information.", date(1974, 4, 1), page_anchor="page 70")],
+        source_authority="india_code",
+    ))
+    assert client.get("/provisions/CrPC/154").json()["extracted_from"] == "Official consolidated PDF"

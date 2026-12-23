@@ -26,6 +26,9 @@ DEFAULT_ALLOWED_HOSTS: frozenset[str] = frozenset(
         "sansad.in",
         "wbja.nic.in",
         "calcuttahighcourt.gov.in",
+        "legislative.gov.in",
+        "documents.doptcirculars.nic.in",
+        "licensing.delhipolice.gov.in",
         "indian-supreme-court-judgments.s3.amazonaws.com",
         "indian-high-court-judgments.s3.amazonaws.com",
     }
@@ -45,7 +48,7 @@ class AccessPolicy:
     host: str
     access: Literal["automated", "manual"]
     terms_url: str
-    terms_read: date
+    terms_read: date | None  # None: not read, so the host stays manual
     attribution: str
     note: str = ""
 

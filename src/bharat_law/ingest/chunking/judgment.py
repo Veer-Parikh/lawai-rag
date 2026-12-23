@@ -1,0 +1,90 @@
+"""Chunking of judgments: paragraph-aware rolling windows, with the reporter's headnote kept apart."""
+from __future__ import annotations
+
+import re
+from collections import Counter
+
+from bharat_law.core.config import Settings
+from bharat_law.ingest.chunking.windows import (
+    PROSE_VERSION,
+    ChunkBuilder,
+    CountTokens,
+    Segment,
+    add_prose,
+    base_payload,
+)
+from bharat_law.ingest.documents import DocumentRecord
+from bharat_law.ingest.models import Chunked
+
+# Law-report furniture (a longer line has text of the judgment run into the head, and is kept): margin letters A-H, page numbers, "102 SUPREME COURT REPORTS [2022] 10 S.C.R."
+_NOISE = re.compile(
+    r"^\s*(?:[A-H]|\d{1,4}\s?[A-H]?|.{0,60}SUPREME\s+COURT\s+REPORTS.{0,60}|\[\d{4}\][\s\dA-Za-z.()]{0,20}S\.?\s?C\.?\s?R\.?[\s\dA-H]*)\s*$"
+)
+_BODY_START = re.compile(r"\b[A-Z]+\s+JURISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
+_PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")
+_MAX_TITLE = 160
+_EDGE_LINES = 2
+
+
+def _running_head_key(line: str) -> str:
+    return re.sub(r"[\s\d]+", " ", line).strip().rstrip("ABCDEFGH ").strip()
+
+
+def clean_pages(pages: list[str]) -> list[str]:
+    """Drop margin letters, page numbers and running heads (first or last lines that repeat on three or more pages)."""
+    split = [[line for line in page.split("\n") if line.strip() and not _NOISE.match(line)] for page in pages]
+    seen: Counter[str] = Counter()
+    for lines in split:
+        seen.update({_running_head_key(line) for line in lines[:_EDGE_LINES] + lines[-_EDGE_LINES:]})
+    heads = {key for key, count in seen.items() if count >= 3 and len(key) >= 6}
+    result = []
+    for lines in split:
+        edges = {*range(min(_EDGE_LINES, len(lines))), *range(max(0, len(lines) - _EDGE_LINES), len(lines))}
+        result.append("\n".join(line for i, line in enumerate(lines)
+                                if not (i in edges and _running_head_key(line) in heads)))
+    return result
+
+
+def _segments(judgment_id: str, pages: list[str], *, headnotes: bool) -> list[Segment]:
+    """Lines grouped by anchor: the page in the headnote and before paragraph 1, then the paragraph."""
+    start = _BODY_START.search("\n".join(pages))
+    body_from = start.start() if start else 0
+    segments: list[tuple[str, str, list[str]]] = []
+    offset = paragraph = 0
+    for page_number, page in enumerate(pages, start=1):
+        for line in page.split("\n"):
+            in_body = offset + len(line) >= body_from
+            offset += len(line) + 1
+            numbered = _PARAGRAPH.match(line) if in_body else None
+            if numbered and 1 <= int(numbered.group(1)) - paragraph <= 3:
+                paragraph = int(numbered.group(1))
+            anchor = f"{judgment_id}:p{paragraph}" if paragraph else f"{judgment_id}:pg{page_number}"
+            kind = "body" if in_body or not headnotes else "headnote"
+            if not segments or segments[-1][:2] != (anchor, kind):
+                segments.append((anchor, kind, []))
+            segments[-1][2].append(line)
+    return [Segment("\n".join(lines), anchor, kind) for anchor, kind, lines in segments]
+
+
+def _with_base_sections(cited: tuple[str, ...]) -> list[str]:
+    """``act:BNS:s103(1)`` also counts as a citation of ``act:BNS:s103``."""
+    result: dict[str, None] = {}
+    for anchor in cited:
+        result.setdefault(anchor, None)
+        result.setdefault(anchor.split("(")[0], None)
+    return list(result)
+
+
+def chunk_judgment(record: DocumentRecord, pages: list[str], *, settings: Settings, count_tokens: CountTokens,
+                   corpus_version: str) -> Chunked:
+    year = record.decision_date.year if record.decision_date else None
+    title = record.title[:_MAX_TITLE]
+    payload = {**base_payload(record), "court": record.court, "year": year,
+               "decision_date": record.decision_date.isoformat() if record.decision_date else None,
+               "cited_sections": _with_base_sections(record.cited_sections)}
+    builder = ChunkBuilder(record, chunker=f"judgment-{settings.flags.chunking.judgment}-{PROSE_VERSION}",
+                           corpus_version=corpus_version, context_header=settings.flags.chunking.context_header)
+    add_prose(builder, _segments(record.doc_id, clean_pages(pages), headnotes=settings.flags.chunking.headnotes),
+              header=" › ".join(str(part) for part in (title, record.court, year) if part), title=title,
+              payload={k: v for k, v in payload.items() if v is not None}, settings=settings, count_tokens=count_tokens)
+    return builder.result()

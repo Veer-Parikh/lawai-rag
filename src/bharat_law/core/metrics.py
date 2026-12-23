@@ -17,8 +17,19 @@ STAGE_ERRORS = Counter("bl_stage_errors_total", "Pipeline stage errors", ["stage
 
 INGEST_DOCUMENTS = Counter(
     "bl_ingest_documents_total",
-    "Documents handled by the acquisition and normalisation stages",
+    "Documents handled by the ingestion stages",
     ["tier", "stage", "status"],
+    registry=REGISTRY,
+)
+
+
+INGEST_VECTORS = Counter("bl_ingest_vectors_total", "Dense vectors computed or reused", ["result"], registry=REGISTRY)
+INDEX_POINTS = Counter("bl_index_points_total", "Points upserted into Qdrant", ["tier"], registry=REGISTRY)
+INDEX_SECONDS = Histogram(
+    "bl_index_seconds",
+    "Duration of the indexing steps",
+    ["step"],
+    buckets=(1, 5, 15, 60, 300, 900, 3600, 14400),
     registry=REGISTRY,
 )
 

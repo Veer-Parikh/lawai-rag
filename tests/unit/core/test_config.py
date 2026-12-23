@@ -72,3 +72,17 @@ def test_sources_and_ingest_defaults():
     assert s.paths.cache_dir == s.paths.data_dir / "cache"
     assert s.flags.ingest.ocr_fallback is True and s.flags.ingest.strip_boilerplate is True
     assert s.ingest.min_chars_per_page == 25
+
+
+def test_chunking_and_index_defaults():
+    s = Settings(_env_file=None)
+    assert s.paths.chunks_dir == s.paths.data_dir / "chunks"
+    assert s.paths.vectors_dir == s.paths.data_dir / "vectors"
+    assert s.index.alias == "chunks" and s.index.max_chunks == 3_000_000
+    assert s.chunking.child_tokens == 300 and s.chunking.overlap_tokens == 60
+
+
+def test_overlap_must_be_smaller_than_the_chunk(monkeypatch):
+    monkeypatch.setenv("BL_CHUNKING__CHILD_TOKENS", "50")
+    with pytest.raises(ValidationError):
+        Settings()

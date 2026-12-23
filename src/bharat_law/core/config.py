@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Any, get_args
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from bharat_law.core.flags import Flags
@@ -49,6 +49,21 @@ class PathSettings(BaseModel):
         return self.data_dir / "inbox"
 
     @property
+    def chunks_dir(self) -> Path:
+        """Parent/chunk stores, one SQLite file per corpus version."""
+        return self.data_dir / "chunks"
+
+    @property
+    def vectors_dir(self) -> Path:
+        """Dense vectors keyed by the hash of the embedded text, one SQLite file per model."""
+        return self.data_dir / "vectors"
+
+    @property
+    def models_dir(self) -> Path:
+        """Downloaded model files (pinned revisions)."""
+        return self.data_dir / "models"
+
+    @property
     def cache_dir(self) -> Path:
         """Short-lived caches (e.g. API listings); safe to delete."""
         return self.data_dir / "cache"
@@ -74,6 +89,62 @@ class SourcesSettings(BaseModel):
 class IngestSettings(BaseModel):
     normalize_workers: int = Field(default=6, ge=1)
     min_chars_per_page: int = Field(default=25, ge=0)  # fewer non-space characters = an empty page
+
+
+class ChunkingSettings(BaseModel):
+    """Chunk sizes in embedder tokens (Phase 2). Which strategy runs is a flag: ``Flags.chunking``."""
+
+    child_tokens: int = Field(default=300, ge=1, le=480)
+    overlap_tokens: int = Field(default=60, ge=0)
+    parent_tokens: int = Field(default=1500, ge=100)
+    statute_child_tokens: int = Field(default=400, ge=1, le=480)
+    baseline_tokens: int = Field(default=400, ge=1, le=480)
+    baseline_overlap: int = Field(default=50, ge=0)
+
+    @model_validator(mode="after")
+    def _overlap_below_size(self) -> ChunkingSettings:
+        if self.overlap_tokens >= self.child_tokens or self.baseline_overlap >= self.baseline_tokens:
+            raise ValueError("an overlap must be smaller than its chunk size")
+        return self
+
+
+class EmbedSettings(BaseModel):
+    workers: int = Field(default=4, ge=1)  # processes with one ONNX thread each: fastest on a 4-core CPU
+    batch_size: int = Field(default=8, ge=1)
+    query_cache_size: int = Field(default=2048, ge=0)
+
+
+class IndexSettings(BaseModel):
+    corpus_version: str = Field(default="v1", pattern=r"^v\d+$")
+    alias: str = "chunks"
+    max_chunks: int = Field(default=3_000_000, ge=1)  # corpus cap (rule R8)
+    upsert_batch: int = Field(default=256, ge=1)
+    upsert_workers: int = Field(default=2, ge=1)
+    hnsw_m: int = Field(default=16, ge=4)
+    hnsw_ef_construct: int = Field(default=128, ge=4)
+    timeout_s: int = Field(default=120, ge=1)  # bulk writes and index builds, not queries
+
+
+class RetrievalSettings(BaseModel):
+    """Sizes and limits of the search pipeline (Phase 4). Which techniques run is a flag: ``Flags.retrieval``."""
+
+    per_search: int = Field(default=50, ge=1)  # results asked from each of dense and BM25
+    candidates: int = Field(default=30, ge=1)  # kept after fusion and given to the reranker
+    statute_candidates: int = Field(default=10, ge=0)  # of those, places kept for sections of Acts
+    rerank_top: int = Field(default=8, ge=1)
+    rrf_k: int = Field(default=60, ge=1)
+    dense_weight: float = Field(default=0.5, ge=0, le=1)  # weighted fusion only
+    hnsw_ef: int = Field(default=128, ge=1)
+    postfilter_factor: int = Field(default=5, ge=1)  # extra results fetched when filtering afterwards
+    rerank_max_tokens: int = Field(default=256, ge=16, le=512)
+    rerank_batch: int = Field(default=8, ge=1)
+    skip_margin: float = Field(default=0.2, ge=0, le=1)  # lead of BM25's first result over its second
+    skip_check: int = Field(default=3, ge=1)  # scored for the evidence gate even when reranking is skipped
+    max_expansions: int = Field(default=2, ge=0)
+    max_evidence: int = Field(default=5, ge=1)
+    max_per_document: int = Field(default=2, ge=1)  # passages of one judgment or report
+    context_tokens: int = Field(default=2500, ge=100)
+    threads: int = Field(default=4, ge=1)  # per model call
 
 
 class GeminiSettings(BaseModel):
@@ -134,6 +205,10 @@ class Settings(BaseSettings):
     auth: AuthSettings = AuthSettings()
     sources: SourcesSettings = SourcesSettings()
     ingest: IngestSettings = IngestSettings()
+    chunking: ChunkingSettings = ChunkingSettings()
+    embed: EmbedSettings = EmbedSettings()
+    index: IndexSettings = IndexSettings()
+    retrieval: RetrievalSettings = RetrievalSettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()
 

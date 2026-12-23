@@ -1,0 +1,303 @@
+"""The retrieval pipeline: question in, labelled evidence and a verdict out.
+
+    index -> embed -> dense + bm25 -> fuse -> rerank -> expand -> trim -> gate
+
+The searches run twice: over everything, and over the Acts alone, which keep some places among the candidates. Judgments
+outnumber sections of Acts by far, and would push the law itself out (rule R1).
+
+Every step is a ``stage("retrieve.<step>")`` and a number in ``timings_ms``. Models and SQLite run in worker threads, so
+the event loop stays free. Any step can be switched off in ``Flags.retrieval``.
+"""
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, replace
+from datetime import date
+from typing import Any, Protocol
+
+import grpc
+import numpy as np
+from qdrant_client import AsyncQdrantClient
+from qdrant_client.http.exceptions import ApiException
+
+from bharat_law.core.config import Settings, config_hash
+from bharat_law.core.logging import get_logger
+from bharat_law.core.tracing import stage
+from bharat_law.ingest.embedder import CountTokens
+from bharat_law.ingest.parent_store import ParentStore, parent_store
+from bharat_law.legal.crosswalk import CrosswalkRow
+from bharat_law.query.types import QueryPlan
+from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evidence
+from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
+from bharat_law.retrieval.gate import assess
+from bharat_law.retrieval.qdrant_store import embedder_id
+from bharat_law.retrieval.rerank import can_skip, make_reranker, reranker_spec
+from bharat_law.retrieval.search import Searcher
+from bharat_law.retrieval.trim import trim
+from bharat_law.retrieval.types import Candidate, Evidence, RetrievalResult, SearchFilters
+
+logger = get_logger(__name__)
+
+_TTL_S = 30.0  # how long a moved alias, or an edited crosswalk row, may go unnoticed
+_ACT_TIERS = ("t0", "t1")
+_OUTAGES = (grpc.RpcError, ApiException, OSError)  # OSError covers refused connections and timeouts
+
+
+class RetrievalUnavailable(RuntimeError):
+    """Search cannot run now. The message names the missing part and never contains the question."""
+
+
+class QueryEmbedder(Protocol):
+    def embed_query(self, text: str) -> np.ndarray: ...
+
+
+class PairScorer(Protocol):
+    def score(self, query: str, texts: Sequence[str]) -> list[float]: ...
+
+
+@dataclass(frozen=True)
+class _Index:
+    collection: str
+    corpus_version: str
+    store: ParentStore
+    checked_at: float
+
+
+def _acts_only(filters: SearchFilters) -> SearchFilters | None:
+    """The filters narrowed to Acts; None if they already leave only Acts, or none at all."""
+    acts = tuple(t for t in filters.tiers if t in _ACT_TIERS)
+    if filters.tiers and len(acts) in (0, len(filters.tiers)):
+        return None
+    if filters.act_codes or filters.sections or filters.courts or filters.cited_sections:
+        return None
+    if filters.year_from is not None or filters.year_to is not None:  # judgments have years, sections do not
+        return None
+    return filters.model_copy(update={"tiers": acts or _ACT_TIERS})
+
+
+def _with_places(everything: Sequence[Candidate], statutes: Sequence[Candidate], *, places: int,
+                 limit: int) -> list[Candidate]:
+    """The best ``limit`` candidates, among them the best ``places`` chunks of Acts."""
+    merged = drop_copies([*everything, *(s for s in statutes if s.chunk_id not in {c.chunk_id for c in everything})])
+    kept = {c.anchor for c in drop_copies(statutes)[:places]}
+    free = limit - sum(c.anchor in kept for c in merged)
+    result = []
+    for candidate in merged:
+        if candidate.anchor in kept:
+            result.append(candidate)
+        elif free > 0:
+            result.append(candidate)
+            free -= 1
+    return result
+
+
+class Retriever:
+    """One per process. Models load on the first search unless they are passed in."""
+
+    def __init__(self, client: AsyncQdrantClient, settings: Settings, *, crosswalk: Callable[[], Sequence[CrosswalkRow]],
+                 embedder: QueryEmbedder | None = None, reranker: PairScorer | None = None,
+                 count_tokens: CountTokens | None = None, today: Callable[[], date] = date.today) -> None:
+        self._client, self._settings = client, settings
+        self._flags, self._limits = settings.flags.retrieval, settings.retrieval
+        self._crosswalk, self._today = crosswalk, today
+        self._embedder, self._reranker, self._count_tokens = embedder, reranker, count_tokens
+        self._config_hash = config_hash(settings)
+        self._spec = reranker_spec(settings)
+        self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="retrieval")
+        self._lock = asyncio.Lock()
+        self._index: _Index | None = None
+        self._mapping: tuple[CrosswalkIndex, float] | None = None
+
+    async def close(self) -> None:
+        self._pool.shutdown(wait=True)
+        if self._index is not None:
+            self._index.store.close()
+
+    async def retrieve(self, plan: QueryPlan) -> RetrievalResult:
+        timings: dict[str, float] = {}
+        warnings: list[str] = []
+
+        @contextmanager
+        def timed(name: str) -> Iterator[Any]:
+            started = time.perf_counter()
+            with stage(f"retrieve.{name}") as span:
+                yield span
+            timings[name] = round((time.perf_counter() - started) * 1000, 2)
+
+        started = time.perf_counter()
+        with stage("retrieve", query_hash=plan.raw_hash, config_hash=self._config_hash) as span:
+            with timed("index"):
+                index = await self._live_index()
+                await self._load_models()
+            lists, fused = await self._search(plan, index, timed)
+            with timed("load"):
+                chunks = await self._run(index.store.get_chunks, [c.chunk_id for c in fused])
+            if missing := len(fused) - len(chunks):
+                warnings.append(f"{missing} result{'s' if missing > 1 else ''} left out: the index and the chunk store are "
+                                "out of step.")
+                logger.warning("%d of %d results have no row in the %s chunk store", missing, len(fused), index.corpus_version)
+            fused = [c for c in fused if c.chunk_id in chunks]
+
+            skip = self._flags.rerank == "policy" and can_skip(lists.get("dense", []), lists.get("bm25", []),
+                                                               margin=self._limits.skip_margin)
+            candidates = fused
+            if self._flags.rerank != "never" and fused:
+                pool = fused[:self._limits.skip_check] if skip else fused
+                with timed("rerank") as inner:
+                    inner.set_attribute("candidates", len(pool))
+                    candidates = await self._rerank(plan.text, pool, [chunks[c.chunk_id].embed_text for c in pool])
+            with timed("expand"):
+                collected: Collected = await self._run(self._expand, candidates, index.store, plan)
+                evidence = collected.evidence
+            with timed("trim"):
+                if self._flags.trim:
+                    kept = await self._run(self._trim, evidence, plan.text)
+                    if len(kept) < len(evidence):
+                        warnings.append(f"{len(evidence) - len(kept)} piece(s) of evidence did not fit the size limit.")
+                    evidence = kept
+            with timed("gate"):
+                gate = assess(evidence, plan.cited, spec=self._spec, as_of=plan.filters.as_of,
+                              absent=collected.absent, unknown_act=plan.unknown_act)
+            span.set_attribute("tier", gate.tier)
+            span.set_attribute("evidence", len(evidence))
+        timings["total"] = round((time.perf_counter() - started) * 1000, 2)
+        logger.info("retrieved %d for %s: %s in %.0f ms", len(evidence), plan.raw_hash[:12], gate.tier, timings["total"])
+        return RetrievalResult(candidates=candidates[:self._limits.rerank_top], evidence=evidence, gate=gate, timings_ms=timings,
+                               config_hash=self._config_hash, corpus_version=index.corpus_version,
+                               reranked=self._flags.rerank != "never" and not skip and bool(fused),
+                               warnings=tuple(warnings), lists=lists)
+
+    async def _run(self, function: Callable[..., Any], *args: Any) -> Any:
+        return await asyncio.get_running_loop().run_in_executor(self._pool, function, *args)
+
+    async def _ask(self, request: Awaitable[Any]) -> Any:
+        try:
+            return await request
+        except _OUTAGES as exc:
+            logger.warning("Qdrant request failed: %s", type(exc).__name__)
+            raise RetrievalUnavailable(f"Qdrant did not answer ({type(exc).__name__}).") from exc
+
+    async def _live_index(self) -> _Index:
+        """The collection behind the alias and the chunk store of the same corpus version."""
+        async with self._lock:
+            current = self._index
+            if current is not None and time.monotonic() - current.checked_at < _TTL_S:
+                return current
+            alias = self._settings.index.alias
+            aliases = (await self._ask(self._client.get_aliases())).aliases
+            collection = next((a.collection_name for a in aliases if a.alias_name == alias), None)
+            if collection is None:
+                raise RetrievalUnavailable("There is no published index yet (run bharat_law.ingest.index).")
+            if current is not None and current.collection == collection:
+                self._index = replace(current, checked_at=time.monotonic())
+                return self._index
+            metadata = (await self._ask(self._client.get_collection(collection))).config.metadata or {}
+            if f"{metadata.get('embedder')}@{metadata.get('embedder_revision')}" != embedder_id(self._settings):
+                raise RetrievalUnavailable(f"{collection} was built with another embedding model than the configured one.")
+            version = collection.removeprefix(f"{alias}_")
+            try:
+                store = parent_store(self._settings, version, read_only=True)
+            except FileNotFoundError as exc:
+                raise RetrievalUnavailable(f"The chunk store {version} for {collection} is missing.") from exc
+            # an older store stays open: searches that started before the switch still read from it
+            self._index = _Index(collection, version, store, time.monotonic())
+            return self._index
+
+    async def _load(self, name: str, make: Callable[[], Any]) -> Any:
+        """The first search may have to download a model; whatever goes wrong there is an outage, not a bug in the request."""
+        try:
+            return await self._run(make)
+        except Exception as exc:
+            logger.exception("loading the %s failed", name)
+            raise RetrievalUnavailable(f"The {name} could not be loaded ({type(exc).__name__}).") from exc
+
+    async def _load_models(self) -> None:
+        async with self._lock:
+            if self._embedder is None and self._flags.mode != "bm25":
+                from bharat_law.ingest.embedder import make_embedder
+
+                self._embedder = await self._load("embedding model", lambda: make_embedder(self._settings, threads=self._limits.threads))
+            if self._reranker is None and self._flags.rerank != "never":
+                self._reranker = await self._load("reranker", lambda: make_reranker(self._settings))
+            if self._count_tokens is None and self._flags.trim:
+                from bharat_law.ingest.embedder import token_counter
+
+                self._count_tokens = await self._load("tokenizer", lambda: token_counter(self._settings))
+
+    async def _search(self, plan: QueryPlan, index: _Index,
+                      timed: Callable[[str], Any]) -> tuple[dict[str, list[Candidate]], list[Candidate]]:
+        """The separate lists (when there are any) and the fused, de-duplicated top."""
+        searcher = Searcher(self._client, index.collection, self._settings)
+        mode = self._flags.mode
+        vector: Any = None
+        if mode != "bm25":
+            assert self._embedder is not None
+            with timed("embed"):
+                vector = await self._run(self._embedder.embed_query, plan.text)
+
+        async def dense(filters: SearchFilters) -> list[Candidate]:
+            return await self._ask(searcher.dense(vector, filters))
+
+        async def bm25(filters: SearchFilters) -> list[Candidate]:
+            return await self._ask(searcher.bm25(plan.text, filters))
+
+        async def fused(filters: SearchFilters, found: dict[str, list[Candidate]] | None = None) -> list[Candidate]:
+            """One fused list; the separate ones go into ``found``. Only the main search (with ``found``) is timed."""
+            if mode == "hybrid" and self._flags.fusion_location == "server":
+                with timed("hybrid") if found is not None else nullcontext():
+                    return await self._ask(searcher.server_hybrid(vector, plan.text, filters))
+
+            async def one(name: str) -> list[Candidate]:
+                with timed(name) if found is not None else nullcontext():
+                    return await (dense if name == "dense" else bm25)(filters)
+            names = ["dense", "bm25"] if mode == "hybrid" else [mode]
+            lists = dict(zip(names, await asyncio.gather(*(one(name) for name in names)), strict=True))
+            if found is not None:
+                found.update(lists)
+            if mode == "hybrid" and self._flags.fusion == "weighted":
+                return weighted(lists["dense"], lists["bm25"], dense_weight=self._limits.dense_weight)
+            return rrf(list(lists.values()), k=self._limits.rrf_k)
+
+        async def among_acts(filters: SearchFilters) -> list[Candidate]:
+            with timed("statutes"):
+                return await fused(filters)
+
+        lists: dict[str, list[Candidate]] = {}
+        acts = _acts_only(plan.filters) if self._flags.statute_places and self._limits.statute_candidates else None
+        if acts is None:
+            everything, statutes = await fused(plan.filters, lists), list[Candidate]()
+        else:
+            everything, statutes = await asyncio.gather(fused(plan.filters, lists), among_acts(acts))
+            lists["statutes"] = statutes
+        with timed("fuse"):
+            return lists, _with_places(everything, statutes, places=self._limits.statute_candidates,
+                                       limit=self._limits.candidates)
+
+    async def _rerank(self, query: str, pool: list[Candidate], texts: list[str]) -> list[Candidate]:
+        assert self._reranker is not None
+        scores = await self._run(self._reranker.score, query, texts)
+        scored = [replace(c, score=s, stage="reranked") for c, s in zip(pool, scores, strict=True)]
+        return sorted(scored, key=lambda c: -c.score)
+
+    def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan) -> Collected:
+        scored = self._flags.rerank != "never"
+        collected = build_evidence(candidates, store, self._crosswalk_index(), plan.filters, self._limits, cited=plan.cited,
+                                  today=self._today(), min_score=self._spec.medium if scored else 0.0,
+                                  small_to_big=self._flags.small_to_big, expand=self._flags.expansion,
+                                  exact=self._flags.exact, statute_places=self._flags.statute_places)
+        if scored:
+            return collected
+        return replace(collected, evidence=[replace(e, score=None) for e in collected.evidence])  # fused is not relevant
+
+    def _crosswalk_index(self) -> CrosswalkIndex:
+        if self._mapping is None or time.monotonic() - self._mapping[1] >= _TTL_S:
+            self._mapping = CrosswalkIndex(self._crosswalk()), time.monotonic()
+        return self._mapping[0]
+
+    def _trim(self, evidence: list[Evidence], query: str) -> list[Evidence]:
+        assert self._count_tokens is not None
+        return trim(evidence, query, self._count_tokens, budget=self._limits.context_tokens)

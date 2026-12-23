@@ -21,6 +21,7 @@ checks and Prometheus scrapes never use up a client's budget.
 | GET | `/crosswalk` | public | legal | Old↔new section correspondences (`q`, `code`, `relation`), with a source note |
 | GET | `/provisions/{code}/{section}` | public | legal | Provision text from the catalog |
 | GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision (`on` = status on that date) |
+| POST | `/search` | public | search | Evidence for a question, no LLM (below). 422 for an empty or over-long (2,000 characters) question or an unknown filter; 503 with the reason when Qdrant, the index or the chunk store is missing |
 | GET | `/documents` | public | documents | Document versions in the legal catalog |
 | GET | `/documents/{document_id}` | public | documents | One document summary |
 | GET | `/documents/{from_document_id}/compare/{to_document_id}` | public | documents | Provision-level diff between versions |
@@ -35,7 +36,27 @@ checks and Prometheus scrapes never use up a client's budget.
 | GET | `/admin/sources` | admin | changes | Watched sources (from `sources/manifests/watch.yaml`) with last check and last change, the sources not watched and why, `interval_hours` (`BL_SOURCES__WATCH_INTERVAL_HOURS`, 0 = admin-triggered only) and the latest check job |
 | POST | `/admin/sources/check` | admin | changes | Start a source check job (`{"source_ids": [...]}` optional; 400 for an unwatched id, 409 while one runs) |
 
-**Not served yet** (legacy routes the frontend still calls): `/chat` and `/search` (Phase 7),
+### `POST /search`
+
+`POST`, so that no question ends up in a URL (rule R5). Body: `query`; `filters` (all optional: `tiers`, `authorities`, `doc_types`,
+`domains`, `act_codes`, `sections`, `courts`, `cited_sections`, `year_from`, `year_to`, `as_of`); `debug` (adds `lists`: what each
+search returned).
+
+```json
+{"query": "punishment for murder", "filters": {"as_of": "2020-01-01"}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `gate` | `tier` (`HIGH`, `MEDIUM`, `LOW`), `reasons`, `top_score`. `LOW` means: do not answer from this |
+| `evidence` | Up to 5 items: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `also_in`, `trimmed` |
+| `candidates` | The 8 best chunks after reranking: `anchor`, `doc_id`, `score`, `stage` |
+| `reranked`, `warnings`, `timings_ms`, `config_hash`, `corpus_version` | How the result was made. Show `warnings`: something was left out |
+
+`status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `struck_down`, `consolidated_text`,
+`notification`, `judgment`, `explanatory`; see [data contracts](data-contracts.md).
+
+**Not served yet** (legacy routes the frontend still calls): `/chat` (Phase 7),
 `/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,
 `/admin/review*`, `/admin/evals` (ported or replaced in Phases 7 and 10).
 

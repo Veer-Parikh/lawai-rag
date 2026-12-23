@@ -1,4 +1,4 @@
-"""The per-stage ledger that makes acquisition and normalisation resumable and their failures visible."""
+"""The per-stage ledger that makes every ingestion step resumable and their failures visible."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,7 +8,7 @@ from typing import Literal
 
 from bharat_law.core.config import Settings
 
-Stage = Literal["fetch", "normalize"]
+Stage = Literal["fetch", "normalize", "chunk", "embed", "upsert"]
 StageStatus = Literal["ok", "failed", "skipped"]
 
 _SCHEMA = """
@@ -35,7 +35,7 @@ class StageLedger:
             connection.close()
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.path))
+        return sqlite3.connect(str(self.path), timeout=60)  # several stages may run at once
 
     def mark(self, key: str, stage: Stage, status: StageStatus, *, sha256: str | None = None, detail: str = "") -> None:
         connection = self._connect()
@@ -67,6 +67,27 @@ class StageLedger:
     def done(self, key: str, stage: Stage, sha256: str | None = None) -> bool:
         row = self._row(key, stage)
         return row is not None and row[0] == "ok" and (sha256 is None or row[1] == sha256)
+
+    def done_keys(self, stage: Stage) -> dict[str, str | None]:
+        """Every finished key of a stage with its content hash; one query instead of one per document."""
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                "SELECT key, sha256 FROM stage_ledger WHERE stage = ? AND status = 'ok'", (stage,)
+            ).fetchall()
+        finally:
+            connection.close()
+        return {key: sha for key, sha in rows}
+
+    def forget(self, stage: Stage, key_suffix: str) -> None:
+        """Drop a stage's rows whose key ends with ``key_suffix`` (e.g. those of a deleted collection)."""
+        connection = self._connect()
+        try:
+            with connection:
+                connection.execute("DELETE FROM stage_ledger WHERE stage = ? AND substr(key, -length(?)) = ?",
+                                   (stage, key_suffix, key_suffix))
+        finally:
+            connection.close()
 
     def failures(self, stage: Stage) -> list[tuple[str, str]]:
         connection = self._connect()

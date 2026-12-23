@@ -45,7 +45,10 @@ The target query path is:
 8. build citation-preserving context;
 9. answer only when the evidence gate passes.
 
-Keep Pinecone behind a retrieval adapter while BM25 and HNSW are introduced.
+Since Phase 4 steps 2 to 7 run in `src/bharat_law/retrieval/` (`Retriever.retrieve`, ADR-0008). Two rules on top of ranking:
+a section the question names is looked up, and Acts keep places that judgments cannot take. Step 1 is Phase 5.
+
+Keep Qdrant behind the `retrieval/` interface.
 The interface should expose candidate IDs, scores, source metadata, and
 retrieval stage without leaking vendor-specific response objects.
 
