@@ -3,7 +3,9 @@
     python -I -m bharat_law.ingest.index [--tier t0] [--limit N] [--no-publish]
 
 The first run creates ``chunks_<corpus version>`` with HNSW construction deferred, uploads, and builds the graph once at
-the end. Later runs upsert only what is new or changed into the live collection.
+the end. Later runs upsert only what is new or changed into the live collection. Every run also brings graph, quantization
+and placement of the collection into line with the settings, whatever ``--tier`` or ``--no-publish`` say: after a change
+of those settings Qdrant rebuilds the whole index.
 """
 from __future__ import annotations
 
@@ -44,9 +46,11 @@ from bharat_law.retrieval.qdrant_store import (
     embedder_id,
     enable_indexing,
     ensure_payload_indexes,
+    has_graph,
     make_sync_client,
     payload_schema,
     point_alias,
+    search_params,
     to_point,
 )
 from bharat_law.sources.raw import Tier
@@ -236,8 +240,7 @@ class Indexer:
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
         with _timed(report, "hnsw"):
-            if apply_index_config(self.client, self.collection, self.settings):
-                logger.info("%s: graph, quantization or placement follow the settings now; Qdrant rebuilds its segments", self.collection)
+            apply_index_config(self.client, self.collection, self.settings)
             enable_indexing(self.client, self.collection)  # also after a run that was killed before this line
             self._wait_until_indexed()
         return report
@@ -261,9 +264,11 @@ class Indexer:
         actual = self.client.count(self.collection, exact=True).count
         if actual != expected:
             problems.append(f"{actual} points, expected {expected}")
-        missing = set(payload_schema()) - set(self.client.get_collection(self.collection).payload_schema)
+        info = self.client.get_collection(self.collection)
+        missing = set(payload_schema()) - set(info.payload_schema)
         if missing:
             problems.append(f"payload indexes missing: {', '.join(sorted(missing))}")
+        problems += self._check_graph(info, actual)
         for doc_id in sorted(documents)[:: max(1, len(documents) // _SAMPLE)]:
             problems += self._check_dense(doc_id)
         for query, anchor in ACCEPTANCE:
@@ -283,12 +288,15 @@ class Indexer:
             problems.append(f"{len(missing)} documents are not indexed yet; {live} keeps serving")
         return problems
 
+    def _check_graph(self, info: models.CollectionInfo, points: int) -> list[str]:
+        return [] if has_graph(info, points) else [f"vectors without a graph: only {info.indexed_vectors_count} are indexed, BM25 included, of {points} points"]
+
     def _check_dense(self, doc_id: str) -> list[str]:
         chunk = max(self.store.chunks_for(doc_id), key=lambda c: c.token_count, default=None)
         if chunk is None:
             return [f"{doc_id}: indexed, but has no chunks"]
         vector = self.vectors.get([chunk.text_hash])[chunk.text_hash]
-        hits = self.client.query_points(self.collection, query=vector.tolist(), using=DENSE, limit=10).points
+        hits = self.client.query_points(self.collection, query=vector.tolist(), using=DENSE, limit=10, search_params=search_params(self.settings)).points
         found = any(str(hit.id) == chunk.chunk_id and hit.score > 0.99 for hit in hits)
         return [] if found else [f"{doc_id}: its own vector does not find it"]
 

@@ -42,10 +42,12 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_EMBED__WORKERS` / `BL_EMBED__BATCH_SIZE` / `BL_EMBED__QUERY_CACHE_SIZE` | `4` / `8` / `2048` | Embedding processes, texts per batch, cached query vectors |
 | `BL_INDEX__CORPUS_VERSION` / `BL_INDEX__ALIAS` / `BL_INDEX__MAX_CHUNKS` | `v1` / `chunks` / `3000000` | Collection `<alias>_<version>`, read through the alias; corpus cap (R8) |
 | `BL_INDEX__UPSERT_BATCH` / `BL_INDEX__UPSERT_WORKERS` / `BL_INDEX__TIMEOUT_S` | `256` / `2` / `120` | Bulk upload |
-| `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | `16` / `128` | HNSW graph density and build effort |
+| `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | `16` / `128` | HNSW graph density and build effort. The next run of `ingest.index` applies a change, also to a collection that exists: Qdrant then rebuilds the whole index and answers from the old one meanwhile |
+| `BL_FLAGS__INDEX__QUANTIZATION` | `none` | Small copy of the vectors in memory (`int8`, `binary`), the originals on the disk; applied like the graph. The search follows it too: with `none` it does not use a copy that is there |
 | `BL_RETRIEVAL__PER_SEARCH` / `__CANDIDATES` / `__RERANK_TOP` | `50` / `30` / `8` | Results per search, kept after fusion, returned after reranking |
 | `BL_RETRIEVAL__STATUTE_CANDIDATES` | `10` | Places among the candidates kept for Acts |
 | `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `128` / `5` | Fusion and search effort |
+| `BL_RETRIEVAL__RESCORE` / `__OVERSAMPLING` | `true` / `2.0` | With a small copy: read the best results again from the originals, this many times as many as are asked for |
 | `BL_RETRIEVAL__RERANK_MAX_TOKENS` / `__RERANK_BATCH` / `__SKIP_MARGIN` / `__SKIP_CHECK` | `256` / `8` / `0.2` / `3` | Reranking, and when to skip it |
 | `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `3` / `2` / `2500` | Size of the evidence; expansions are successors of repealed sections, shown in addition |
 | `BL_RETRIEVAL__STATUTE_EVIDENCE` | `3` | Places in the evidence kept for sections of Acts; 1 when judgments are asked for |

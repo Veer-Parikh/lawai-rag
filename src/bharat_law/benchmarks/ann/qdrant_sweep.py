@@ -47,6 +47,7 @@ from bharat_law.retrieval.filters import build_filter
 from bharat_law.retrieval.qdrant_store import (
     DENSE,
     alias_target,
+    dense_in_graph,
     enable_indexing,
     ensure_payload_indexes,
     make_sync_client,
@@ -148,11 +149,6 @@ def fill(client: QdrantClient, spec: Build, corpus: Corpus, store: ParentStore) 
         _same_payload(client, spec.collection, corpus)
 
 
-def _in_graph(info: models.CollectionInfo, points: int) -> int:
-    """How many vectors are in a graph. Qdrant also counts the sparse ones (BM25), and those always have their index."""
-    return (info.indexed_vectors_count or 0) - points * len(info.config.params.sparse_vectors or ())
-
-
 def wait_until_built(client: QdrantClient, name: str, points: int, *, poll_s: float = 1.0) -> float:
     """Wait until the vectors are in the graph; returns the seconds until then. Without a graph Qdrant compares everything, and recall is always 1.0."""
     started = ready_at = time.perf_counter()
@@ -161,7 +157,7 @@ def wait_until_built(client: QdrantClient, name: str, points: int, *, poll_s: fl
         info = client.get_collection(name)
         if info.status == models.CollectionStatus.RED:
             raise SweepFailed(f"{name} is red: {info.optimizer_status}")
-        built = _in_graph(info, points)
+        built = dense_in_graph(info, points)
         if info.status == models.CollectionStatus.GREEN and built >= _BUILT * points:
             ready_at = ready_at if done else time.perf_counter()
             done, idle = done + 1, 0
@@ -301,7 +297,7 @@ def live(client: QdrantClient, http: httpx.Client, settings: Settings, corpus: C
     info = client.get_collection(name)
     if info.status != models.CollectionStatus.GREEN:
         raise SweepFailed(f"{name} is {info.status.value}: as long as Qdrant is building, it answers from the old index")
-    if (built := _in_graph(info, points)) < _BUILT * points:
+    if (built := dense_in_graph(info, points)) < _BUILT * points:
         raise SweepFailed(f"only {built} of {points} vectors of {name} are in a graph: the others are compared one by one, which finds everything and is slow")
     graph, vectors = info.config.hnsw_config, info.config.params.vectors
     assert isinstance(vectors, dict)  # ours have names

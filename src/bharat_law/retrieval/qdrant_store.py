@@ -6,6 +6,7 @@ the same normalisation and options.
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -13,9 +14,12 @@ import numpy as np
 from qdrant_client import QdrantClient, models
 
 from bharat_law.core.config import Settings
+from bharat_law.core.logging import get_logger
 from bharat_law.ingest.embedder import model_spec
 from bharat_law.ingest.legal_text import bm25_text
 from bharat_law.ingest.models import Chunk
+
+logger = get_logger(__name__)
 
 DENSE = "dense"
 BM25 = "bm25"
@@ -25,7 +29,8 @@ _BM25_OPTIONS: dict[str, Any] = {"language": "english", "avg_len": 200.0}  # avg
 _KEYWORD_FIELDS = ("tier", "authority", "doc_type", "domain", "act_code", "section", "court", "kind", "cited_sections")
 _DEFERRED = 0  # indexing_threshold 0 = never build HNSW
 _INDEXING_THRESHOLD_KB = 10_000
-_QUANTILE = float(np.float32(0.99))  # int8 leaves out the 1% most extreme values. Qdrant keeps 32 bits, and what it gives back is compared with this
+_BUILD_GRAPHS = models.OptimizersConfigDiff(indexing_threshold=_INDEXING_THRESHOLD_KB)
+_FLOAT_BYTES = 4
 
 
 def make_sync_client(settings: Settings) -> QdrantClient:
@@ -67,7 +72,7 @@ def quantization_config(kind: str) -> Any | None:
         case "none":
             return None
         case "int8":
-            return models.ScalarQuantization(scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, quantile=_QUANTILE, memory=memory))
+            return models.ScalarQuantization(scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, quantile=0.99, memory=memory))
         case "binary":
             return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.ONE_BIT, memory=memory))
     raise ValueError(f"unknown quantization {kind!r}")
@@ -79,9 +84,11 @@ def originals_memory(kind: str) -> models.Memory:
 
 
 def search_params(settings: Settings) -> models.SearchParams:
-    """Rescoring is always said: int8 does not do it by default, binary does."""
-    wanted, quantized = settings.retrieval, None
-    if settings.flags.index.quantization != "none":
+    """What to do with a quantized copy is always said: by default Qdrant uses one that is there, and rescores binary ones only."""
+    wanted = settings.retrieval
+    if settings.flags.index.quantization == "none":
+        quantized = models.QuantizationSearchParams(ignore=True)
+    else:
         quantized = models.QuantizationSearchParams(rescore=wanted.rescore, oversampling=wanted.oversampling if wanted.rescore else None)
     return models.SearchParams(hnsw_ef=wanted.hnsw_ef, quantization=quantized)
 
@@ -107,6 +114,11 @@ def create_collection(client: QdrantClient, name: str, settings: Settings) -> No
     ensure_payload_indexes(client, name)
 
 
+def _plain(config: Any | None) -> Any:
+    """To compare what was sent with what comes back: Qdrant keeps numbers with 32 bits, and gRPC shows it (0.9900000095367432)."""
+    return config and json.loads(config.model_dump_json(exclude_none=True), parse_float=lambda text: float(np.float32(text)))
+
+
 def apply_index_config(client: QdrantClient, name: str, settings: Settings) -> bool:
     """Bring graph, quantization and placement of an existing collection into line with the settings. Returns whether anything had to change.
 
@@ -117,13 +129,28 @@ def apply_index_config(client: QdrantClient, name: str, settings: Settings) -> b
     config = client.get_collection(name).config
     vectors, there = config.params.vectors, config.quantization_config
     assert isinstance(vectors, dict)  # ours have names
-    same_copy = there is copy is None or (there is not None and copy is not None and there.model_dump(exclude_none=True) == copy.model_dump(exclude_none=True))
-    if same_copy and (config.hnsw_config.m, config.hnsw_config.ef_construct) == graph and vectors[DENSE].memory == originals:
+    now = ((config.hnsw_config.m, config.hnsw_config.ef_construct), _plain(there), vectors[DENSE].memory)
+    if now == (graph, _plain(copy), originals):
         return False
+    logger.warning("%s follows the settings now: graph %s, copy %s, originals %s; it was %s, %s, %s. Qdrant rebuilds its segments", name, graph, _plain(copy), originals, *now)
     client.update_collection(name, hnsw_config=models.HnswConfigDiff(m=graph[0], ef_construct=graph[1]),
                              quantization_config=copy or models.Disabled.DISABLED,  # left out, the old copy would stay
-                             vectors_config={DENSE: models.VectorParamsDiff(memory=originals)})
+                             vectors_config={DENSE: models.VectorParamsDiff(memory=originals)},
+                             optimizers_config=_BUILD_GRAPHS)  # in the same call: if building is off, the new segments get no graph
     return True
+
+
+def dense_in_graph(info: models.CollectionInfo, points: int) -> int:
+    """How many dense vectors are in a graph. Qdrant also counts the sparse ones (BM25), and those always have their index."""
+    return (info.indexed_vectors_count or 0) - points * len(info.config.params.sparse_vectors or ())
+
+
+def has_graph(info: models.CollectionInfo, points: int) -> bool:
+    """Whether only small segments are without one; Qdrant compares those completely. The status does not say it: ``green`` means that nothing is left to do."""
+    vectors = info.config.params.vectors
+    assert isinstance(vectors, dict)  # ours have names
+    small = _INDEXING_THRESHOLD_KB * 1024 // (vectors[DENSE].size * _FLOAT_BYTES)
+    return points - dense_in_graph(info, points) <= info.segments_count * small
 
 
 def ensure_payload_indexes(client: QdrantClient, name: str) -> None:
@@ -134,8 +161,7 @@ def ensure_payload_indexes(client: QdrantClient, name: str) -> None:
 
 
 def enable_indexing(client: QdrantClient, name: str) -> None:
-    client.update_collection(
-        name, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_INDEXING_THRESHOLD_KB))
+    client.update_collection(name, optimizers_config=_BUILD_GRAPHS)
 
 
 def embedder_id(settings: Settings) -> str:

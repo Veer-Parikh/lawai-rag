@@ -29,6 +29,7 @@ from bharat_law.retrieval.qdrant_store import (
     DENSE,
     apply_index_config,
     create_collection,
+    has_graph,
     search_params,
     to_point,
 )
@@ -184,6 +185,25 @@ def test_the_collection_in_use_gets_another_configuration(client, in_use, corpus
             live(client, http, wanted, corpus, questions, hnsw_efs=(256,), limits=(10,), out=tmp_path / str(number))
         row = read(tmp_path / str(number) / "qdrant.csv")[-1]
         assert (row["quantization"], row["m"], row["originals"]) == (kind, str(m), "cached" if kind == "none" else "cold")
+
+
+def test_the_graph_survives_when_building_was_switched_off(client, in_use) -> None:
+    """A bulk load switches it off and may be cut short. Qdrant would then make the new segments without a graph, and say `green`."""
+    client.update_collection(IN_USE, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0))
+    apply_index_config(client, IN_USE, chosen(in_use, "int8"))
+    wait_until_built(client, IN_USE, POINTS, poll_s=0.2)
+    assert has_graph(client.get_collection(IN_USE), POINTS)
+
+
+def test_the_flag_decides_whether_the_copy_is_used(client, in_use, corpus, questions) -> None:
+    """With the flag `none` an int8 collection gives exactly what a collection without a copy gives."""
+    def scores(used: Settings) -> list[float]:
+        return [hit.score for query in questions.vectors for hit in client.query_points(IN_USE, query=query.tolist(), using=DENSE, limit=10, search_params=search_params(used)).points]
+
+    before = scores(in_use)
+    apply_index_config(client, IN_USE, chosen(in_use, "int8"))
+    wait_until_built(client, IN_USE, POINTS, poll_s=0.2)
+    assert np.allclose(scores(in_use), before, atol=1e-6)
 
 
 def test_a_search_during_the_rebuild_still_answers(client, in_use, corpus) -> None:

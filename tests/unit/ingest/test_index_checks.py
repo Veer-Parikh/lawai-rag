@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
 
 from bharat_law.core.config import Settings
@@ -56,6 +59,29 @@ def test_every_run_brings_the_index_into_line_with_the_settings(indexer, monkeyp
     monkeypatch.setattr(indexer, "_wait_until_indexed", lambda: order.append("wait"))
     indexer.build()
     assert order == ["upsert", ("chunks_v1", True), "wait"]
+
+
+def test_a_collection_without_a_graph_is_not_published(indexer, monkeypatch):
+    """Qdrant says `green` when there is nothing left to do, also when it was told to build no graph."""
+    monkeypatch.setattr(index, "has_graph", lambda info, points: points < 100)
+    assert indexer._check_graph(object(), 99) == []
+    assert "graph" in indexer._check_graph(SimpleNamespace(indexed_vectors_count=7), 100)[0]
+
+
+def test_a_vector_is_looked_for_as_the_product_searches(indexer):
+    """With int8 and no rescoring the scores are approximate, and a good index fails by chance."""
+    sent = []
+
+    def query_points(collection, **query):
+        sent.append(query)
+        return SimpleNamespace(points=[SimpleNamespace(id="c1", score=1.0)])
+
+    indexer.settings = indexer.settings.model_copy(update={"flags": indexer.settings.flags.model_validate({"index": {"quantization": "int8"}})})
+    indexer.client = SimpleNamespace(query_points=query_points)
+    indexer.store = SimpleNamespace(chunks_for=lambda doc_id: [SimpleNamespace(chunk_id="c1", text_hash="h", token_count=9)])
+    indexer.vectors = SimpleNamespace(get=lambda hashes: {"h": np.ones(384)})
+    assert indexer._check_dense("same") == []
+    assert sent[0]["search_params"].quantization.rescore is True
 
 
 @pytest.mark.parametrize(("found", "wanted", "expected"), [
