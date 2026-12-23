@@ -28,10 +28,13 @@ import numpy as np
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http.exceptions import ApiException
 
+from bharat_law.cache.embedding import VectorCache
+from bharat_law.cache.keys import code_state, digest
 from bharat_law.core.config import Settings, config_hash
 from bharat_law.core.logging import get_logger
 from bharat_law.core.tracing import stage
 from bharat_law.ingest.embedder import CountTokens
+from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.ingest.models import Chunk
 from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.crosswalk import CrosswalkRow
@@ -50,7 +53,7 @@ from bharat_law.retrieval.types import Candidate, Evidence, Gate, RetrievalResul
 
 logger = get_logger(__name__)
 
-_TTL_S = 30.0  # how long a moved alias, or an edited crosswalk row, may go unnoticed
+_TTL_S = 30.0  # how long a moved alias may go unnoticed
 _ACT_TIERS = ("t0", "t1")
 _OUTAGES = (grpc.RpcError, ApiException, OSError)  # OSError covers refused connections and timeouts
 
@@ -124,29 +127,54 @@ class Retriever:
 
     def __init__(self, client: AsyncQdrantClient, settings: Settings, *, crosswalk: Callable[[], Sequence[CrosswalkRow]],
                  embedder: QueryEmbedder | None = None, reranker: PairScorer | None = None,
-                 count_tokens: CountTokens | None = None, today: Callable[[], date] = date.today) -> None:
+                 count_tokens: CountTokens | None = None, today: Callable[[], date] = date.today,
+                 crosswalk_state: Callable[[], object] | None = None, vectors: VectorCache | None = None) -> None:
+        """``crosswalk_state`` changes whenever ``crosswalk`` would return other rows; without it they are read again every 30 s."""
         self._client, self._settings = client, settings
         self._flags, self._limits = settings.flags.retrieval, settings.retrieval
         self._crosswalk, self._today = crosswalk, today
+        self._crosswalk_state = crosswalk_state or (lambda: time.monotonic() // _TTL_S)
         self._embedder, self._reranker, self._count_tokens = embedder, reranker, count_tokens
+        self._vectors = vectors or VectorCache(None, settings)
         self._citer = Citer(settings)
         self._config_hash = config_hash(settings)
         self._spec = reranker_spec(settings)
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="retrieval")
         self._lock = asyncio.Lock()
         self._index: _Index | None = None
-        self._mapping: tuple[CrosswalkIndex, float] | None = None
+        self._ledger: StageLedger | None = None
+        self._mapping: tuple[CrosswalkIndex, object] | None = None
 
     async def close(self) -> None:
         self._pool.shutdown(wait=True)
         if self._index is not None:
             self._index.store.close()
 
+    async def epoch(self) -> str:
+        """Names all that a result depends on, except the question: the code, the settings, the corpus, the crosswalk and the day. Ask for it before the
+        search. What is searched may then be newer than the epoch, but never older, and no old result is found under a new epoch."""
+        index = await self._live_index()
+        records = await asyncio.to_thread(self._records)  # not in the pool of the models: a stored answer must not wait for a search
+        return digest(code_state(), self._config_hash, index.collection, *records, self._today())
+
+    def _records(self) -> tuple[object, ...]:
+        registry = self._settings.paths.state_dir / "documents.sqlite3"  # publishers, links and dates in the citations
+        found = registry.stat() if registry.exists() else None
+        if self._ledger is None:
+            self._ledger = stage_ledger(self._settings)
+        return self._ledger.state(), found and (found.st_mtime_ns, found.st_size), self._crosswalk_state()
+
     async def embed_queries(self, texts: Sequence[str]) -> list[np.ndarray]:
         """For the planner, which compares questions with examples. Uses the same model and cache as the search."""
-        await self._load_embedder()
-        assert self._embedder is not None
-        return [await self._run(self._embedder.embed_query, text) for text in texts]
+        return [await self._query_vector(text) for text in texts]
+
+    async def _query_vector(self, text: str) -> np.ndarray:
+        async def compute() -> np.ndarray:
+            await self._load_embedder()
+            assert self._embedder is not None
+            vector: np.ndarray = await self._run(self._embedder.embed_query, text)
+            return vector
+        return await self._vectors.get(text, compute)
 
     async def retrieve(self, plan: QueryPlan) -> RetrievalResult:
         timings: dict[str, float] = {}
@@ -177,7 +205,7 @@ class Retriever:
                     timings["total"] = round((time.perf_counter() - started) * 1000, 2)
                     logger.info("answered %s from the records: %s in %.0f ms", plan.raw_hash[:12], fast.gate.tier, timings["total"])
                     return RetrievalResult([], cited.evidence, doubt(fast.gate, plan.doubts), timings, self._config_hash, index.corpus_version, False,
-                                           (*warnings, *cited.warnings), route="fast", answer=cited.answer, citations=cited.citations)
+                                           (*warnings, *cited.warnings), route="fast", answer=cited.answer, citations=cited.citations, partial=cited.partial)
             span.set_attribute("route", "search")
             with timed("models"):
                 await self._load_models()
@@ -227,7 +255,7 @@ class Retriever:
         return RetrievalResult(candidates=candidates[:self._limits.rerank_top], evidence=cited.evidence, gate=gate, timings_ms=timings,
                                config_hash=self._config_hash, corpus_version=index.corpus_version,
                                reranked=self._flags.rerank != "never" and not skip and bool(fused),
-                               warnings=(*warnings, *cited.warnings), lists=lists, citations=cited.citations)
+                               warnings=(*warnings, *cited.warnings), lists=lists, citations=cited.citations, partial=bool(missing) or cited.partial)
 
     async def _run(self, function: Callable[..., Any], *args: Any) -> Any:
         return await asyncio.get_running_loop().run_in_executor(self._pool, function, *args)
@@ -301,7 +329,7 @@ class Retriever:
         if mode != "bm25":
             assert self._embedder is not None
             with timed("embed"):
-                wordings = [(label, text, await self._run(self._embedder.embed_query, text)) for label, text, _ in wordings]
+                wordings = [(label, text, await self._query_vector(text or "")) for label, text, _ in wordings]
                 if plan.passage:  # it stands for a document, so it is embedded like one; its words are invented, so no BM25
                     wordings.append((":passage", None, (await self._run(self._embedder.embed_documents, [plan.passage]))[0]))
 
@@ -381,9 +409,10 @@ class Retriever:
         return fast_answer(plan, store, self._crosswalk_index(), self._limits, spec=self._spec, today=self._today())
 
     def _crosswalk_index(self) -> CrosswalkIndex:
-        if self._mapping is None or time.monotonic() - self._mapping[1] >= _TTL_S:
-            self._mapping = CrosswalkIndex(self._crosswalk()), time.monotonic()
-        return self._mapping[0]
+        state, mapping = self._crosswalk_state(), self._mapping  # the state first: the rows may be newer than it, never older
+        if mapping is None or mapping[1] != state:
+            mapping = self._mapping = CrosswalkIndex(self._crosswalk()), state
+        return mapping[0]
 
     def _trim(self, evidence: list[Evidence], plan: QueryPlan) -> list[Evidence]:
         assert self._count_tokens is not None

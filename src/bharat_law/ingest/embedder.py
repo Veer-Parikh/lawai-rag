@@ -5,7 +5,6 @@ front of a document. Vectors are unit length, so cosine similarity is a dot prod
 """
 from __future__ import annotations
 
-from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -117,14 +116,11 @@ def token_counter(settings: Settings) -> CountTokens:
 
 
 class Embedder:
-    def __init__(self, spec: ModelSpec, session: Any, tokenizer: BatchTokenizer, *, batch_size: int = 8,
-                 query_cache_size: int = 2048) -> None:
+    def __init__(self, spec: ModelSpec, session: Any, tokenizer: BatchTokenizer, *, batch_size: int = 8) -> None:
         self.spec = spec
         self._session = session
         self._tokenizer = tokenizer
         self._batch_size = batch_size
-        self._cache_size = query_cache_size
-        self._cache: OrderedDict[str, np.ndarray] = OrderedDict()  # in memory only (rule R5)
 
     def _run(self, texts: list[str]) -> np.ndarray:
         ids, mask = self._tokenizer.encode(texts)
@@ -144,14 +140,8 @@ class Embedder:
         return result
 
     def embed_query(self, text: str) -> np.ndarray:
-        cached = self._cache.get(text)
-        if cached is not None:
-            self._cache.move_to_end(text)
-            return cached
-        vector = self._run([self.spec.query_prefix + text])[0]
-        self._cache[text] = vector
-        if len(self._cache) > self._cache_size:
-            self._cache.popitem(last=False)
+        """Computed every time; ``cache.embedding`` keeps the vectors of questions."""
+        vector: np.ndarray = self._run([self.spec.query_prefix + text])[0]
         return vector
 
 
@@ -164,5 +154,4 @@ def make_embedder(settings: Settings, *, threads: int = 4) -> Embedder:
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads
     session = ort.InferenceSession(str(folder / spec.onnx_file), options, providers=["CPUExecutionProvider"])
-    return Embedder(spec, session, HfTokenizer(folder / "tokenizer.json"), batch_size=settings.embed.batch_size,
-                    query_cache_size=settings.embed.query_cache_size)
+    return Embedder(spec, session, HfTokenizer(folder / "tokenizer.json"), batch_size=settings.embed.batch_size)

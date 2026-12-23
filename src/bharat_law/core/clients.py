@@ -37,7 +37,8 @@ async def open_clients(settings: Settings) -> Clients:
         check_compatibility=False,  # the version check is a network call; keep construction offline
         cloud_inference=True,  # Qdrant itself turns BM25 texts into vectors (see retrieval/qdrant_store.py)
     )
-    redis = aioredis.Redis.from_url(settings.redis.url, max_connections=settings.redis.max_connections)
+    redis = aioredis.Redis.from_url(settings.redis.url, max_connections=settings.redis.max_connections,
+                                    socket_timeout=settings.redis.timeout_s, socket_connect_timeout=settings.redis.timeout_s)
     return Clients(qdrant=qdrant, redis=redis)
 
 

@@ -1,0 +1,78 @@
+# Pairs of questions for the semantic cache: may the second one get the answer of the first?
+# Append only (rule R12): never change a pair, add new ones. Used by bharat_law.benchmarks.cache and by tests/unit/cache/test_keys.py.
+# kind: section, act, date (another entity); wording (the same entities, another meaning); filler (articles, order, politeness); reworded (other words).
+- {same: false, kind: section, a: "punishment under section 302 IPC", b: "punishment under section 304 IPC"}
+- {same: false, kind: section, a: "what does section 103 BNS say", b: "what does section 105 BNS say"}
+- {same: false, kind: act, a: "bail provisions under section 437 CrPC", b: "bail provisions under section 437 BNSS"}
+- {same: false, kind: date, a: "punishment for theft on 1 June 2020", b: "punishment for theft on 1 August 2024"}
+- {same: false, kind: wording, a: "is theft a bailable offence", b: "is theft a non-bailable offence"}
+- {same: false, kind: wording, a: "is theft bailable", b: "is theft cognizable"}
+- {same: false, kind: wording, a: "punishment for theft", b: "punishment for robbery"}
+- {same: false, kind: wording, a: "punishment for murder", b: "punishment for attempt to murder"}
+- {same: false, kind: wording, a: "sexual intercourse with consent", b: "sexual intercourse without consent"}
+- {same: false, kind: wording, a: "can a woman be arrested at night", b: "can a man be arrested at night"}
+- {same: false, kind: wording, a: "can police arrest without a warrant", b: "can police arrest with a warrant"}
+- {same: false, kind: wording, a: "punishment for the first offence of stalking", b: "punishment for the second offence of stalking"}
+- {same: false, kind: wording, a: "is a confession to a police officer admissible", b: "is a confession to a magistrate admissible"}
+- {same: false, kind: wording, a: "can the accused appeal against acquittal", b: "can the victim appeal against acquittal"}
+- {same: false, kind: wording, a: "can the accused appeal against conviction", b: "can the accused appeal against acquittal"}
+- {same: false, kind: wording, a: "offences punishable with less than seven years", b: "offences punishable with more than seven years"}
+- {same: false, kind: wording, a: "offences punishable with seven years", b: "offences punishable with ten years"}
+- {same: false, kind: wording, a: "what if a husband kills his wife", b: "what if a wife kills her husband"}
+- {same: false, kind: wording, a: "can a son claim maintenance from his father", b: "can a father claim maintenance from his son"}
+- {same: false, kind: wording, a: "is it a crime to help someone commit suicide", b: "is it a crime to attempt suicide"}
+- {same: false, kind: wording, a: "when is a dying declaration admissible", b: "when is a dying declaration not admissible"}
+- {same: false, kind: wording, a: "who can file a complaint of cruelty", b: "against whom can a complaint of cruelty be filed"}
+- {same: false, kind: wording, a: "arrest of a minor", b: "rape of a minor"}
+- {same: false, kind: wording, a: "kidnapping of a minor girl", b: "kidnapping of a minor boy"}
+- {same: false, kind: wording, a: "punishment for giving a bribe", b: "punishment for taking a bribe"}
+- {same: false, kind: wording, a: "punishment for voluntarily causing hurt", b: "punishment for voluntarily causing grievous hurt"}
+- {same: false, kind: wording, a: "anticipatory bail conditions", b: "regular bail conditions"}
+- {same: false, kind: wording, a: "time limit for filing a charge sheet", b: "time limit for filing an appeal"}
+- {same: false, kind: wording, a: "what is culpable homicide not amounting to murder", b: "what is culpable homicide amounting to murder"}
+- {same: false, kind: wording, a: "rights of the accused during trial", b: "rights of the victim during trial"}
+- {same: false, kind: wording, a: "is electronic evidence admissible", b: "is oral evidence admissible"}
+- {same: false, kind: wording, a: "can a court grant bail after conviction", b: "can a court grant bail before conviction"}
+- {same: false, kind: wording, a: "what is theft", b: "punishment for theft"}
+- {same: false, kind: wording, a: "search of a house with a warrant", b: "search of a person with a warrant"}
+- {same: false, kind: wording, a: "is a police officer liable for false arrest", b: "is a private person liable for false arrest"}
+- {same: false, kind: wording, a: "can police seize a mobile phone during investigation", b: "can police unlock a mobile phone during investigation"}
+- {same: true, kind: filler, a: "what is the punishment for theft", b: "punishment for theft"}
+- {same: true, kind: filler, a: "what is the punishment for theft", b: "tell me the punishment for theft please"}
+- {same: true, kind: filler, a: "punishment for theft", b: "theft punishment"}
+- {same: true, kind: filler, a: "What is a dying declaration?", b: "what is dying declaration"}
+- {same: true, kind: filler, a: "please explain anticipatory bail", b: "explain anticipatory bail"}
+- {same: true, kind: filler, a: "conditions for anticipatory bail", b: "anticipatory bail conditions"}
+- {same: true, kind: filler, a: "can police arrest without a warrant", b: "can the police arrest without warrant?"}
+- {same: true, kind: filler, a: "what are the rights of an arrested person", b: "rights of arrested persons"}
+- {same: true, kind: filler, a: "is theft a bailable offence", b: "is theft bailable"}
+- {same: true, kind: filler, a: "what is the law on stalking", b: "law on stalking"}
+- {same: true, kind: filler, a: "what does the law say about stalking", b: "what is the law about stalking"}
+- {same: true, kind: filler, a: "define organised crime", b: "definition of organised crime"}
+- {same: true, kind: filler, a: "punishment under section 302 IPC", b: "what is the punishment under section 302 of the IPC"}
+- {same: true, kind: filler, a: "explain section 154 CrPC and zero FIR", b: "zero FIR and section 154 of the CrPC"}
+- {same: true, kind: reworded, a: "punishment for murder", b: "what sentence does a murderer get"}
+- {same: true, kind: reworded, a: "can police arrest without a warrant", b: "when may police arrest someone without having a warrant"}
+- {same: true, kind: reworded, a: "punishment for theft", b: "penalty for stealing"}
+- {same: true, kind: reworded, a: "is a confession to a police officer admissible", b: "can a confession made to the police be used as evidence"}
+- {same: true, kind: reworded, a: "what is a dying declaration", b: "meaning of dying declaration"}
+- {same: true, kind: reworded, a: "time limit for filing a charge sheet", b: "how long do police have to file the charge sheet"}
+- {same: true, kind: reworded, a: "is electronic evidence admissible", b: "can electronic records be used as evidence"}
+- {same: true, kind: reworded, a: "punishment for voluntarily causing hurt", b: "what is the penalty for voluntarily hurting someone"}
+- {same: true, kind: reworded, a: "rights of an arrested person", b: "what rights do I have if arrested"}
+- {same: true, kind: reworded, a: "what is anticipatory bail", b: "meaning of bail before arrest"}
+- {same: false, kind: wording, a: "wife kills", b: "kills wife"}
+- {same: false, kind: wording, a: "can a married woman be guilty of adultery", b: "can a married man be guilty of adultery"}
+- {same: false, kind: wording, a: "is hurt compoundable", b: "is hurt not compoundable"}
+- {same: false, kind: wording, a: "theft in a dwelling house", b: "theft of a dwelling house"}
+- {same: false, kind: wording, a: "can a witness refuse to answer", b: "must a witness answer"}
+- {same: false, kind: wording, a: "statement to the police by a witness", b: "statement to a witness by the police"}
+- {same: false, kind: wording, a: "bail before arrest", b: "arrest before bail"}
+- {same: false, kind: wording, a: "appeal from the high court to the sessions court", b: "appeal from the sessions court to the high court"}
+- {same: false, kind: wording, a: "punishment for abetment of murder", b: "punishment for murder"}
+- {same: false, kind: wording, a: "is hearsay evidence admissible", b: "is hearsay evidence inadmissible"}
+- {same: false, kind: wording, a: "murder committed by a gang", b: "murder of a gang"}
+- {same: false, kind: wording, a: "can a mother give evidence against her son", b: "can a son give evidence against his mother"}
+- {same: false, kind: wording, a: "consent of a minor to a medical examination", b: "consent for a minor to a medical examination"}
+- {same: false, kind: wording, a: "claim for damage to property", b: "claim for damages to property"}
+- {same: true, kind: filler, a: "murder attempt punishment", b: "punishment for attempt to murder"}

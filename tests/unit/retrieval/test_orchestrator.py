@@ -434,3 +434,60 @@ async def test_an_instant_answer_is_cited_too(make):
     result = await retriever.retrieve(planned("s. 302 IPC", route="fast", intent="exact_lookup"))
     assert result.route == "fast" and all(s.citations for s in result.answer.statements if s.sources)
     assert {n for s in result.answer.statements for n in s.citations} <= {c.number for c in result.citations}
+
+
+# -- the epoch: what cached results depend on (Phase 6) -----------------------------------------------------------------------------
+
+async def test_the_epoch_names_all_that_a_result_depends_on(make, settings):
+    from bharat_law.ingest.ledger import stage_ledger
+
+    retriever, client = make()
+    crosswalk = CrosswalkStore(":memory:")
+    retriever._crosswalk_state = crosswalk.state
+    epochs = [await retriever.epoch()]
+    assert await retriever.epoch() == epochs[0]
+    stage_ledger(settings).mark("a@chunks_v1", "upsert", "ok")
+    epochs.append(await retriever.epoch())
+    crosswalk.set_verified(crosswalk.all()[0].id, verified=True, by="admin")
+    epochs.append(await retriever.epoch())
+    registry = settings.paths.state_dir / "documents.sqlite3"
+    registry.write_bytes(b"new records")
+    epochs.append(await retriever.epoch())
+    retriever._today = lambda: date(2026, 12, 23)
+    epochs.append(await retriever.epoch())
+    assert len(set(epochs)) == len(epochs) and all(len(e) == 64 for e in epochs)
+    other, _ = make(retrieval={"max_evidence": 4})
+    other._crosswalk_state, other._today = retriever._crosswalk_state, retriever._today
+    assert await other.epoch() not in epochs
+    client.error = ConnectionError("gone")
+    retriever._index = None
+    with pytest.raises(RetrievalUnavailable):
+        await retriever.epoch()
+
+
+async def test_a_result_with_something_missing_says_so(make):
+    retriever, _ = make(dense=[(IPC302, .9), ("gone", .8)], bm25=[(IPC302, 9.0)])
+    assert (await retriever.retrieve(plan_from_text("murder"))).partial
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, 9.0)])
+    assert not (await retriever.retrieve(plan_from_text("murder"))).partial
+
+
+async def test_a_question_is_embedded_once(make):
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, 9.0)])
+    asked = []
+    retriever._embedder.embed_query = lambda text: asked.append(text) or np.zeros(384, dtype=np.float32)
+    await retriever.embed_queries(["murder"])  # the planner, to see what the question is about
+    await retriever.retrieve(plan_from_text("murder"))
+    assert asked == ["murder"]
+
+
+async def test_a_verified_mapping_counts_at_once(make):
+    """The epoch changes at once, so the rows must be read again at once: or an answer from the old rows is kept under the new epoch."""
+    crosswalk = CrosswalkStore(":memory:")
+    retriever, _ = make()
+    retriever._crosswalk, retriever._crosswalk_state = crosswalk.all, crosswalk.state
+    question = planned("Which BNS section replaced section 302 IPC?", intent="crosswalk", route="fast")
+    assert (await retriever.retrieve(question)).gate.tier == "MEDIUM"
+    for row in crosswalk.for_section("IPC", "302"):
+        crosswalk.set_verified(row.id, verified=True, by="admin")
+    assert (await retriever.retrieve(question)).gate.tier == "HIGH"

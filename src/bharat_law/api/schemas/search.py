@@ -6,8 +6,9 @@ from typing import Annotated
 
 from pydantic import BaseModel, StringConstraints
 
+from bharat_law.cache.search import Found
 from bharat_law.query.types import MAX_QUESTION, QueryPlan
-from bharat_law.retrieval.types import Answer, Candidate, Citation, Evidence, RetrievalResult, SearchFilters
+from bharat_law.retrieval.types import Answer, Candidate, Citation, Evidence, SearchFilters
 
 
 class SearchRequest(BaseModel):
@@ -16,6 +17,7 @@ class SearchRequest(BaseModel):
     # Chosen by the client, new for each conversation. Random and long, because whoever knows it can ask about its questions.
     session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")] | None = None
     debug: bool = False  # also return the separate dense and BM25 lists
+    fresh: bool = False  # search again instead of using a stored result, and replace it
 
 
 class GateModel(BaseModel):
@@ -134,6 +136,14 @@ class PlanModel(BaseModel):
                    steps=[StepModel(name=s.name, detail=s.detail) for s in plan.steps])
 
 
+class CacheModel(BaseModel):
+    """The result was stored earlier today for the same question. ``similarity`` is given when the words were slightly different."""
+
+    layer: str  # "retrieval" (read the same way) or "semantic" (the same meaningful words)
+    age_s: int
+    similarity: float | None
+
+
 class SearchResponse(BaseModel):
     route: str  # "fast", "search", "clarify" or "refuse"
     plan: PlanModel
@@ -145,12 +155,14 @@ class SearchResponse(BaseModel):
     lists: dict[str, list[CandidateModel]] | None
     reranked: bool
     warnings: list[str]
-    timings_ms: dict[str, float]
+    timings_ms: dict[str, float]  # of this request; only "total" if the result was stored
+    cache: CacheModel | None
     config_hash: str
     corpus_version: str
 
     @classmethod
-    def of(cls, plan: QueryPlan, result: RetrievalResult, *, debug: bool) -> SearchResponse:
+    def of(cls, answered: Found, *, debug: bool) -> SearchResponse:
+        plan, result, hit = answered.plan, answered.result, answered.hit
         return cls(
             route=result.route, plan=PlanModel.of(plan), answer=AnswerModel.of(result.answer) if result.answer else None,
             gate=GateModel(tier=result.gate.tier, reasons=list(result.gate.reasons), top_score=result.gate.top_score),
@@ -158,5 +170,6 @@ class SearchResponse(BaseModel):
             citations=[CitationModel.of(c) for c in result.citations],
             candidates=[CandidateModel.of(c) for c in result.candidates],
             lists={name: [CandidateModel.of(c) for c in found] for name, found in result.lists.items()} if debug else None,
+            cache=CacheModel(layer=hit.layer, age_s=hit.age_s, similarity=hit.similarity) if hit else None,
             reranked=result.reranked, warnings=list(result.warnings), timings_ms=result.timings_ms,
             config_hash=result.config_hash, corpus_version=result.corpus_version)

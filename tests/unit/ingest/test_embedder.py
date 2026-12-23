@@ -40,7 +40,7 @@ def session():
 
 @pytest.fixture
 def embedder(session):
-    return Embedder(MODELS["bge-small-en-v1.5"], session, FakeTokenizer(), batch_size=2, query_cache_size=2)
+    return Embedder(MODELS["bge-small-en-v1.5"], session, FakeTokenizer(), batch_size=2)
 
 
 def test_rows_come_back_in_input_order(embedder, session):
@@ -63,15 +63,6 @@ def test_query_prefix_only_on_queries(embedder, session):
     embedder.embed_documents(["murder"])
     embedder.embed_query("murder")
     assert session.batches[0].shape[1] == 1 and session.batches[1].shape[1] > 1
-
-
-def test_query_cache_hits(embedder, session):
-    first = embedder.embed_query("murder")
-    assert np.array_equal(embedder.embed_query("murder"), first) and len(session.batches) == 1
-    embedder.embed_query("theft")
-    embedder.embed_query("arson")  # evicts "murder"
-    embedder.embed_query("murder")
-    assert len(session.batches) == 4
 
 
 def test_unknown_model_name_is_rejected():

@@ -6,12 +6,11 @@ from pathlib import Path
 
 from fastapi import Request
 
+from bharat_law.cache.search import CachedSearch
 from bharat_law.core.clients import Clients
 from bharat_law.core.config import Settings
 from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.legal.store import DocumentStore
-from bharat_law.query.plan import Planner
-from bharat_law.retrieval.orchestrator import Retriever
 from bharat_law.workspace.matters import MatterStore
 
 _lock = threading.Lock()
@@ -28,14 +27,10 @@ def get_clients(request: Request) -> Clients:
     return clients
 
 
-def get_retriever(request: Request) -> Retriever:
-    retriever: Retriever = request.app.state.retriever
-    return retriever
-
-
-def get_planner(request: Request) -> Planner:
-    planner: Planner = request.app.state.planner
-    return planner
+def get_search(request: Request) -> CachedSearch:
+    """Put together for each request; what lasts is in the parts."""
+    state = request.app.state
+    return CachedSearch(state.planner, state.retriever, state.settings, results=state.caches.results, similar=state.caches.similar)
 
 
 def catalog_path(settings: Settings) -> Path:

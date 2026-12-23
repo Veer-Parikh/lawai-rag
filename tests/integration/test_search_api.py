@@ -5,6 +5,7 @@ import json
 from dataclasses import replace
 from datetime import date
 
+from bharat_law.cache.search import Caches
 from bharat_law.retrieval.types import (
     Answer,
     Candidate,
@@ -15,6 +16,7 @@ from bharat_law.retrieval.types import (
     RetrievalResult,
     Statement,
 )
+from tests.unit.cache.conftest import FakeRedis
 
 RESULT = RetrievalResult(
     candidates=[Candidate("c1", "p1", "act:IPC:s302", .99, "reranked", {"doc_id": "indiacode:IPC", "tier": "t0"})],
@@ -27,6 +29,9 @@ RESULT = RetrievalResult(
 class FakeRetriever:
     def __init__(self, result=RESULT):
         self.plans, self.result = [], result
+
+    async def epoch(self):
+        return "epoch"
 
     async def retrieve(self, plan):
         self.plans.append(plan)
@@ -45,6 +50,28 @@ def test_search_returns_evidence_verdict_and_timings(client):
     assert data["candidates"][0] == {"anchor": "act:IPC:s302", "doc_id": "indiacode:IPC", "score": .99, "stage": "reranked"}
     assert data["timings_ms"] == {"total": 12.5} and data["config_hash"] == "abc" and data["lists"] is None
     assert fake.plans[0].filters.act_codes == ("IPC",) and str(fake.plans[0].filters.as_of) == "2020-01-01"
+
+
+def test_a_repeated_question_is_answered_from_the_cache_and_says_so(client, settings):
+    client.app.state.retriever = fake = FakeRetriever()
+    client.app.state.caches = Caches(FakeRedis(), settings)
+    first = client.post("/search", json={"query": "Section 302 IPC"}).json()
+    again = client.post("/search", json={"query": "u/s 302 I.P.C."}).json()
+    assert first["cache"] is None and again["cache"] == {"layer": "retrieval", "age_s": 0, "similarity": None}
+    assert again["evidence"] == first["evidence"] and again["gate"] == first["gate"] and len(fake.plans) == 1
+    assert client.post("/search", json={"query": "Section 302 IPC", "fresh": True}).json()["cache"] is None
+    assert client.post("/search", json={"query": "Section 304 IPC"}).json()["cache"] is None
+    assert len(fake.plans) == 3
+    metrics = client.get("/metrics").text
+    assert 'bl_cache_requests_total{layer="retrieval",result="hit"}' in metrics
+
+
+def test_without_redis_questions_are_answered_and_the_metric_shows_it(client):
+    client.app.state.retriever = fake = FakeRetriever()  # the test settings point Redis at a dead port
+    for _ in range(2):
+        assert client.post("/search", json={"query": "section 302 IPC"}).json()["cache"] is None
+    assert len(fake.plans) == 2
+    assert 'bl_cache_requests_total{layer="retrieval",result="error"}' in client.get("/metrics").text
 
 
 def test_debug_adds_the_list_of_each_search(client):
@@ -105,7 +132,7 @@ def test_an_outage_is_a_503_with_a_reason(client):
 
 
 def test_a_bug_is_not_reported_as_a_bad_question(client):
-    class Broken:
+    class Broken(FakeRetriever):
         async def retrieve(self, _plan):
             raise ValueError("inside the pipeline")
     client.app.state.retriever = Broken()

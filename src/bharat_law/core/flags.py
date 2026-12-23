@@ -51,6 +51,8 @@ class CacheFlags(BaseModel):
     retrieval: bool = True
     semantic: bool = True
     semantic_threshold: float = Field(default=0.95, gt=0, le=1)
+    # what similar questions must share: the entities they name, or also their meaningful words in the same order
+    semantic_guard: Literal["entities", "wording"] = "wording"
 
 
 class IndexFlags(BaseModel):

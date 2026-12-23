@@ -1,6 +1,7 @@
 """The per-stage ledger that makes every ingestion step resumable and their failures visible."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS stage_ledger (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (key, stage)
 );
+CREATE INDEX IF NOT EXISTS stage_ledger_updated ON stage_ledger (stage, updated_at);
 """
 
 
@@ -78,6 +80,16 @@ class StageLedger:
         finally:
             connection.close()
         return {key: sha for key, sha in rows}
+
+    def state(self) -> str:
+        """Changes whenever a document's chunks or points were written or removed. The cache asks for it with every question."""
+        connection = self._connect()
+        try:
+            rows = [connection.execute("SELECT count(*), max(updated_at) FROM stage_ledger WHERE stage = ?", (stage,)).fetchone()
+                    for stage in ("chunk", "upsert")]
+        finally:
+            connection.close()
+        return json.dumps(rows)
 
     def forget(self, stage: Stage, key_suffix: str) -> None:
         """Drop a stage's rows whose key ends with ``key_suffix`` (e.g. those of a deleted collection)."""

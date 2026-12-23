@@ -162,3 +162,4 @@ class RetrievalResult:
     route: Route = "search"  # what was done; the plan's route is what was intended
     answer: Answer | None = None
     citations: tuple[Citation, ...] = ()  # one for each piece of evidence, in its order, then the other sources of the answer
+    partial: bool = False  # something could not be read this time, and a warning says what: do not keep the result

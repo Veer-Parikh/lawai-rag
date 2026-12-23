@@ -34,6 +34,16 @@ INDEX_SECONDS = Histogram(
 )
 
 
+CACHE_REQUESTS = Counter("bl_cache_requests_total", "Cache lookups; an outage counts as error", ["layer", "result"], registry=REGISTRY)
+CACHE_HIT_SECONDS = Histogram(
+    "bl_cache_hit_seconds",
+    "From the question to a stored answer",
+    ["layer"],
+    buckets=(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1),
+    registry=REGISTRY,
+)
+
+
 def render_metrics() -> tuple[bytes, str]:
     """Body and content type for the Prometheus scrape endpoint."""
     return generate_latest(REGISTRY), CONTENT_TYPE_LATEST

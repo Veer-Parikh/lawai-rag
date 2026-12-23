@@ -1,6 +1,8 @@
 """Regenerating the seed (R11) must correct the stored crosswalk, not pile new rows next to stale ones."""
 import json
 
+import pytest
+
 from bharat_law.legal.crosswalk import CrosswalkStore
 
 
@@ -71,6 +73,16 @@ def test_verified_row_dropped_from_the_seed_is_kept(tmp_path):
     store = CrosswalkStore(db, seed_path=_seed(tmp_path, "v2.json", [MURDER]))
 
     assert store.get("ipc-120a-to-bns-61-2").verified is True
+
+
+@pytest.mark.parametrize("where", ["file", ":memory:"])
+def test_the_state_changes_with_the_rows(tmp_path, where):
+    store = CrosswalkStore(tmp_path / "crosswalk.sqlite3" if where == "file" else where, seed_path=_seed(tmp_path, "v1.json", [MURDER]))
+    before = store.state()
+    store.all()
+    assert store.state() == before
+    store.set_verified("ipc-302-to-bns-103-1", verified=True, by="admin")
+    assert store.state() != before
 
 
 def test_same_seed_again_changes_nothing(tmp_path):
