@@ -68,7 +68,7 @@ python -I -m bharat_law.ingest.embed --tier t3 --max-minutes 60     # slow on a 
 python -I -m bharat_law.ingest.index [--no-publish]                 # upsert, build HNSW, verify, move the alias
 ```
 
-`bash scripts/embed_t3.sh [minutes per round] [GB free on C:]` alternates `embed` and `index` for the Supreme Court corpus (about 14 h);
+`bash scripts/embed_t3.sh [minutes per round] [GB free on D:]` alternates `embed` and `index` for the Supreme Court corpus (took 24 h);
 stop it with Ctrl-C at any time.
 
 `index` exits 1 and leaves the alias alone when verification fails; the problems are in the JSON it prints. Background:
@@ -84,6 +84,19 @@ python -I -m bharat_law.benchmarks.smoke --set concept-dev                      
 It prints the intent, the route, the evidence with its citations, the verdict and the timings for 86 questions, and exits 1 when one is not as expected. Two
 of them (`talk-*`) are follow-ups and call Gemini. Run it before and after a change in `query/` or `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
 `--set concept-held-out` asks the other 24. Look only at its totals, and never change code because of one of its questions (R12).
+
+## Caching (Phase 6)
+
+```powershell
+python -I -m bharat_law.benchmarks.cache [--questions 30] [--repeat 5] [--out report.json]   # needs the compose stack; about a minute
+```
+
+It exits 1 when a question would get the answer of another one, when a stored result differs from the original, or when p95 of a hit is above 60 ms. Run it after a change in `cache/keys.py`,
+and add pairs to `cache_pairs.yaml` (never change one, R12). Every change of the code, the settings or the corpus makes the stored results unreachable, so there is nothing to clear by hand.
+`docker compose -f infra/docker-compose.yml restart redis` empties everything.
+
+Two things the API cannot notice, so do not do them while it is running: `chunk` or `index` from an older checkout on the same `data/state` (it does not raise the change counter), and replacing
+`data/chunks/*.sqlite3` by hand. If it happened, restart Redis.
 
 ## Everyday workflow
 

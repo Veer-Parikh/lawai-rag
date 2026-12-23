@@ -54,6 +54,9 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_QUERY__MODEL` / `__LLM_TIMEOUT_S` / `__REWRITES` | Gemini's / `15` / `3` | Model and time limit for rewriting; wordings per multi-query |
 | `BL_QUERY__INTENT_LEAD` / `__SCOPE_LEAD` | `0.03` / `0.05` | How clearly an intent, or a refusal, must lead |
 | `BL_QUERY__SESSION_TURNS` / `__SESSION_TTL_S` / `__MAX_SESSIONS` | `3` / `1800` / `1000` | Earlier questions kept in memory |
+| `BL_REDIS__TIMEOUT_S` | `0.5` | Longest wait for Redis |
+| `BL_CACHE__TTL_S` / `__VECTOR_TTL_S` / `__PAUSE_S` | `86400` / `604800` / `10` | How long results and vectors are kept; how long Redis is left alone after an outage |
+| `BL_FLAGS__CACHE__SEMANTIC_THRESHOLD` / `__SEMANTIC_GUARD` | `0.95` / `wording` | When a similar question counts as the same one; `entities` is the weaker guard of the spec |
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
@@ -67,7 +70,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Workspace | `state_dir/workspace.sqlite3` | `workspace/matters.py` | Matters and saved answers per subject |
 | LLM prompt cache | `BL_GEMINI__CACHE_PATH` | `generation/llm_cache.py` | Batch-job responses keyed by a hash of model + prompt |
 | Document registry | `state_dir/documents.sqlite3` | `ingest/documents.py` | One `DocumentRecord` per document (below) plus every version seen (`document_versions`: doc_id, sha256, raw_path, retrieved_at) |
-| Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
+| Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. `stage_changes` counts the changes per stage, for the cache. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
 | Change log | `state_dir/change_log.sqlite3` | `sources/watch.py` | One row per source check (`new`, `changed`, `unchanged`, `failed`) |
 | Raw sources | `data_dir/raw/<tier>/...` | `sources/raw.py` | Downloads byte for byte, never overwritten (`name@<sha12>.ext` for new content); manual imports in `raw/<tier>/manual/<slug>.pdf`; the crosswalk PDF in `raw/t0/crosswalk/` |
 | Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets |
@@ -76,7 +79,21 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Vectors | `data_dir/vectors/<model>@<revision>.sqlite3` | `ingest/vector_store.py` | Dense vectors (float32) keyed by the hash of the embedded text; reused by every collection |
 | Models | `data_dir/models/` | `ingest/embedder.py` | ONNX model and tokenizer files at a pinned revision |
 | Qdrant | Docker volume `qdrant_storage` | `retrieval/qdrant_store.py`, `ingest/index.py` | Vectors and payloads, no text (below) |
-| Redis | in memory, no persistence | (Phase 6) | Caches |
+| Redis | in memory, no persistence (the API checks that on every new connection), at most 256 MB | `cache/` | Caches (below) |
+
+### Redis keys
+
+| Key | Value | Time to live |
+| --- | --- | --- |
+| `bl:result:<plan key>` | `RetrievalResult` with the time it was stored, JSON, zlib | 24 h |
+| `bl:similar:<model>:<plan key>` | hash: `guard`, `vector` (384 × float32), `result` (a plan key); indexed by `bl:similar:<model>` | 24 h |
+| `bl:vector:<hash of model and text>` | float32 vector of a question | 7 days |
+
+All names are SHA-256 hashes. The plan key covers the epoch (code, settings, corpus, crosswalk, day) and all of the `QueryPlan` except `keys.NOT_IN_KEY`. **No text of a question is
+stored,** also not in a result: reasons that quote the question are taken out before storing. New fields of the plan are part of the key by themselves.
+
+`bl_cache_requests_total{layer, result}`: `layer` is `embedding`, `retrieval` or `semantic`; `result` is `hit`, `miss`, `error` (Redis could not be used) or `not_stored` (it refused a write, or
+was gone by then). The embedding layer counts texts, not calls. `bl_cache_hit_seconds{layer}` is the time from the question to a stored answer.
 
 `/data` is gitignored (anchored), so `src/bharat_law/legal/data/` is tracked.
 
