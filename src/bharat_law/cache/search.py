@@ -52,7 +52,7 @@ class Caches:
     """All that is kept in Redis. One per process."""
 
     def __init__(self, client: aioredis.Redis, settings: Settings) -> None:
-        store = RedisStore(client, pause_s=settings.cache.pause_s)
+        store = RedisStore(client, pause_s=settings.cache.pause_s, at_once=settings.redis.max_connections)
         self.vectors = VectorCache(store, settings)
         self.results = ResultStore(store, ttl_s=settings.cache.ttl_s)
         self.similar = SemanticIndex(store, settings)

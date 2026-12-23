@@ -29,14 +29,12 @@ NOT_IN_KEY = frozenset({
     "Dates.phrases", "Dates.rest", "Dates.topic"})
 
 _CODES = "ipc|crpc|iea|bnss|bns|bsa"
-# What ``wording`` leaves out. It was tried on pairs of questions with another meaning (benchmarks/cache_pairs.yaml).
-_IDIOM = r"(?! (?:few|little|number|charge of)\b) "  # "a few witnesses" are not "few witnesses"
-_ARTICLE = re.compile(rf"(?<!\S)(?:[Tt]he|[Aa]n|a){_IDIOM}")  # a capital "A" inside a question is a person or a class of drugs
-_THE_OR_AN = re.compile(rf"(?<!\S)(?:[Tt]he|[Aa]n){_IDIOM}")
-_PERSON = re.compile(r"(?<![\w'])[b-zB-Z](?![\w'])")  # "if b kills a": where there is a "b", a small "a" can be a person too
-_OPENING = re.compile(r"^(?:(?:please|kindly|explain|describe|define|tell me|give me|show me|what(?:'s| is| are)|(?:meaning|definition) of) )+")
+# What ``wording`` leaves out. Keep this list short: with every longer one, reviews found questions that got a wrong answer (benchmarks/cache_pairs.yaml).
+_ARTICLE = r"(?:(?:(?i:the|an)|a) )?"  # not "A": an A summary is a kind of police report
+_OPENING = re.compile(rf"^(?i:(?:please|kindly|what(?:'s| is| are)) )+{_ARTICLE}")
+_DEFINE = re.compile(rf"^(?i:define|(?:meaning|definition) of) {_ARTICLE}")
+_OF_THE_ACT = re.compile(rf"\b(?:of )?(?:the )?(?=(?:{_CODES})\b)", re.IGNORECASE)
 _ENDING = re.compile(r"(?:[\s?!.\u0964]|\bplease)+$")  # \u0964 ends a sentence in Hindi
-_OF_THE_ACT = re.compile(rf"\bof (?=(?:{_CODES})\b)")
 
 
 def _plain(value: Any) -> Any:
@@ -72,12 +70,14 @@ def code_state() -> str:
 
 
 def wording(text: str) -> str:
-    """The question without politeness, articles, capital letters and the sign at its end. Everything else stays as it was typed, because it can change
-    the meaning: "a woman who is trafficked" and "a woman who trafficked", the terms and the term of bail, 1/2 kg and 1-2 kg, a son and his father in
-    the other order. A search too many costs a second, a wrong answer more."""
+    """The question without "please" and "what is" at its start, "of the" before an Act, capital letters and the sign at its end. "Define",
+    "definition of" and "meaning of" are the same.
+
+    Everything else stays as it was typed, because it can change the meaning, even an article: "304 a" is section 304A, a beating father is not
+    a beaten one, and in Hindi "a gaya" is "has come". A search too many costs a second, a wrong answer more."""
     text = standard(text)
-    short = (_THE_OR_AN if _PERSON.search(text) else _ARTICLE).sub("", text[:1].lower() + text[1:]).lower()
-    return _ENDING.sub("", _OPENING.sub("", _OF_THE_ACT.sub("", short))) or text.lower()
+    short = _DEFINE.sub("define ", _OPENING.sub("", _OF_THE_ACT.sub("", text)))
+    return _ENDING.sub("", short.lower()) or text.lower()
 
 
 def plan_key(epoch: str, plan: QueryPlan) -> str:

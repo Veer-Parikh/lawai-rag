@@ -8,6 +8,7 @@ import time
 import pytest
 from redis.exceptions import ResponseError
 
+from bharat_law.cache.search import Caches
 from bharat_law.cache.store import CacheUnavailable, keep, look
 from bharat_law.core.metrics import REGISTRY
 from tests.unit.cache.conftest import RedisServer
@@ -85,6 +86,29 @@ async def test_a_silent_redis_costs_one_short_wait(connect):
     assert time.perf_counter() - started < 3
 
 
+async def test_a_rush_does_not_stand_in_line_for_a_silent_redis(connect):
+    """There are 20 connections. Those who wait for one ask again whether Redis is there: the first ones have found out."""
+    store, started = await connect(await RedisServer(silent=True).start(), timeout_s=.2), time.perf_counter()
+    found = await asyncio.gather(*(store.get(f"k{n}") for n in range(200)), return_exceptions=True)
+    assert all(isinstance(e, CacheUnavailable) for e in found)
+    assert time.perf_counter() - started < 1  # not ten times .2 s
+
+
+@pytest.mark.parametrize("step", ["HELLO", "CLIENT", "CONFIG", "GET"])
+async def test_a_cancelled_question_leaves_nothing_for_the_next_one(connect, step):
+    """If a connection still got the reply to an earlier command, each question would get the answer of the one before it. Here the first question is
+    cancelled when Redis has received a command and has not answered yet: while the connection is opened, while the settings are read, and at the end."""
+    server = await RedisServer(delay_s=.02).start()
+    store = await connect(server, connections=1)
+    first = asyncio.create_task(store.get("first"))
+    async with asyncio.timeout(5):
+        while step not in server.commands:
+            await asyncio.sleep(0)
+    first.cancel()
+    assert await store.get("second") == b"second"
+    assert await store.get("third") == b"third"
+
+
 async def test_a_full_redis_is_seen_in_the_metric_and_in_the_log(store, redis, clock, caplog):
     """It still answers, so nothing is paused; but nothing new is stored either."""
     async def refuse(*_args, **_options):
@@ -117,3 +141,21 @@ async def test_every_lookup_is_counted_and_traced(store, redis, span_exporter):
     assert {r: counted("retrieval", r) - n for r, n in before.items()} == {"hit": 1, "miss": 1, "error": 1}
     spans = [s for s in span_exporter.get_finished_spans() if s.name == "cache.retrieval"]
     assert [s.attributes["result"] for s in spans] == ["miss", "hit", "error"]
+
+
+async def test_no_more_questions_ask_redis_than_there_are_connections(settings):
+    """The others wait in the store. In the pool of the client they would not notice an outage."""
+    settings = settings.model_copy(update={"redis": settings.redis.model_copy(update={"max_connections": 3})})
+    asking = most = 0
+
+    class Client:
+        async def get(self, key):
+            nonlocal asking, most
+            asking += 1
+            most = max(most, asking)
+            await asyncio.sleep(0)
+            asking -= 1
+
+    caches = Caches(Client(), settings)
+    await asyncio.gather(*(caches.results.get(str(n)) for n in range(10)))
+    assert most == 3

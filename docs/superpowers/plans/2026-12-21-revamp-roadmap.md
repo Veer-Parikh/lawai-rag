@@ -89,6 +89,7 @@ generates answers. OpenTelemetry sends traces to Jaeger, and Prometheus feeds Gr
 | `bm25_document`, `DENSE`, `BM25` | Phase 2 `retrieval/qdrant_store.py` | The only way to build a sparse query or document; vector names in the collection |
 | `Candidate`, `RetrievalResult` | Phase 4 `retrieval/types.py` | `Candidate(chunk_id, parent_id, anchor, score, stage, payload)` |
 | `QueryPlan`, `Entities`, `Intent` | Phase 5 `query/types.py` | `QueryPlan(raw_hash, normalized, entities, intent, transforms, filters, as_of)` |
+| `CachedSearch`, `Found`, `Hit`, `plan_key` | Phase 6 `cache/search.py`, `cache/keys.py` | `find(question, *, filters=, session=, fresh=) -> Found(plan, result, hit)`; every reader of results goes through it. `plan_key(epoch, plan)` is also the base of the key for answers |
 | `AnswerEvent` | Phase 7 `generation/stream.py` | SSE events `meta`, `token`, `final`, `error` |
 
 ---
@@ -305,8 +306,8 @@ test passes.
 
 1. **`cache/keys.py`:** canonical keys built from normalised query + entities + as_of + `corpus_version` +
    prompt version + config hash, hashed with no raw text.
-2. **Exact cache layers:** `cache/exact.py` (answers), `cache/embedding.py` (query vectors, in-process LRU →
-   Redis), `cache/retrieval.py` (results). All use Redis with TTLs.
+2. **Exact cache layers:** `cache/embedding.py` (query vectors, in-process LRU → Redis), `cache/results.py` (results).
+   Both use Redis with TTLs. The layer for written answers moved to Phase 7, where the first ones exist (ADR-0013).
 3. **`cache/semantic.py`:**
    - nearest recent query by embedding (≥ threshold 0.95);
    - **entity guard**: identical act, section, as_of and intent;
@@ -334,6 +335,8 @@ system degrades to no cache instead of failing.
      state, guardrail flags, timings) | `error`;
    - TTFT and total-time metrics;
    - quota exhaustion produces an `error` event.
+   - Finished answers get the exact cache layer (flag `cache.exact`): key = `plan_key` + a hash of the question as typed + prompt version + model
+     ([ADR-0013](../../decisions/0013-caching.md)).
    - Also `POST /chat` as a non-streaming wrapper.
 3. **`guardrails/input.py`:** length/encoding, injection patterns (LLM check behind a flag), out-of-scope,
    advice-seeking, PII redaction (Aadhaar, PAN, phone, email) applied before logging, tracing and caching.
