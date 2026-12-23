@@ -136,6 +136,8 @@ class RetrievalSettings(BaseModel):
     rrf_k: int = Field(default=60, ge=1)
     dense_weight: float = Field(default=0.5, ge=0, le=1)  # weighted fusion only
     hnsw_ef: int = Field(default=128, ge=1)
+    rescore: bool = True  # with a quantized index: put the best results in the right order with the original vectors
+    oversampling: float = Field(default=2.0, ge=1)  # how many times ``per_search`` results are read again for that
     postfilter_factor: int = Field(default=5, ge=1)  # extra results fetched when filtering afterwards
     rerank_max_tokens: int = Field(default=256, ge=16, le=512)
     rerank_batch: int = Field(default=8, ge=1)

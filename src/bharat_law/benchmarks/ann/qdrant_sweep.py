@@ -37,7 +37,6 @@ from bharat_law.benchmarks.ann.quantization import (
     Knobs,
     kind_of,
     knobs_for,
-    originals_memory,
     quantization_config,
     usual,
 )
@@ -51,6 +50,7 @@ from bharat_law.retrieval.qdrant_store import (
     enable_indexing,
     ensure_payload_indexes,
     make_sync_client,
+    originals_memory,
     point_payload,
 )
 from bharat_law.sources.raw import ensure_free_space
@@ -230,7 +230,7 @@ def _work(base: dict[str, Any], settings: Settings, hnsw_efs: Sequence[int], lim
     kind, limit, done = base["quantization"], max(limits), finished(out / TABLE, KEY)
     wanted = [(knobs, limit) for limit in limits for knobs in knobs_for(kind, hnsw_efs)]
     rows = [(knobs, limit) for knobs, limit in wanted if written({**base, **asdict(knobs), "limit": limit}[column] for column in KEY) not in done]
-    knobs = usual(kind, settings.retrieval.hnsw_ef)
+    knobs = usual(kind, settings.retrieval)
     work = _Work(base, rows, knobs if filters and inside_filters.missing(base, knobs, limit, out) else None, limit)
     if work.rows or work.filters:
         return work

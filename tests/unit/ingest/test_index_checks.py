@@ -39,9 +39,23 @@ def test_what_a_limit_leaves_over_is_not_taken_for_written(indexer, monkeypatch)
     monkeypatch.setattr(indexer, "_ensure_collection", lambda: False)
     monkeypatch.setattr(indexer, "_wait_until_indexed", lambda: None)
     monkeypatch.setattr(index, "enable_indexing", lambda *_: None)
+    monkeypatch.setattr(index, "apply_index_config", lambda *_: False)
     monkeypatch.setattr(index, "delete_documents", lambda client, collection, doc_ids: gone.extend(doc_ids))
     monkeypatch.setattr(indexer, "_upsert", lambda pending, report, *, replace: wrote.extend(r.doc_id for r, _ in pending))
     assert indexer.build(limit=1).withdrawn == 2 and wrote == ["same"] and sorted(gone) == ["gone", "text"]
+
+
+def test_every_run_brings_the_index_into_line_with_the_settings(indexer, monkeypatch):
+    """Before the wait: Qdrant says `green` until it is told what changed, and what is checked afterwards has to be the new index."""
+    order = []
+    monkeypatch.setattr(indexer, "_ensure_collection", lambda: False)
+    monkeypatch.setattr(indexer, "_upsert", lambda *_, **__: order.append("upsert"))
+    monkeypatch.setattr(index, "delete_documents", lambda *_: None)
+    monkeypatch.setattr(index, "apply_index_config", lambda client, name, settings: order.append((name, settings is indexer.settings)))
+    monkeypatch.setattr(index, "enable_indexing", lambda *_: None)
+    monkeypatch.setattr(indexer, "_wait_until_indexed", lambda: order.append("wait"))
+    indexer.build()
+    assert order == ["upsert", ("chunks_v1", True), "wait"]
 
 
 @pytest.mark.parametrize(("found", "wanted", "expected"), [

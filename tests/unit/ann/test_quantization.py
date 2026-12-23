@@ -9,10 +9,11 @@ from bharat_law.benchmarks.ann.quantization import (
     Knobs,
     kind_of,
     knobs_for,
-    originals_memory,
     quantization_config,
     usual,
 )
+from bharat_law.core.config import RetrievalSettings
+from bharat_law.retrieval.qdrant_store import originals_memory
 
 
 @pytest.mark.parametrize("kind", KINDS[1:])
@@ -65,6 +66,7 @@ def test_acorn_is_only_on_when_asked_for() -> None:
     assert Knobs(64).params(acorn=True).acorn.enable is True
 
 
-def test_the_usual_setting_is_the_one_of_the_search_today() -> None:
-    assert usual("none", 128) == Knobs(128)
-    assert usual("int8", 128) == Knobs(128, True, 2.0)
+def test_the_usual_setting_is_the_one_of_the_search() -> None:
+    assert usual("none", RetrievalSettings()) == Knobs(128)
+    assert usual("int8", RetrievalSettings(hnsw_ef=64, oversampling=4.0)) == Knobs(64, True, 4.0)
+    assert usual("binary", RetrievalSettings(rescore=False)) == Knobs(128, False, None)

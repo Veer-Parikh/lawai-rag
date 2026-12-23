@@ -5,6 +5,7 @@
     python -I -m bharat_law.benchmarks.ann qdrant [--points 300000] [--m 8 16]  build, measure and delete, in the second Qdrant
     python -I -m bharat_law.benchmarks.ann faiss [--points 300000]              the index families of FAISS (pip install -e ".[bench]")
     python -I -m bharat_law.benchmarks.ann best                                 what is good enough at full size, cheapest first
+    python -I -m bharat_law.benchmarks.ann plots                                pictures of the tables (pip install -e ".[bench]")
 
 The second Qdrant: docker compose -f infra/docker-compose.yml --profile bench up -d qdrant-bench
 Every finished measurement is a line in reports/ann/*.csv. A command that was stopped can be started again and measures only what is missing. The laptop has to be idle.
@@ -23,6 +24,7 @@ from bharat_law.benchmarks.ann.corpus import Corpus, export, load, study_dir
 from bharat_law.benchmarks.ann.faiss_families import GRID
 from bharat_law.benchmarks.ann.faiss_families import sweep as faiss_sweep
 from bharat_law.benchmarks.ann.measure import Questions, run_stamp
+from bharat_law.benchmarks.ann.plots import draw
 from bharat_law.benchmarks.ann.qdrant_sweep import TABLE, URL, Build, bench_client, live, sweep
 from bharat_law.benchmarks.ann.quantization import KINDS
 from bharat_law.benchmarks.ann.report import FLOOR, choose
@@ -70,6 +72,7 @@ def _parser() -> argparse.ArgumentParser:
     builds.add_argument("--payload", action="store_true", help="with payload and payload indexes, as in the live collection")
     commands.add_parser("faiss", parents=[table, limits, part]).add_argument("--families", choices=[f.name for f in GRID], nargs="+", default=None)
     commands.add_parser("best", parents=[table])
+    commands.add_parser("plots", parents=[table])
     return parser
 
 
@@ -138,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
             faiss_sweep(corpus.part(args.points or len(corpus)), questions, families, limits=args.limit, out=args.out)
         case "best":
             return _best(corpus, questions, args.out / TABLE)
+        case "plots":
+            print("\n".join(map(str, draw(args.out, run_stamp(corpus.stamp, questions)))) or "no rows of this corpus and these queries")
     return 0
 
 

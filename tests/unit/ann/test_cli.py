@@ -69,7 +69,7 @@ def test_live_asks_the_live_server(run, servers) -> None:
 
 
 def test_without_an_export_every_command_says_what_to_do(run) -> None:
-    for name in ("live", "qdrant", "faiss", "best"):
+    for name in ("live", "qdrant", "faiss", "best", "plots"):
         with pytest.raises(FileNotFoundError, match="prepare"):
             run(name)
 

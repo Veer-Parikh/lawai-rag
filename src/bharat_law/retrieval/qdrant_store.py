@@ -25,6 +25,7 @@ _BM25_OPTIONS: dict[str, Any] = {"language": "english", "avg_len": 200.0}  # avg
 _KEYWORD_FIELDS = ("tier", "authority", "doc_type", "domain", "act_code", "section", "court", "kind", "cited_sections")
 _DEFERRED = 0  # indexing_threshold 0 = never build HNSW
 _INDEXING_THRESHOLD_KB = 10_000
+_QUANTILE = float(np.float32(0.99))  # int8 leaves out the 1% most extreme values. Qdrant keeps 32 bits, and what it gives back is compared with this
 
 
 def make_sync_client(settings: Settings) -> QdrantClient:
@@ -59,6 +60,32 @@ def payload_schema() -> dict[str, Any]:
     }
 
 
+def quantization_config(kind: str) -> Any | None:
+    """The small copy of the vectors that a search compares. It stays in memory; that is said, because by default it lies where the originals lie."""
+    memory = models.Memory.PINNED
+    match kind:
+        case "none":
+            return None
+        case "int8":
+            return models.ScalarQuantization(scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, quantile=_QUANTILE, memory=memory))
+        case "binary":
+            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.ONE_BIT, memory=memory))
+    raise ValueError(f"unknown quantization {kind!r}")
+
+
+def originals_memory(kind: str) -> models.Memory:
+    """With a small copy the originals are read only to put the best results in order; without one every search compares them."""
+    return models.Memory.CACHED if kind == "none" else models.Memory.COLD
+
+
+def search_params(settings: Settings) -> models.SearchParams:
+    """Rescoring is always said: int8 does not do it by default, binary does."""
+    wanted, quantized = settings.retrieval, None
+    if settings.flags.index.quantization != "none":
+        quantized = models.QuantizationSearchParams(rescore=wanted.rescore, oversampling=wanted.oversampling if wanted.rescore else None)
+    return models.SearchParams(hnsw_ef=wanted.hnsw_ef, quantization=quantized)
+
+
 def create_collection(client: QdrantClient, name: str, settings: Settings) -> None:
     """Create an empty collection with HNSW construction deferred.
 
@@ -69,14 +96,34 @@ def create_collection(client: QdrantClient, name: str, settings: Settings) -> No
     client.create_collection(
         name,
         vectors_config={DENSE: models.VectorParams(size=spec.dim, distance=models.Distance.COSINE,
-                                                   memory=models.Memory.COLD)},
+                                                   memory=originals_memory(settings.flags.index.quantization))},
         sparse_vectors_config={BM25: models.SparseVectorParams(modifier=models.Modifier.IDF)},
         hnsw_config=models.HnswConfigDiff(m=settings.index.hnsw_m, ef_construct=settings.index.hnsw_ef_construct),
+        quantization_config=quantization_config(settings.flags.index.quantization),
         optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_DEFERRED),
         payload=models.PayloadStorageParams(memory=models.Memory.COLD),
         metadata={"embedder": spec.name, "embedder_revision": spec.revision},
     )
     ensure_payload_indexes(client, name)
+
+
+def apply_index_config(client: QdrantClient, name: str, settings: Settings) -> bool:
+    """Bring graph, quantization and placement of an existing collection into line with the settings. Returns whether anything had to change.
+
+    Qdrant then rebuilds one segment after the other, is ``yellow`` until the last one is ready, and answers from the old ones meanwhile.
+    """
+    kind = settings.flags.index.quantization
+    graph, copy, originals = (settings.index.hnsw_m, settings.index.hnsw_ef_construct), quantization_config(kind), originals_memory(kind)
+    config = client.get_collection(name).config
+    vectors, there = config.params.vectors, config.quantization_config
+    assert isinstance(vectors, dict)  # ours have names
+    same_copy = there is copy is None or (there is not None and copy is not None and there.model_dump(exclude_none=True) == copy.model_dump(exclude_none=True))
+    if same_copy and (config.hnsw_config.m, config.hnsw_config.ef_construct) == graph and vectors[DENSE].memory == originals:
+        return False
+    client.update_collection(name, hnsw_config=models.HnswConfigDiff(m=graph[0], ef_construct=graph[1]),
+                             quantization_config=copy or models.Disabled.DISABLED,  # left out, the old copy would stay
+                             vectors_config={DENSE: models.VectorParamsDiff(memory=originals)})
+    return True
 
 
 def ensure_payload_indexes(client: QdrantClient, name: str) -> None:

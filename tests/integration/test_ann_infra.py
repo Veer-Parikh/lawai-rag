@@ -25,7 +25,13 @@ from bharat_law.benchmarks.ann.quantization import KINDS
 from bharat_law.core.config import Settings
 from bharat_law.ingest.models import Chunk, stable_id
 from bharat_law.retrieval.filters import matches
-from bharat_law.retrieval.qdrant_store import create_collection, to_point
+from bharat_law.retrieval.qdrant_store import (
+    DENSE,
+    apply_index_config,
+    create_collection,
+    search_params,
+    to_point,
+)
 from tests.unit.ann.conftest import ACT, JUDGMENT, read
 
 pytestmark = pytest.mark.infra
@@ -131,14 +137,16 @@ def test_no_result_ever_falls_outside_the_filter(run, tmp_path) -> None:
     assert float(rows["act", "after"]["returned"]) < 8  # filtering afterwards loses most of them
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def in_use(client, settings, corpus, store):
-    """A collection made by the code that makes the live one: chunk ids, an alias, a second vector, cold originals, and as many segments as Qdrant likes."""
-    used = settings.model_copy(update={"index": settings.index.model_copy(update={"alias": "ann_in_use"})})
+    """A collection made by the code that makes the live one: chunk ids, an alias, a second vector, no copy."""
+    used = settings.model_copy(update={"index": settings.index.model_copy(update={"alias": "ann_in_use"}),
+                                       "flags": settings.flags.model_validate({"index": {"quantization": "none"}})})
     try:
         create_collection(client, IN_USE, used)
         client.upload_points(IN_USE, (to_point(store.chunks[i], vector) for i, vector in zip(store.ids, corpus.vectors, strict=True)), batch_size=256, wait=True)
-        client.update_collection(IN_USE, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=1_000))  # `enable_indexing` says 10 MB, more than a segment has here
+        # `enable_indexing` says 10 MB, more than a segment has here; and Qdrant compares segments below 10 MB completely, so all points have to be in one
+        client.update_collection(IN_USE, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=1_000, default_segment_number=1))
         wait_until_built(client, IN_USE, POINTS, poll_s=0.2)
         client.update_collection_aliases([models.CreateAliasOperation(create_alias=models.CreateAlias(collection_name=IN_USE, alias_name=used.index.alias))])
         yield used
@@ -150,7 +158,7 @@ def test_the_collection_in_use_is_measured_as_it_is(client, in_use, corpus, ques
     with httpx.Client(base_url=URL, timeout=30) as http:
         live(client, http, in_use, corpus, questions, hnsw_efs=(10, 256), limits=(10,), out=tmp_path)
     least, most = read(tmp_path / "qdrant.csv")
-    assert (most["collection"], most["points"], most["m"], most["quantization"], most["originals"]) == (IN_USE, str(POINTS), "16", "none", "cold")
+    assert (most["collection"], most["points"], most["m"], most["quantization"], most["originals"]) == (IN_USE, str(POINTS), "16", "none", "cached")
     assert float(least["recall10"]) < float(most["recall10"])  # nothing was compared with everything
     assert min(float(most["recall10"]), float(most["recall10_acts"])) >= 0.95
 
@@ -159,3 +167,35 @@ def test_a_collection_that_is_being_rebuilt_is_not_measured(client, in_use, corp
     client.update_collection(IN_USE, hnsw_config=models.HnswConfigDiff(m=32))
     with httpx.Client(base_url=URL, timeout=30) as http, pytest.raises(SweepFailed, match="yellow"):
         live(client, http, in_use, corpus, questions, hnsw_efs=(10,), limits=(10,), out=tmp_path)
+
+
+def chosen(used: Settings, kind: str, m: int = 16) -> Settings:
+    return used.model_copy(update={"flags": used.flags.model_validate({"index": {"quantization": kind}}), "index": used.index.model_copy(update={"hnsw_m": m})})
+
+
+def test_the_collection_in_use_gets_another_configuration(client, in_use, corpus, questions, tmp_path) -> None:
+    """As `ingest.index` does it. The server has to give the settings back as they were sent, or every run would build the index again."""
+    for number, (kind, m) in enumerate((("int8", 8), ("binary", 8), ("none", 16))):
+        wanted = chosen(in_use, kind, m)
+        assert apply_index_config(client, IN_USE, wanted)
+        wait_until_built(client, IN_USE, POINTS, poll_s=0.2)
+        assert not apply_index_config(client, IN_USE, wanted)
+        with httpx.Client(base_url=URL, timeout=30) as http:
+            live(client, http, wanted, corpus, questions, hnsw_efs=(256,), limits=(10,), out=tmp_path / str(number))
+        row = read(tmp_path / str(number) / "qdrant.csv")[-1]
+        assert (row["quantization"], row["m"], row["originals"]) == (kind, str(m), "cached" if kind == "none" else "cold")
+
+
+def test_a_search_during_the_rebuild_still_answers(client, in_use, corpus) -> None:
+    wanted = chosen(in_use, "int8", 32)
+    apply_index_config(client, IN_USE, wanted)
+    answers, states = 0, set()
+    while True:
+        states.add(state := client.get_collection(IN_USE).status)
+        row = 37 * answers % POINTS
+        [hit] = client.query_points(IN_USE, query=corpus.vectors[row].tolist(), using=DENSE, limit=1, search_params=search_params(wanted)).points
+        assert str(hit.id) == corpus.ids[row].decode()
+        answers += 1
+        if state == models.CollectionStatus.GREEN:
+            break
+    assert states == {models.CollectionStatus.YELLOW, models.CollectionStatus.GREEN} and answers > 5

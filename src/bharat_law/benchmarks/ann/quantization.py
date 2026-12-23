@@ -10,25 +10,23 @@ from typing import Any, Literal, get_args
 
 from qdrant_client import models
 
+from bharat_law.core.config import RetrievalSettings
+from bharat_law.retrieval import qdrant_store
+
 Kind = Literal["none", "int8", "binary", "binary2", "turbo4"]
 KINDS: tuple[Kind, ...] = get_args(Kind)  # the first three are the spec's; binary with 2 bits and TurboQuant with 4 bits are extras
 OVERSAMPLING = (1.0, 2.0, 4.0)  # how many times ``limit`` results are read again from the originals
 
 
 def quantization_config(kind: Kind) -> Any | None:
-    memory = models.Memory.PINNED  # said every time: by default the copy lies where the originals lie, on the disk
-    encoding, bits = models.BinaryQuantizationEncoding, models.TurboQuantBitSize
+    """The first three are built as the product builds them."""
+    memory = models.Memory.PINNED
     match kind:
-        case "none":
-            return None
-        case "int8":
-            return models.ScalarQuantization(scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, quantile=0.99, memory=memory))
-        case "binary":
-            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=encoding.ONE_BIT, memory=memory))
         case "binary2":
-            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=encoding.TWO_BITS, memory=memory))
+            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.TWO_BITS, memory=memory))
         case "turbo4":
-            return models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig(bits=bits.BITS4, memory=memory))
+            return models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig(bits=models.TurboQuantBitSize.BITS4, memory=memory))
+    return qdrant_store.quantization_config(kind)
 
 
 def kind_of(config: Any | None) -> Kind:
@@ -45,10 +43,6 @@ def kind_of(config: Any | None) -> Kind:
         case models.TurboQuantization() if config.turbo.bits == models.TurboQuantBitSize.BITS4:
             return "turbo4"
     raise ValueError(f"the study does not know this kind of {type(config).__name__}")
-
-
-def originals_memory(kind: Kind) -> models.Memory:
-    return models.Memory.CACHED if kind == "none" else models.Memory.COLD
 
 
 @dataclass(frozen=True)
@@ -71,6 +65,6 @@ def knobs_for(kind: Kind, hnsw_efs: Sequence[int]) -> list[Knobs]:
     return [Knobs(ef, *how) for ef in hnsw_efs for how in ((False, None), *((True, times) for times in OVERSAMPLING))]
 
 
-def usual(kind: Kind, hnsw_ef: int) -> Knobs:
-    """One reasonable setting, for a study of something else."""
-    return Knobs(hnsw_ef) if kind == "none" else Knobs(hnsw_ef, True, 2.0)
+def usual(kind: Kind, search: RetrievalSettings) -> Knobs:
+    """The settings of the product, for a study of something else."""
+    return Knobs(search.hnsw_ef) if kind == "none" else Knobs(search.hnsw_ef, search.rescore, search.oversampling if search.rescore else None)

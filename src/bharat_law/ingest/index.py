@@ -35,6 +35,7 @@ from bharat_law.retrieval.qdrant_store import (
     BM25,
     DENSE,
     alias_target,
+    apply_index_config,
     bm25_document,
     collection_embedder,
     collection_name,
@@ -235,6 +236,8 @@ class Indexer:
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
         with _timed(report, "hnsw"):
+            if apply_index_config(self.client, self.collection, self.settings):
+                logger.info("%s: graph, quantization or placement follow the settings now; Qdrant rebuilds its segments", self.collection)
             enable_indexing(self.client, self.collection)  # also after a run that was killed before this line
             self._wait_until_indexed()
         return report
