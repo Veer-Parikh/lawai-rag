@@ -10,7 +10,7 @@ from datetime import date
 
 from bharat_law.ingest.citations import extract_cited_sections
 from bharat_law.query.citations import read_citations
-from bharat_law.retrieval.evidence import CrosswalkIndex, cite
+from bharat_law.retrieval.evidence import CODE_OF_1898, CrosswalkIndex, cite
 from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import Evidence, Gate, Tier, provision_of
 
@@ -37,10 +37,10 @@ def _doubt(item: Evidence, as_of: date | None) -> str | None:
 
 
 def _mentioned(evidence: Sequence[Evidence]) -> set[str | None]:
-    """Provisions that judgments and reports in the evidence name."""
-    texts = [e.text for e in evidence if not e.anchor.startswith("act:")]
-    return {provision_of(a) for t in texts
-            for a in (*extract_cited_sections(t), *read_citations(t, adjacent_only=True).anchors)}
+    """Provisions that judgments and reports in the evidence name. "Section 342 Cr.P.C." in a judgment of 1965 is not section 342 of the Code of 1973."""
+    return {provision_of(a) for e in evidence if not e.anchor.startswith("act:")
+            for a in (*extract_cited_sections(e.text), *read_citations(e.text, adjacent_only=True).anchors)
+            if not (CODE_OF_1898 in e.notes and a.startswith("act:CrPC:"))}
 
 
 def doubt(gate: Gate, reasons: Sequence[str]) -> Gate:

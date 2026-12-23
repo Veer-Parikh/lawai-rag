@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import hashlib
+import json
+from pathlib import Path
+
 import pytest
 
-from bharat_law.ingest.legal_text import bm25_text, normalize_legal
+from bharat_law.ingest.legal_text import BM25_VERSION, bm25_text, normalize_legal
+
+FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "citations" / "sentences.jsonl"
 
 
 @pytest.mark.parametrize(("raw", "expected"), [
@@ -55,6 +61,13 @@ def test_references_become_one_token_per_provision(text, tokens):
 ])
 def test_no_token_without_a_section_and_its_act(text):
     assert bm25_text(text) == normalize_legal(text)
+
+
+def test_another_text_needs_another_version():
+    """If this fails, count BM25_VERSION up and put the new pair here. Otherwise the index keeps points with the old text."""
+    lines = FIXTURE.read_text(encoding="utf-8").splitlines()[:65]  # sentences are only ever added
+    digest = hashlib.sha256("\n".join(bm25_text(json.loads(line)["text"]) for line in lines).encode()).hexdigest()[:16]
+    assert (BM25_VERSION, digest) == ("v4", "a59cc1c8606fbe51")
 
 
 def test_a_provision_outweighs_a_mention_of_it():

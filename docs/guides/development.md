@@ -60,7 +60,8 @@ python -I -m bharat_law.ingest.report --markdown          # counts per tier for 
 
 ## Chunking and indexing (Phase 2)
 
-Needs the compose stack for `index` only. Every command resumes where it stopped; `--tier` and `--limit N` narrow it.
+Needs the compose stack for `index` only. Every command resumes where it stopped; `--tier` and `--limit N` narrow it. `index --tier` changes nothing in the
+other tiers. `index --limit` withdraws a document whose text has changed and that does not get its turn, until the next run (R2).
 
 ```powershell
 python -I -m bharat_law.ingest.chunk --tier t0 [--workers N]        # normalised text -> parents and chunks

@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from bharat_law.retrieval.evidence import CODE_OF_1898
 from bharat_law.retrieval.gate import assess
 from bharat_law.retrieval.rerank import RERANKERS
 from bharat_law.retrieval.types import Evidence
@@ -47,6 +48,13 @@ def test_a_clause_or_a_passage_about_the_section_counts():
     assert tier([item("act:BNS:s103")], ("act:BNS:s103(2)",)) == "HIGH"
     assert tier([item("sc:1:p4", status="judgment", text="convicted under Section 302 IPC")], ("act:IPC:s302",)) == "MEDIUM"
     assert tier([item("sc:1:p4", status="judgment", text="convicted under Section 304 IPC")], ("act:IPC:s302",)) == "LOW"
+
+
+def test_a_judgment_on_the_code_of_1898_says_nothing_about_a_section_of_1973():
+    passage = {"status": "judgment", "text": "examined under Section 342 Cr.P.C. and convicted under Section 302 IPC"}
+    old = item("sc:1:p4", notes=(CODE_OF_1898,), **passage)
+    assert tier([item("sc:1:p4", **passage)], ("act:CrPC:s342",)) == "MEDIUM"
+    assert tier([old], ("act:CrPC:s342",)) == "LOW" and tier([old], ("act:IPC:s302",)) == "MEDIUM"
 
 
 @pytest.mark.parametrize("status", ["undated", "not_in_force", "explanatory"])
