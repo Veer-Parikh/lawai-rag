@@ -92,6 +92,26 @@ def test_a_letter_that_may_be_a_word_is_unsure():
     assert read_citations("ipc 498 a punishment").unsure and not read_citations("ipc 498a punishment").unsure
 
 
+@pytest.mark.parametrize(("question", "section"), [
+    ("section 304 a is bailable or not", "304"), ("is 304 a bailable", "304"), ("is section 304 a bailable or not", "304"), ("bail in 498 a case", "498"),
+    ("498 a me bail kaise milegi", "498"), ("dhara 304 a me jamanat", "304"), ("\u0927\u093e\u0930\u093e 498 a \u092e\u0947\u0902 \u091c\u092e\u093e\u0928\u0924", "498"),
+    ("fir under 304 a and 279", "304"), ("306 and 498 a acquittal", "498"), ("what is section 498 a punishment", "498"), ("section 41 a notice", "41"),
+    ("what is ipc 498 a punishment", "498"), ("Section 304 A is bailable or not", "304"),
+    ("is section 498 a in force", "498"), ("a fine of 500 a day in a 304 a case", "304")])
+def test_a_letter_after_a_section_is_doubted_also_without_an_act(question, section):
+    """304A is bailable, 304 is not."""
+    read = read_citations(question)
+    assert read.unsure and f"It is not clear whether section {section} or {section}A is meant." in read.notes
+
+
+@pytest.mark.parametrize("question", [
+    "is section 302 a bailable offence", "is 302 a non-bailable offence", "why is IPC 302 a grave offence", "a fine of 500 a day", "can 100 a month be ordered as maintenance",
+    "convicted under IPC 302 a year ago", "arrested under section 379 a week before the trial", "Rs 200 a head", "in FIR no. 304 a witness turned hostile", "is 18 a minor", "under 18 a girl cannot consent",
+    "section 304a bail", "is theft a bailable offence"])
+def test_a_word_after_a_number_is_not_doubted(question):
+    assert not any("is meant" in note for note in read_citations(question).notes)
+
+
 def test_long_texts_are_read_in_reasonable_time():
     started = time.perf_counter()
     read_citations("1(1)" * 1000)

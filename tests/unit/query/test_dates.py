@@ -108,6 +108,19 @@ def test_the_date_of_an_event_is_not_the_day_whose_law_is_asked(text):
     assert dates.as_of(TODAY)[0] is None and (dates.event or not dates.phrases)
 
 
+@pytest.mark.parametrize("text", ["my client, born on 12/03/2009, stole a phone", "Date of birth: 12 March 2009. Can he get bail?", "DOB 12.03.2009, charged with theft",
+                                  "date of birth is 12-3-2009", "the accused was born in 2009", "a boy born on 12 March"])
+def test_a_day_of_birth_is_not_the_day_whose_law_is_asked(text):
+    dates = read_dates(text, TODAY)
+    assert dates.as_of(TODAY) == (None, None) and dates.event  # the user is told that it was not used
+    assert "2009" not in dates.rest and "March" not in dates.rest
+
+
+def test_a_day_of_birth_does_not_hide_the_day_of_the_offence():
+    dates = read_dates("a boy born on 12/03/2009 stole a phone on 5 August 2024", TODAY)
+    assert dates.as_of(TODAY) == (date(2024, 8, 5), None) and not dates.event
+
+
 def test_the_words_around_a_commencement_go_with_it():
     assert read_dates("Does BNS 103 apply to an offence committed before the BNS came into force?", TODAY).topic == \
         "Does BNS 103 apply to an offence committed?"

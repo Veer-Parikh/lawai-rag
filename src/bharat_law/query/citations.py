@@ -144,8 +144,13 @@ def _close_up(question: str) -> str:
     return _clauses_in_words(question)
 
 
-_UNSURE_RE = re.compile(rf"{_ACT}\s*(?:{_SECTION})?(\d{{1,3}}) a\s+(\w+)", re.IGNORECASE)
-_ARTICLE_A_RE = re.compile(r"\b(?:is|was|as)\b", re.IGNORECASE)  # "is IPC 302 a bailable offence?"
+# A lone "a" after a section: its letter, as many people type it, or an article. Without an Act or "section", only a number of three digits counts.
+_LONE_A_RE = re.compile(rf"(?:{_ACT}\s*(?:{_SECTION})?|(?<!\w){_SECTION}|(?P<bare>(?<![\w./₹-])(?=\d{{3}}\b)))(?P<number>\d{{1,3}}) a\b(?:\s+(?P<next>\w+))?",
+                        re.IGNORECASE)
+_ARTICLE_A_RE = re.compile(r"(?<!\bwhat )\b(?:is|was|as)\b", re.IGNORECASE)  # "is IPC 302 a bailable offence?", but not "what is IPC 498 a"
+_NO_NOUN_RE = re.compile(r"\s+(?:non-?\s?)?\w+able\b(?!\s+(?:offen[cs]e|crime|section|case|one)\b)", re.IGNORECASE)  # "is 304 a bailable?": an article needs a noun
+_NEEDS_NO_ARTICLE = {"in", "of", "under", "for", "on"}
+_NEEDS_ARTICLE = {"day", "week", "month", "year", "hour", "night", "while", "few", "long", "person", "head", "piece", "kg", "kilo", "gram"}  # "500 a day", "a year ago"
 
 
 @dataclass(frozen=True)
@@ -286,10 +291,13 @@ def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
         unsure = unsure or read.unsure
         notes += [read.note] if read.note else []
         cut.append(group.span())
-    if letter := _UNSURE_RE.search(text):
+    for letter in _LONE_A_RE.finditer(text):
+        word, number = (letter["next"] or "").lower(), letter["number"]
+        if word in _NEEDS_ARTICLE or letter["bare"] is not None and _LABEL_BEFORE_RE.search(text[max(0, letter.start() - _LABEL_WINDOW):letter.start()]):
+            continue
         unsure = True
-        if letter[2].lower() in ("in", "of", "under", "for", "on") or not _ARTICLE_A_RE.search(text, 0, letter.start()):
-            notes.append(f"It is not clear whether section {letter[1]} or {letter[1]}A is meant.")
+        if word in _NEEDS_NO_ARTICLE or _NO_NOUN_RE.match(text, letter.end("number") + len(" a")) or not _ARTICLE_A_RE.search(text, 0, letter.start()):
+            notes.append(f"It is not clear whether section {number} or {number}A is meant.")
     rest = _without(text, cut)
     left = list(re.finditer(r"\w*\d\w*", rest))
     stray = tuple(m[0] for m in left if not _LABEL_BEFORE_RE.search(rest[max(0, m.start() - _LABEL_WINDOW):m.start()])
