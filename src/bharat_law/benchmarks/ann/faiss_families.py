@@ -16,12 +16,14 @@ import numpy as np
 
 from bharat_law.benchmarks.ann.corpus import Corpus
 from bharat_law.benchmarks.ann.measure import (
+    RESULTS,
     Questions,
     Search,
     append,
     exact,
     finished,
     measure,
+    ready,
     run_stamp,
     written,
 )
@@ -30,6 +32,7 @@ from bharat_law.core.logging import get_logger
 logger = get_logger(__name__)
 
 TABLE = "faiss.csv"
+COLUMNS = ("stamp", "faiss", "points", "kind", "m", "ef_construct", "nlist", "code_bytes", "effort", "rescore", "limit", *RESULTS, "ram_mb", "build_s")
 KEY = ("stamp", "faiss", "points", "kind", "m", "ef_construct", "nlist", "code_bytes", "effort", "rescore", "limit")
 
 _RESCORED = 4  # times ``limit`` results are put in the right order with the original vectors
@@ -119,6 +122,7 @@ def searcher(index: Any, family: Family, effort: int | None, *, originals: np.nd
 def sweep(corpus: Corpus, questions: Questions, families: Iterable[Family], *, limits: Sequence[int], out: Path) -> None:
     """Build and measure one index after the other. A family whose rows are all there is skipped."""
     version, truth = _faiss().__version__, None
+    ready(out / TABLE, COLUMNS)
     for family in families:
         base = {"stamp": run_stamp(corpus.stamp, questions), "faiss": version, "points": len(corpus), **asdict(family)}
         ways = (False, True) if family.code_bytes else (None,)
@@ -126,6 +130,7 @@ def sweep(corpus: Corpus, questions: Questions, families: Iterable[Family], *, l
         done = finished(out / TABLE, KEY)
         wanted = [row for row in settings if written(row[column] for column in KEY) not in done]
         if not wanted:
+            logger.info("%s: nothing left to measure", family.name)
             continue
         started = time.perf_counter()
         index = build_index(family, corpus.vectors)

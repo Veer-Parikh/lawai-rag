@@ -100,8 +100,8 @@ python -I -m bharat_law.benchmarks.ann faiss --points 300000
 python -I -m bharat_law.benchmarks.ann best                    # what reaches 0.95 with all vectors, cheapest first
 ```
 
-Results are lines in `reports/ann/*.csv`. A command that was stopped goes on where it was when it is started again. Collections of the study start with `ann_` and are
-deleted after their last measurement. `dev.ps1 down` does not know the second Qdrant; remove it with
+Results are lines in `reports/ann/*.csv`. A command that was stopped goes on where it was when it is started again. Close the tables in Excel first: a run that cannot write
+them stops before it builds anything. Collections of the study start with `ann_` and are deleted after their last measurement. `dev.ps1 down` does not know the second Qdrant; remove it with
 `docker compose -f infra/docker-compose.yml --profile bench rm -sf qdrant-bench`.
 
 ## Everyday workflow

@@ -162,7 +162,8 @@ def test_flat_that_is_not_exact_stops_the_run(run, tmp_path, monkeypatch) -> Non
 
 
 @needs_faiss
-def test_a_second_run_measures_only_what_is_missing(run, tmp_path: Path, monkeypatch) -> None:
+def test_a_second_run_measures_only_what_is_missing(run, tmp_path: Path, monkeypatch, caplog) -> None:
+    caplog.set_level("INFO")
     rows = run(FLAT, CELLS)
     table = tmp_path / "faiss.csv"
     table.write_text("\n".join(table.read_text(encoding="utf-8").splitlines()[:-1]) + "\n", encoding="utf-8")
@@ -170,4 +171,5 @@ def test_a_second_run_measures_only_what_is_missing(run, tmp_path: Path, monkeyp
     monkeypatch.setattr(faiss_families, "build_index", lambda family, vectors: built.append(family) or build_index(family, vectors))
     again = run(FLAT, CELLS)
     assert built == [CELLS]
+    assert "flat: nothing left to measure" in caplog.text
     assert [(r["kind"], r["effort"]) for r in again] == [(r["kind"], r["effort"]) for r in rows]

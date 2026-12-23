@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bharat_law.benchmarks.ann.measure import Questions, append, exact, finished, measure, recall
+from bharat_law.benchmarks.ann.measure import RESULTS, Questions, append, exact, finished, measure, recall
 
 RNG = np.random.default_rng(3)
 QUERY = np.array([1.0, 0.0], dtype=np.float32)
@@ -111,6 +111,7 @@ def test_recall_is_reported_for_each_kind_of_query() -> None:
         return (rows[:limit] if group == "passage" else rows[5:limit]).tolist()  # a question misses the first five
 
     row = measure(search, matrix, asked, truth, 20, clients=2, passes=1)
+    assert tuple(row) == RESULTS
     assert row["recall10"] == pytest.approx((4 * 1.0 + 8 * 0.5) / 12, abs=1e-4)
     assert (row["recall10_question"], row["recall10_passage"]) == (0.5, 1.0)
     assert row["recall_limit"] == pytest.approx((4 * 1.0 + 8 * 0.75) / 12, abs=1e-4)  # 15 of 20

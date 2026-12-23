@@ -1,7 +1,7 @@
 """What a filter costs: searching inside it, against searching everywhere and filtering the results.
 
-``before`` is what our search does: Qdrant follows only points that fit. ``acorn`` also looks at the neighbours of neighbours when many of them do not fit. ``after`` asks for more
-results and throws the others away. Every single result is checked against the filter.
+``before`` is what our search does: Qdrant follows only points that fit. ``acorn`` also looks at the neighbours of neighbours when many of them do not fit; Qdrant leaves that out when a
+filter keeps more than 40 % of the points. ``after`` asks for more results and throws the others away. Every single result is checked against the filter.
 """
 from __future__ import annotations
 
@@ -14,23 +14,41 @@ import numpy as np
 from qdrant_client import models
 
 from bharat_law.benchmarks.ann.corpus import FILTERS, Corpus
-from bharat_law.benchmarks.ann.measure import Questions, Search, append, exact, finished, measure, written
+from bharat_law.benchmarks.ann.measure import (
+    RESULTS,
+    Questions,
+    Search,
+    append,
+    exact,
+    finished,
+    measure,
+    written,
+)
 from bharat_law.benchmarks.ann.quantization import Knobs
 from bharat_law.core.logging import get_logger
 from bharat_law.retrieval.filters import build_filter
 
 logger = get_logger(__name__)
 
+INDEX = ("stamp", "server", "collection", "points", "m", "ef_construct", "quantization", "segments", "payload", "originals")  # what is searched
+KNOBS = ("hnsw_ef", "rescore", "oversampling", "limit")
+
 TABLE = "filters.csv"
-KEY = ("stamp", "server", "collection", "filter", "way", "hnsw_ef", "rescore", "oversampling", "limit")
+COLUMNS = (*INDEX, "filter", "kept", "share", "way", *KNOBS, *RESULTS)
+SAME = ("stamp", "server", "collection", "m", "ef_construct", "quantization", "originals")  # not the name alone: the live collection keeps it when its index changes
+KEY = (*SAME, "filter", "way", *KNOBS)  # what makes a row a different measurement
 WAYS = ("before", "acorn", "after")
+SearchWith = Callable[[models.SearchParams, models.Filter | None], Search]
 
 
 class FilterLeak(RuntimeError):
     """A result does not fit the filter. In the product that would be a wrong Act, or a repealed one."""
 
 
-def _guarded(search: Search, mask: np.ndarray, name: str) -> Search:
+def inside(search_with: SearchWith, corpus: Corpus, params: models.SearchParams, name: str) -> Search:
+    """A search inside one of FILTERS."""
+    search, mask = search_with(params, build_filter(FILTERS[name])), corpus.masks[name]
+
     def checked(query: np.ndarray, limit: int) -> list[int]:
         rows = list(search(query, limit))
         if not mask[rows].all():
@@ -53,7 +71,7 @@ def missing(base: dict[str, Any], knobs: Knobs, limit: int, out: Path) -> list[t
     return [(name, way) for name in FILTERS for way in WAYS if written({**same, "filter": name, "way": way}[column] for column in KEY) not in done]
 
 
-def filter_rows(search_with: Callable[[models.SearchParams, models.Filter | None], Search], corpus: Corpus, questions: Questions, knobs: Knobs, *, limit: int,
+def filter_rows(search_with: SearchWith, corpus: Corpus, questions: Questions, knobs: Knobs, *, limit: int,
                 factor: int, base: dict[str, Any], out: Path) -> None:
     """``factor``: how many times ``limit`` results are asked for when the filter comes afterwards."""
     truth, truth_of = None, ""
@@ -65,7 +83,7 @@ def filter_rows(search_with: Callable[[models.SearchParams, models.Filter | None
         if way == "after":
             search = _afterwards(search_with(params, None), mask, factor)
         else:
-            search = _guarded(search_with(params, build_filter(FILTERS[name])), mask, name)
+            search = inside(search_with, corpus, params, name)
         kept = int(mask.sum())
         result = measure(search, corpus.vectors, questions, truth, limit)
         append(out / TABLE, {**base, "filter": name, "kept": kept, "share": round(kept / len(corpus), 4), "way": way, **asdict(knobs), "limit": limit, **result})

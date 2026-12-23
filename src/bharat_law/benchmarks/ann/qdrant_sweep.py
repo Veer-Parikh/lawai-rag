@@ -12,12 +12,13 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 from qdrant_client import QdrantClient, models
 
-from bharat_law.benchmarks.ann.corpus import FILTERS, Corpus
-from bharat_law.benchmarks.ann.filters import filter_rows
-from bharat_law.benchmarks.ann.filters import missing as missing_filters
+from bharat_law.benchmarks.ann import filters as inside_filters
+from bharat_law.benchmarks.ann.corpus import ACTS, FILTERS, Corpus
 from bharat_law.benchmarks.ann.measure import (
+    RESULTS,
     Questions,
     Search,
     Truth,
@@ -25,7 +26,9 @@ from bharat_law.benchmarks.ann.measure import (
     exact,
     finished,
     measure,
+    ready,
     recall,
+    recalls,
     run_stamp,
     written,
 )
@@ -56,7 +59,8 @@ logger = get_logger(__name__)
 
 URL, GRPC_PORT = "http://127.0.0.1:6343", 6344  # of qdrant-bench
 TABLE = "qdrant.csv"
-KEY = ("stamp", "server", "collection", "hnsw_ef", "rescore", "oversampling", "limit")  # what makes a row a different measurement
+COLUMNS = (*inside_filters.INDEX, *inside_filters.KNOBS, *RESULTS, "recall10_acts", "ram_mb", "disk_mb", "segments_built", "upload_s", "build_s")
+KEY = (*inside_filters.SAME, *inside_filters.KNOBS)  # what makes a row a different measurement
 
 _PREFIX = "ann_"
 _UPLOAD = 256  # points per request
@@ -144,20 +148,25 @@ def fill(client: QdrantClient, spec: Build, corpus: Corpus, store: ParentStore) 
         _same_payload(client, spec.collection, corpus)
 
 
+def _in_graph(info: models.CollectionInfo, points: int) -> int:
+    """How many vectors are in a graph. Qdrant also counts the sparse ones (BM25), and those always have their index."""
+    return (info.indexed_vectors_count or 0) - points * len(info.config.params.sparse_vectors or ())
+
+
 def wait_until_built(client: QdrantClient, name: str, points: int, *, poll_s: float = 1.0) -> float:
     """Wait until the vectors are in the graph; returns the seconds until then. Without a graph Qdrant compares everything, and recall is always 1.0."""
     started = ready_at = time.perf_counter()
-    ready = idle = 0  # polls in a row
-    while ready < _SURE:
+    done = idle = 0  # polls in a row
+    while done < _SURE:
         info = client.get_collection(name)
         if info.status == models.CollectionStatus.RED:
             raise SweepFailed(f"{name} is red: {info.optimizer_status}")
-        built = info.indexed_vectors_count or 0
+        built = _in_graph(info, points)
         if info.status == models.CollectionStatus.GREEN and built >= _BUILT * points:
-            ready_at = ready_at if ready else time.perf_counter()
-            ready, idle = ready + 1, 0
+            ready_at = ready_at if done else time.perf_counter()
+            done, idle = done + 1, 0
         else:
-            ready, idle = 0, 0 if info.status == models.CollectionStatus.YELLOW else idle + 1
+            done, idle = 0, 0 if info.status == models.CollectionStatus.YELLOW else idle + 1
         if idle == _IDLE:
             raise SweepFailed(f"the graph of {name} has only {built} of {points} vectors")
         time.sleep(poll_s)
@@ -199,40 +208,56 @@ def _check(search: Search, name: str, corpus: Corpus, questions: Questions, trut
 _EXACTLY = models.SearchParams(exact=True, quantization=models.QuantizationSearchParams(ignore=True))
 
 
-def _missing(base: dict[str, Any], kind: Kind, hnsw_efs: Sequence[int], limits: Sequence[int], out: Path) -> list[tuple[Knobs, int]]:
-    done = finished(out / TABLE, KEY)
-    wanted = [(knobs, limit) for limit in limits for knobs in knobs_for(kind, hnsw_efs)]
-    return [(knobs, limit) for knobs, limit in wanted if written({**base, **asdict(knobs), "limit": limit}[column] for column in KEY) not in done]
+def _base(client: QdrantClient, corpus: Corpus, questions: Questions, name: str, spec: Build, originals: models.Memory | None) -> dict[str, Any]:
+    """The first columns of a row: what is searched."""
+    return {"stamp": run_stamp(corpus.stamp, questions), "server": client.info().version, "collection": name, **asdict(spec), "originals": originals and originals.value}
 
 
 @dataclass(frozen=True)
 class _Work:
     """What is still to be measured on one collection."""
 
-    base: dict[str, Any]  # the first columns of its rows
+    base: dict[str, Any]
     rows: list[tuple[Knobs, int]]
     filters: Knobs | None  # None: the filters are not asked for, or all there
     limit: int
 
 
 def _work(base: dict[str, Any], settings: Settings, hnsw_efs: Sequence[int], limits: Sequence[int], out: Path, filters: bool) -> _Work | None:
-    kind, limit = base["quantization"], max(limits)
+    ready(out / TABLE, COLUMNS)
+    if filters:
+        ready(out / inside_filters.TABLE, inside_filters.COLUMNS)
+    kind, limit, done = base["quantization"], max(limits), finished(out / TABLE, KEY)
+    wanted = [(knobs, limit) for limit in limits for knobs in knobs_for(kind, hnsw_efs)]
+    rows = [(knobs, limit) for knobs, limit in wanted if written({**base, **asdict(knobs), "limit": limit}[column] for column in KEY) not in done]
     knobs = usual(kind, settings.retrieval.hnsw_ef)
-    work = _Work(base, _missing(base, kind, hnsw_efs, limits, out), knobs if filters and missing_filters(base, knobs, limit, out) else None, limit)
-    return work if work.rows or work.filters else None
+    work = _Work(base, rows, knobs if filters and inside_filters.missing(base, knobs, limit, out) else None, limit)
+    if work.rows or work.filters:
+        return work
+    logger.info("%s: nothing left to measure", base["collection"])
+    return None
 
 
 def _measure(client: QdrantClient, settings: Settings, corpus: Corpus, questions: Questions, work: _Work, costs: dict[str, Any], out: Path, *, live: bool = False) -> None:
-    name, rows = work.base["collection"], corpus if live else None
+    name = work.base["collection"]
+
+    def search_with(params: models.SearchParams, query_filter: models.Filter | None = None) -> Search:
+        return searcher(client, name, params, query_filter=query_filter, live=corpus if live else None)
+
     truth = exact(corpus.vectors, questions.vectors, work.limit)
-    _check(searcher(client, name, _EXACTLY, live=rows), name, corpus, questions, truth)
+    _check(search_with(_EXACTLY), name, corpus, questions, truth)
+    among_acts = exact(corpus.vectors, questions.vectors, 10, rows=np.flatnonzero(corpus.masks[ACTS])) if work.base["payload"] else None
     for knobs, limit in work.rows:
-        result = measure(searcher(client, name, knobs.params(), live=rows), corpus.vectors, questions, truth, limit)
-        append(out / TABLE, {**work.base, **asdict(knobs), "limit": limit, **result, **costs})
-        logger.info("%s %s limit %d: recall@10 %.3f, p95 %.1f ms", name, knobs, limit, result["recall10"], result["p95_ms"])
+        result = measure(search_with(knobs.params()), corpus.vectors, questions, truth, limit)
+        acts = None
+        if among_acts is not None:
+            search = inside_filters.inside(search_with, corpus, knobs.params(), ACTS)
+            found = [search(query, limit) for query in questions.vectors]
+            acts = round(float(recalls(corpus.vectors, questions, found, among_acts, 10).mean()), 4)
+        append(out / TABLE, {**work.base, **asdict(knobs), "limit": limit, **result, "recall10_acts": acts, **costs})
+        logger.info("%s %s limit %d: recall@10 %.3f, among the Acts %s, p95 %.1f ms", name, knobs, limit, result["recall10"], acts, result["p95_ms"])
     if work.filters:
-        filter_rows(lambda params, query_filter: searcher(client, name, params, query_filter=query_filter, live=rows), corpus, questions, work.filters,
-                    limit=work.limit, factor=settings.retrieval.postfilter_factor, base=work.base, out=out)
+        inside_filters.filter_rows(search_with, corpus, questions, work.filters, limit=work.limit, factor=settings.retrieval.postfilter_factor, base=work.base, out=out)
 
 
 def sweep(client: QdrantClient, http: httpx.Client, settings: Settings, corpus: Corpus, questions: Questions, builds: Sequence[Build], *, store: ParentStore,
@@ -240,10 +265,9 @@ def sweep(client: QdrantClient, http: httpx.Client, settings: Settings, corpus: 
     """Build, measure and delete one collection after the other. A build whose rows are all there is skipped."""
     if filters and not all(spec.payload for spec in builds):
         raise ValueError("filters need builds with payload")
-    server = client.info().version
     for spec in builds:
         name = spec.collection
-        work = _work({"stamp": run_stamp(corpus.stamp, questions), "server": server, "collection": name, **asdict(spec)}, settings, hnsw_efs, limits, out, filters)
+        work = _work(_base(client, corpus, questions, name, spec, originals_memory(spec.quantization)), settings, hnsw_efs, limits, out, filters)
         if work is None:
             continue
         part = corpus.part(spec.points)
@@ -275,9 +299,14 @@ def live(client: QdrantClient, http: httpx.Client, settings: Settings, corpus: C
         raise SweepFailed(f"{name} has {points} points, the export {len(corpus)}: run `prepare` again")
     _same_payload(client, name, corpus)
     info = client.get_collection(name)
-    graph = info.config.hnsw_config
+    if info.status != models.CollectionStatus.GREEN:
+        raise SweepFailed(f"{name} is {info.status.value}: as long as Qdrant is building, it answers from the old index")
+    if (built := _in_graph(info, points)) < _BUILT * points:
+        raise SweepFailed(f"only {built} of {points} vectors of {name} are in a graph: the others are compared one by one, which finds everything and is slow")
+    graph, vectors = info.config.hnsw_config, info.config.params.vectors
+    assert isinstance(vectors, dict)  # ours have names
     spec = Build(points, graph.m, graph.ef_construct, kind_of(info.config.quantization_config), info.segments_count, payload=True)
-    work = _work({"stamp": run_stamp(corpus.stamp, questions), "server": client.info().version, "collection": name, **asdict(spec)}, settings, hnsw_efs, limits, out, filters)
+    work = _work(_base(client, corpus, questions, name, spec, vectors[DENSE].memory), settings, hnsw_efs, limits, out, filters)
     if work is not None:
         costs = {**footprint(http, name, spec.quantization), "segments_built": info.segments_count, "upload_s": None, "build_s": None}
         _measure(client, settings, corpus, questions, work, costs, out, live=True)

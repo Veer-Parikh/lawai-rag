@@ -91,11 +91,14 @@ def test_an_export_for_other_filters_is_refused(library, settings, folder, monke
         load(settings, folder)
 
 
-def test_the_stamp_changes_with_the_vectors(library, settings, folder) -> None:
+def test_the_stamp_changes_with_the_points_and_the_vectors(library, settings, folder) -> None:
     stamps = [export(settings, folder).stamp, load(settings, folder).stamp, export(settings, folder).stamp]
-    library.add("sc:new", ["One more passage, decided later."], {**JUDGMENT, "year": 2026})
+    [new] = library.add("sc:new", ["One more passage, decided later."], {**JUDGMENT, "year": 2026})
     stamps.append(export(settings, folder).stamp)
-    assert stamps[0] == stamps[1] == stamps[2] != stamps[3]
+    library.vectors.put([new.text_hash], vector_of("the same text, read by another model")[None])
+    stamps.append(export(settings, folder).stamp)
+    assert stamps[0] == stamps[1] == stamps[2]
+    assert len(set(stamps[2:])) == 3
 
 
 def test_the_stamp_changes_with_what_the_filters_keep(library, settings, folder) -> None:

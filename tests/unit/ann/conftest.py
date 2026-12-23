@@ -81,10 +81,10 @@ GREEN, YELLOW, RED = models.CollectionStatus.GREEN, models.CollectionStatus.YELL
 
 
 class Server:
-    """The in-memory Qdrant with a memory of what it was asked to do. It has no graph and compares everything; the state of the graph is played here."""
+    """The in-memory Qdrant with a memory of what it was asked to do. It has no graph and compares everything; the graph and its state are played here."""
 
-    def __init__(self, *, built: float = 1.0, states: tuple = ()) -> None:
-        self.real = QdrantClient(":memory:")
+    def __init__(self, *, built: float = 1.0, states: tuple = (), m: int = 16) -> None:
+        self.real, self.m = QdrantClient(":memory:"), m
         self.calls: list[tuple[str, tuple, dict]] = []
         self.built, self.states, self.indexing = built, list(states), set()
 
@@ -101,8 +101,10 @@ class Server:
     def get_collection(self, name: str):
         info = self.real.get_collection(name)
         status = self.states.pop(0) if self.states else GREEN
-        done = int(info.points_count * self.built) if name in self.indexing and status == GREEN else 0
-        return info.model_copy(update={"status": status, "indexed_vectors_count": done})
+        done = len(info.config.params.sparse_vectors or ()) * info.points_count  # Qdrant counts these too, and they always have their index
+        done += int(info.points_count * self.built) if name in self.indexing and status == GREEN else 0
+        config = info.config.model_copy(update={"hnsw_config": info.config.hnsw_config.model_copy(update={"m": self.m})})
+        return info.model_copy(update={"status": status, "indexed_vectors_count": done, "config": config})
 
     def names(self) -> list[str]:
         return [method for method, _, _ in self.calls]

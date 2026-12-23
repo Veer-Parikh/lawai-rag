@@ -34,11 +34,12 @@ _ABOUT = "about.json"  # written last: without it the export is not finished
 # Real filters of the search, from rare to common; the shares are those of 2026-12-23.
 FILTERS = {
     "act": SearchFilters(act_codes=("BNS",)),  # 0.12 %
-    "statutes": SearchFilters(tiers=("t0", "t1")),  # 0.92 %
+    "statutes": SearchFilters(tiers=("t0", "t1")),  # 0.92 %; the search sends a second request with it, to find Acts among 98 % judgments
     "cites_302": SearchFilters(cited_sections=("act:IPC:s302",)),  # 10.6 %
     "judgments": SearchFilters(doc_types=("judgment",)),  # 97.8 %
     "in_force": SearchFilters(as_of=date(2025, 1, 1)),  # nearly all, but the filter with the most conditions
 }
+ACTS = "statutes"
 
 
 def study_dir(settings: Settings) -> Path:
@@ -50,7 +51,7 @@ class Corpus:
     vectors: np.ndarray  # (points, dim), unit length; read from the file when used
     ids: np.ndarray  # chunk ids, as in the live collection
     masks: dict[str, np.ndarray]  # for each of FILTERS, which points it keeps
-    stamp: str  # changes with the points, their text and what the filters keep
+    stamp: str  # changes with the points, their vectors and what the filters keep
 
     def __len__(self) -> int:
         return len(self.vectors)
@@ -118,8 +119,8 @@ def export(settings: Settings, folder: Path) -> Corpus:
             matrix[here], ids[here] = block, [c.chunk_id for c in chunks]
             for name, filters in FILTERS.items():
                 masks[name][here] = [matches(c.payload, filters) for c in chunks]
-            for chunk in chunks:
-                digest.update(f"{chunk.chunk_id}{chunk.text_hash}".encode())
+            digest.update(block.tobytes())
+            digest.update(ids[here].tobytes())
             row += len(chunks)
         matrix.flush()
         del matrix  # Windows does not let anyone replace a file that is still mapped

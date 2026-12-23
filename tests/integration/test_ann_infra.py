@@ -7,20 +7,32 @@ from __future__ import annotations
 import httpx
 import numpy as np
 import pytest
+from qdrant_client import models
 
 from bharat_law.benchmarks.ann.corpus import FILTERS, Corpus
 from bharat_law.benchmarks.ann.measure import Questions
-from bharat_law.benchmarks.ann.qdrant_sweep import URL, Build, bench_client, sweep
+from bharat_law.benchmarks.ann.qdrant_sweep import (
+    URL,
+    Build,
+    SweepFailed,
+    bench_client,
+    drop,
+    live,
+    sweep,
+    wait_until_built,
+)
 from bharat_law.benchmarks.ann.quantization import KINDS
 from bharat_law.core.config import Settings
 from bharat_law.ingest.models import Chunk, stable_id
 from bharat_law.retrieval.filters import matches
+from bharat_law.retrieval.qdrant_store import create_collection, to_point
 from tests.unit.ann.conftest import ACT, JUDGMENT, read
 
 pytestmark = pytest.mark.infra
 
 POINTS = 8_000  # 12 MB in one segment: below 10 MB Qdrant builds no graph
 BNS = {**ACT, "act_code": "BNS", "effective_from": "2024-07-01"}
+IN_USE = "ann_in_use_v1"  # plays the live collection
 IPC = {**ACT, "act_code": "IPC", "effective_from": "1862-01-01", "effective_to": "2024-07-01"}
 CITES = {**JUDGMENT, "year": 2023, "cited_sections": ["act:IPC:s302"]}
 
@@ -117,3 +129,33 @@ def test_no_result_ever_falls_outside_the_filter(run, tmp_path) -> None:
     assert (rows["act", "before"]["kept"], rows["act", "before"]["returned"], rows["act", "before"]["recall10"]) == ("8", "8.0", "1.0")
     assert all(float(rows[name, "before"]["recall10"]) >= 0.9 for name in FILTERS)
     assert float(rows["act", "after"]["returned"]) < 8  # filtering afterwards loses most of them
+
+
+@pytest.fixture(scope="module")
+def in_use(client, settings, corpus, store):
+    """A collection made by the code that makes the live one: chunk ids, an alias, a second vector, cold originals, and as many segments as Qdrant likes."""
+    used = settings.model_copy(update={"index": settings.index.model_copy(update={"alias": "ann_in_use"})})
+    try:
+        create_collection(client, IN_USE, used)
+        client.upload_points(IN_USE, (to_point(store.chunks[i], vector) for i, vector in zip(store.ids, corpus.vectors, strict=True)), batch_size=256, wait=True)
+        client.update_collection(IN_USE, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=1_000))  # `enable_indexing` says 10 MB, more than a segment has here
+        wait_until_built(client, IN_USE, POINTS, poll_s=0.2)
+        client.update_collection_aliases([models.CreateAliasOperation(create_alias=models.CreateAlias(collection_name=IN_USE, alias_name=used.index.alias))])
+        yield used
+    finally:
+        drop(client, IN_USE)
+
+
+def test_the_collection_in_use_is_measured_as_it_is(client, in_use, corpus, questions, tmp_path) -> None:
+    with httpx.Client(base_url=URL, timeout=30) as http:
+        live(client, http, in_use, corpus, questions, hnsw_efs=(10, 256), limits=(10,), out=tmp_path)
+    least, most = read(tmp_path / "qdrant.csv")
+    assert (most["collection"], most["points"], most["m"], most["quantization"], most["originals"]) == (IN_USE, str(POINTS), "16", "none", "cold")
+    assert float(least["recall10"]) < float(most["recall10"])  # nothing was compared with everything
+    assert min(float(most["recall10"]), float(most["recall10_acts"])) >= 0.95
+
+
+def test_a_collection_that_is_being_rebuilt_is_not_measured(client, in_use, corpus, questions, tmp_path) -> None:
+    client.update_collection(IN_USE, hnsw_config=models.HnswConfigDiff(m=32))
+    with httpx.Client(base_url=URL, timeout=30) as http, pytest.raises(SweepFailed, match="yellow"):
+        live(client, http, in_use, corpus, questions, hnsw_efs=(10,), limits=(10,), out=tmp_path)

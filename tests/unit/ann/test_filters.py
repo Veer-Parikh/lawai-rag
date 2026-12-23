@@ -39,13 +39,17 @@ def questions() -> Questions:
     return Questions(texts, np.array(["question", "passage"] * 2), np.stack([vector_of(t) for t in texts]))
 
 
+BASE = {"stamp": "s", "server": "1", "collection": "ann_x", "points": 142, "m": 16, "ef_construct": 128, "quantization": "none", "segments": 1, "payload": True,
+        "originals": "cached"}
+
+
 @pytest.fixture
 def run(client, corpus, questions, tmp_path):
     def start(*, limit: int = 10, factor: int = 5, search_with=None, over: Corpus = corpus) -> list[dict[str, str]]:
         def real(params, query_filter):
             return lambda query, n: [p.id for p in client.query_points("ann_x", query=query.tolist(), using=DENSE, limit=n, search_params=params,
                                                                        query_filter=query_filter).points]
-        filter_rows(search_with or real, over, questions, Knobs(64), limit=limit, factor=factor, base={"stamp": "s", "server": "1", "collection": "ann_x"}, out=tmp_path)
+        filter_rows(search_with or real, over, questions, Knobs(64), limit=limit, factor=factor, base=BASE, out=tmp_path)
         return read(tmp_path / "filters.csv")
     return start
 

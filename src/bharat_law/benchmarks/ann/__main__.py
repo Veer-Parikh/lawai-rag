@@ -34,7 +34,7 @@ from bharat_law.ingest.parent_store import parent_store
 from bharat_law.retrieval.qdrant_store import make_sync_client
 
 POLL_S = 1.0  # how often the server is asked whether the graph is ready
-_SHOWN = ("collection", "hnsw_ef", "rescore", "oversampling", "recall10", "recall10_question", "recall10_passage", "p95_ms", "qps", "ram_mb", "disk_mb")
+_SHOWN = ("collection", "segments_built", "hnsw_ef", "rescore", "oversampling", "recall10_question", "recall10_passage", "recall10_acts", "p95_ms", "ram_mb", "disk_mb")
 
 
 def http_client(url: str) -> httpx.Client:

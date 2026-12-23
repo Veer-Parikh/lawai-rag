@@ -29,7 +29,9 @@ nothing else runs, and the owner agrees.**
 | The docs of today describe Qdrant **1.21**. It builds segments above 30,000 points with another algorithm (PiPNN), which ignores `ef_construct`. | Stay on 1.20.4 until the study is done. Every row records the server version. |
 | In 1.20.4 each segment is searched, and rescored, on its own. `chunks_v1` has four, with 1,272,564, 132,725, 6,684 and 6,562 points. | More segments mean higher recall for the same `hnsw_ef`, and more work. Four equal ones would promise too much, so the study builds a single graph and records the number of segments. |
 | `chunks_v1` keeps its original vectors `cold` and has no quantized copy: every search reads them through the file cache. | The row of the live collection depends on what is cached. The builds without a copy use `cached`. |
-| Qdrant answers from a segment without a graph by comparing everything. | Recall is then 1.0 and says nothing. Nothing is measured before the graph holds the vectors. |
+| Qdrant answers from a segment without a graph by comparing everything. `indexed_vectors_count` also counts the BM25 vectors, which always have their index. | Recall is then 1.0 and says nothing. Nothing is measured before the graph holds the dense vectors. |
+| After a change of the graph, the quantization or only the placement, Qdrant says `yellow` at once and until the last graph is ready (checked on 1.20.4, with one graph and with four). Until then it answers from the old index, while the settings already name the new one. | `live` refuses everything but `green`. |
+| The Python client alone manages 600 to 1,400 searches per second with eight threads, depending on what else runs (measured against a stand-in that answers at once). | `qps` is a lower bound. Near these numbers it is the speed of the client, not of Qdrant. |
 | int8 does **not** rescore by default; binary does. The quantized copy follows the originals: cold originals, cold copy. | `rescore` and `memory` are always given explicitly. |
 | The size report of 1.20.4 lists a quantized copy as `quantized`. The documentation does not name the field. | Read strictly: a report without it stops the run. Found with the tests against a real server; the size of the originals would have been taken for that of the copy. |
 | The search asks for 50 results (`per_search`), not 10. Qdrant searches with the larger of `hnsw_ef` and `limit` × oversampling (checked on 1.20.4 with made-up vectors). | Recall@10 with `limit` 10 gives the textbook curve; the decision uses `limit` 50. There, with oversampling 4, `hnsw_ef` 32, 64 and 128 are the same search: their recall must be equal, and the difference between their times is noise. |
@@ -46,11 +48,11 @@ processor slows down when it is hot. "VM" is the throwaway Qdrant, "host" the Py
 | Step | Work | Time | RAM | Disk (peak) |
 | --- | --- | --- | --- | --- |
 | `prepare` | read all chunks and vectors, embed 500 queries | 3–6 min | host 1 GB + file cache | 2.3 GB, stays |
-| `live` | 8 settings, and 5 filters in 3 ways, on `chunks`; only searches | 6 min | none extra | none |
+| `live` | 8 settings, and 5 filters in 3 ways, on `chunks`; only searches | 7 min | none extra | none |
 | Graph grid, 300,000 vectors | 9 builds × 4 `hnsw_ef`, with `limit` 10 and 50 | 35 min | VM 1 GB, host 1 GB | 1.5 GB |
 | Quantization, 300,000 vectors | int8 and binary × 32 settings | 12 min | VM 1 GB | 1.5 GB |
 | FAISS, 300,000 vectors | 8 indexes × 2 to 20 settings | 15 min | host 2 GB | none |
-| Full size, with payload and filters | 2 builds × (32 settings + 5 filters in 3 ways) | 65 min | VM 1.5 GB (int8), 3.3 GB (none) | 9 GB |
+| Full size, with payload and filters | 2 builds × (32 settings + 5 filters in 3 ways) | 70 min | VM 1.5 GB (int8), 3.3 GB (none) | 9 GB |
 | Full size again after T4, if T4 comes later | `prepare`, `live`, 1 build | 45 min | as above | 9 GB |
 | Winner applied to the live collection | every segment is rebuilt while it serves | 15–25 min | VM +1 GB | +3 to 6 GB |
 
@@ -76,7 +78,7 @@ second look at the winner when T4 comes later.
 - The chosen configuration is the cheapest one with **recall@10 ≥ 0.95** against exact search, measured on all vectors.
 - Swept values: `m` 8, 16, 32; `ef_construct` 64, 128, 256; `hnsw_ef` 32, 64, 128, 256; quantization none, int8, binary; oversampling 1, 2, 4; rescoring on and off;
   originals on disk when there is a quantized copy.
-- Each row records recall@10, p50, p95, queries per second, memory, disk and build time.
+- Each row records recall@10, p50, p95, queries per second, memory, disk and build time. FAISS rows have no disk size: those indexes exist only in memory.
 - Filters that keep about 0.1%, 1%, 10% and 100% of the points. No result ever falls outside a filter.
 - Unit tests need no Docker, no model and no FAISS (its tests are skipped without the extra).
 
@@ -88,21 +90,26 @@ second look at the winner when T4 comes later.
 2. **The exact neighbours are computed with numpy,** not with FAISS as in the roadmap: the study of Qdrant must not depend on an optional package. FAISS Flat is one of the
    families and has to reach recall 1.0; after each build, 20 queries with `exact=True` have to agree too. If not, the run stops.
 3. **"Cheapest" means the least memory, then the lowest p95.** Memory is what a search reads at every step: the links plus the vectors it compares (the quantized copy, or the
-   originals if there is none). It comes from the server's own size report and does not depend on what happens to be cached.
-4. **The floor holds for both kinds of queries.** Sentences come from the corpus itself and are easier. A configuration that reaches 0.95 only because of them does not pass. With 500
-   queries the number is good to about ±0.01.
+   originals if there is none). It comes from the server's own size report and does not depend on what happens to be cached. Sizes that differ by less than 2% count as equal: two builds of the same graph
+   do not have exactly the same links, and that must not outweigh the time.
+4. **The floor holds for both kinds of queries, and among the Acts.** Sentences come from the corpus itself and are easier. A configuration that reaches 0.95 only because of them does not pass. And for most
+   questions the search sends a second request that looks only for Acts, which are 0.92% of the points: a graph can be good for one of the two requests and poor for the other. Every row with payload
+   therefore has `recall10_acts`. With 500 queries a recall is good to about ±0.01.
 5. **The grid runs on 300,000 vectors, the finalists on all.** Recall falls as an index grows, so the small runs only rank; `choose` looks at rows of the full size only.
 6. **One graph, and the rows in the order of the live index** (Acts first, then judgments that cite a criminal Act). Nine of ten points of the live collection are in one graph, and a graph depends on the
    order in which its points arrive. Other segment numbers are an extra.
 7. **What the times mean.** They are measured from Python, one search after the other, and `qps` with eight at a time. A Qdrant time contains the request and the client, a FAISS time does not:
-   compare FAISS families with each other, and Qdrant builds with each other. `first_p95_ms` is the first time each query is asked, not a cold start: the self-check has read all vectors before.
+   compare FAISS families with each other, and Qdrant builds with each other. `qps` is a lower bound (see the facts); the choice does not use it. `first_p95_ms` is the first pass of each row. Only in the
+   first row of a collection are the queries new to the server, and even that is no cold start: the self-check has read all vectors before.
 8. **The index first, then the study.** The state file plans three changes: the Acts are chunked again, the citations in the judgments are read again, and T4 comes in. Each gives the export a new stamp, and
    rows with different stamps are never compared, so what was measured before would have to be measured again. Only T4 may come later: Task 12 repeats the key rows.
 
 ## Review Focus
 
-- **Nothing was indexed yet,** so every search is exact: the run must stop, not report recall 1.0. (Task 3 `test_a_graph_that_was_not_built_is_an_error`)
-- **A run is killed half way.** The next one drops the leftover collection and measures only the missing rows. (Task 3 `test_a_second_run_measures_only_what_is_missing`)
+- **Nothing was indexed yet, or Qdrant is still rebuilding.** A search is then exact, or comes from the old graph: the run must stop, not report recall 1.0 or the old numbers. (Task 3
+  `test_a_graph_that_was_not_built_is_an_error`, `test_a_live_collection_without_a_graph_is_refused`, `test_a_live_collection_that_is_being_rebuilt_is_refused`)
+- **A run is killed half way, or its table is open in Excel.** The next run drops the leftover collection and measures only the missing rows; a table that cannot be written is noticed before the build. (Task 3
+  `test_a_second_run_measures_only_what_is_missing`, `test_a_locked_table_is_noticed_before_the_build`)
 - **Twins at the edge of the top ten.** Recall neither falls nor rises because of them. (Task 1 `test_a_twin_of_the_last_neighbour_counts`, `test_extra_twins_do_not_hide_a_missed_neighbour`)
 - **A filter that keeps fewer than ten points, or none.** Recall is defined and nothing outside the filter appears. (Tasks 1 and 4)
 - **Documents were added, or citations read again, after `prepare`.** The numbers would be compared with the wrong truth: it refuses. (Task 3 `test_the_live_collection_must_be_the_exported_one`,
@@ -120,8 +127,9 @@ second look at the winner when T4 comes later.
 - `Search = Callable[[np.ndarray, int], Sequence[int]]`: a query vector and a limit → row numbers, best first. `Questions(texts, groups, vectors)`.
 - `measure(search, matrix, questions, truth, limit, *, clients=8, passes=3) -> dict[str, float]` with `recall10`, `recall10_question`, `recall10_passage`, `recall_limit`, `returned`, `first_p95_ms`, `p50_ms`,
   `p95_ms`, `qps`. The first pass is timed on its own, because the index may still have to be read from the disk.
-- `append(path, row)`: one line at once, other columns are refused; `finished(path, columns) -> set[tuple[str, ...]]`, to compare with `written(values)`.
-- `run_stamp(corpus_stamp, questions) -> str`: rows with the same stamp have the same points, texts and queries.
+- `recalls(matrix, questions, found, truth, k) -> np.ndarray`: one value for each query. `RESULTS`: the columns that `measure` fills.
+- `ready(path, columns)` fails if a row could not be written: another program has locked the table, or it has other columns. `append(path, row)`: one line at once; `finished(path, columns) -> set[tuple[str, ...]]`, to compare with `written(values)`.
+- `run_stamp(corpus_stamp, questions) -> str`: rows with the same stamp have the same points, vectors, filters and queries.
 
 - [x] Tests: `test_exact_equals_a_full_sort_whatever_the_block_size`, `test_exact_on_a_part_ignores_other_rows`, `test_exact_with_fewer_points_than_k_leaves_the_rest_empty`,
   `test_a_twin_of_the_last_neighbour_counts`, `test_extra_twins_do_not_hide_a_missed_neighbour` (0.8 missed, three results at 0.5 → 2/3), `test_recall_with_fewer_points_than_k`,
@@ -135,12 +143,13 @@ second look at the winner when T4 comes later.
 **Produces:**
 - `export(settings, folder) -> Corpus`: every document with points in the live collection (ledger, stage `upsert`), in the order of `ingest.embed.priority`. Files `vectors.npy`
   (float32, unit length), `ids.npy`, `masks.npz`, and `about.json` last, so a killed export is not taken for a finished one.
-- `Corpus(vectors, ids, masks, stamp)`; the stamp changes with the points, their text and what the filters keep. `len()`, `part(points) -> Corpus` (a random part, in the same order), `rows_of(ids) -> list[int]`; `load(settings, folder)`; `study_dir(settings) -> Path` (`data_dir/ann`).
-- `FILTERS: dict[str, SearchFilters]`: `act` (BNS, 0.12%), `statutes` (T0 and T1, 0.92%), `cites_302` (judgments that cite IPC 302, 10.6%), `judgments` (97.8%), `in_force` (`as_of`, 99.8%).
+- `Corpus(vectors, ids, masks, stamp)`; the stamp changes with the points, their vectors and what the filters keep. `len()`, `part(points) -> Corpus` (a random part, in the same order), `rows_of(ids) -> list[int]`; `load(settings, folder)`; `study_dir(settings) -> Path` (`data_dir/ann`).
+- `FILTERS: dict[str, SearchFilters]`: `act` (BNS, 0.12%), `statutes` (T0 and T1, 0.92%), `cites_302` (judgments that cite IPC 302, 10.6%), `judgments` (97.8%), `in_force` (`as_of`, 99.8%). `ACTS = "statutes"`: the
+  filter of the second request that the search sends.
 - `own_questions() -> list[str]`; `sentences(store, ids, count)`; `sample(store, ids, embed_query, *, count=500, seed=SEED) -> Questions`: at most half are our own questions; `save_questions`, `load_questions`.
 
 - [x] Tests: `test_the_points_of_the_live_collection_are_exported_in_its_order` (a document that is not indexed stays out), `test_a_missing_vector_stops_the_export`,
-  `test_a_killed_export_is_not_loaded`, `test_vectors_of_another_model_are_refused`, `test_the_stamp_changes_with_what_the_filters_keep`, `test_a_part_keeps_the_order_and_the_masks`, `test_a_full_disk_stops_the_export`;
+  `test_a_killed_export_is_not_loaded`, `test_vectors_of_another_model_are_refused`, `test_the_stamp_changes_with_the_points_and_the_vectors`, `test_the_stamp_changes_with_what_the_filters_keep`, `test_a_part_keeps_the_order_and_the_masks`, `test_a_full_disk_stops_the_export`;
   `test_the_held_out_questions_stay_out`, `test_follow_ups_are_left_out`, `test_the_same_seed_gives_the_same_queries`, `test_sentences_have_8_to_40_words`, `test_a_corpus_without_enough_sentences_is_an_error`,
   `test_a_small_sample_still_has_both_kinds`.
 
@@ -156,20 +165,25 @@ second look at the winner when T4 comes later.
 - `Build(points, m=16, ef_construct=128, quantization="none", segments=1, payload=False)` with `collection` (`ann_…`); `bench_client(settings)`; `create`, `fill`, `wait_until_built`, `drop`.
 - `footprint(http, name, kind) -> dict` with `ram_mb`, `disk_mb` from `GET /collections/{name}/memory`; `searcher(client, name, params, *, query_filter=None, live=None) -> Search`.
 - `sweep(client, http, settings, corpus, questions, builds, *, store, hnsw_efs, limits, out, filters=False)`; `live(client, http, settings, corpus, questions, *, hnsw_efs, limits, out, filters=False)`.
+- A row is the same measurement only if the graph, the quantization and the placement of the originals (`originals`) are the same too: the live collection keeps its name when they change.
 
 - [x] Tests: `test_only_collections_of_the_study_are_deleted` (refused: `chunks`, `chunks_v1`, `test_09fcde26_v1`, `annual`), `test_the_graph_is_built_after_the_upload`,
   `test_a_graph_that_was_not_built_is_an_error`, `test_the_build_is_over_when_it_stays_green`, `test_a_red_collection_is_an_error`, `test_lost_points_are_an_error`,
   `test_wrong_ids_are_noticed_before_anything_is_measured`, `test_a_collection_is_deleted_also_after_an_error`, `test_a_second_run_measures_only_what_is_missing`,
   `test_other_queries_are_another_measurement`, `test_a_leftover_of_a_killed_run_is_replaced`, `test_a_full_disk_stops_the_run_before_the_build`, `test_the_live_collection_must_be_the_exported_one`,
-  `test_other_citations_than_in_the_export_are_noticed`,
+  `test_other_citations_than_in_the_export_are_noticed`, `test_a_live_collection_with_another_index_is_measured_again`, `test_a_live_collection_that_is_being_rebuilt_is_refused`,
+  `test_a_live_collection_without_a_graph_is_refused`, `test_a_locked_table_is_noticed_before_the_build`, `test_a_table_with_other_columns_is_noticed_before_the_build`,
+  `test_a_run_with_nothing_left_to_measure_says_so`, `test_recall_among_the_acts_is_measured_with_every_setting`,
   `test_all_points_are_in_one_graph_unless_told_otherwise`, `test_live_only_searches`, `test_memory_is_what_a_search_reads`, `test_a_report_without_the_size_of_the_copy_is_an_error`, `test_rescoring_is_always_said`, `test_the_second_qdrant_is_the_same_version_with_nothing_shared`.
 
 ### Task 4: Filters
 
 **Files:** Create `benchmarks/ann/filters.py`; test `tests/unit/ann/test_filters.py`.
 
-**Produces:** `filter_rows(search_with, corpus, questions, knobs, *, limit, factor, base, out)`: for each filter the exact neighbours inside it, then `before` (filter in the search), `acorn`, and `after`
+**Produces:** `inside(search_with, corpus, params, name) -> Search`, a search inside one filter; `filter_rows(search_with, corpus, questions, knobs, *, limit, factor, base, out)`: for each filter the exact neighbours inside it, then `before` (filter in the search), `acorn`, and `after`
 (`limit × postfilter_factor` results, filtered by us). Every single search is checked: a result outside the filter raises `FilterLeak`. Uses the largest `limit` and `retrieval.hnsw_ef`.
+Two things to know when reading the table: ACORN is off when a filter keeps more than 40% of the points, so for `judgments` and `in_force` it repeats `before` and only shows how much two equal measurements differ; and
+the 1,740 points of `act` are so few that Qdrant compares them all, so recall is 1.0 there whatever the graph is like.
 
 - [x] Tests: `test_masks_and_query_filters_keep_the_same_points` (each filter, in-memory Qdrant), `test_no_result_falls_outside_the_filter`, `test_a_leak_stops_the_run`, `test_filtering_afterwards_comes_back_short`,
   `test_a_filter_that_keeps_nothing`, `test_a_run_that_was_killed_before_the_filters_goes_on_with_them`.
@@ -189,12 +203,13 @@ to 64, IVF-PQ with and without rescoring on the originals. `build_index`, `searc
 
 **Files:** Create `benchmarks/ann/__main__.py`, `benchmarks/ann/report.py`; tests `tests/unit/ann/test_cli.py`, `test_report.py`, `tests/integration/test_ann_infra.py`; modify `docs/guides/development.md`, `docs/guides/testing.md`.
 
-**Produces:** `python -I -m bharat_law.benchmarks.ann {prepare,live,qdrant,faiss,best}`; `choose(rows, *, stamp, points, floor=0.95, limit=50) -> list[row]`: above the floor for both kinds of queries, cheapest first. Only rows with
-this stamp, all points, payload and the limit of the search count.
+**Produces:** `python -I -m bharat_law.benchmarks.ann {prepare,live,qdrant,faiss,best}`; `choose(rows, *, stamp, points, floor=0.95, limit=50) -> list[row]`: above the floor for both kinds of queries and among the Acts, cheapest first. Only rows
+with this stamp, all points, payload and the limit of the search count.
 
-- [x] Tests: `test_the_cheapest_row_above_the_floor_wins`, `test_the_decision_is_made_for_what_the_search_asks`, `test_the_floor_itself_is_enough`, `test_what_does_not_decide` (six cases), `test_from_the_export_to_the_decision`, `test_the_grid_is_every_combination`,
+- [x] Tests: `test_the_cheapest_row_above_the_floor_wins`, `test_the_decision_is_made_for_what_the_search_asks`, `test_the_floor_itself_is_enough`, `test_what_does_not_decide` (seven cases), `test_memory_that_differs_by_a_few_links_does_not_decide`, `test_from_the_export_to_the_decision`, `test_the_grid_is_every_combination`,
   `test_more_points_than_there_are_means_all`, `test_a_limit_below_ten_is_refused_before_anything_is_built`, `test_without_an_export_every_command_says_what_to_do`.
-- [x] Infra tests against `qdrant-bench` (8,000 made-up vectors, under a minute; skipped while it is down): `test_the_server_builds_a_graph_for_every_kind`, `test_no_result_ever_falls_outside_the_filter`.
+- [x] Infra tests against `qdrant-bench` (8,000 made-up vectors, about a minute; skipped while it is down): `test_the_server_builds_a_graph_for_every_kind`, `test_no_result_ever_falls_outside_the_filter`,
+  `test_the_collection_in_use_is_measured_as_it_is`, `test_a_collection_that_is_being_rebuilt_is_not_measured` (both with a collection that plays the live one).
 
 ---
 
@@ -217,8 +232,10 @@ this stamp, all points, payload and the limit of the search count.
 ### Task 9: The finalists at full size
 
 - [ ] `… qdrant --m M --ef-construct E --quantization K --payload --filters --limit 10 50`, once per finalist. With payload, because the indexes on it add links to the graph.
-- [ ] Optional: the same rows once more with the throwaway Qdrant limited to 1 GB (`docker update --memory 1g --memory-swap 1g bharat-law-qdrant-bench-1`): what does each one do when the originals do not fit?
-- [ ] `… best`. If nothing reaches the floor, the study says so: take the smallest `hnsw_ef` or oversampling above the grid that does, and measure it.
+- [ ] Optional: what does each one do when the originals do not fit into memory? A build needs more than 1 GB, so the sweep first has to learn to wait between build and measurement (`--pause`, not written yet).
+  Then `docker update --memory 1g --memory-swap 1g bharat-law-qdrant-bench-1`, and `--out reports/ann/1gb`: rows that are in a table already are skipped.
+- [ ] `… best`. Compare only builds with the same `segments_built`: more graphs find more. If nothing reaches the floor, the study says so: measure a larger `--hnsw-ef` (512), or more oversampling (`OVERSAMPLING` in `quantization.py`). Every try builds the collection again, about 20 minutes:
+  if the small runs were close, put the larger values into the first run.
 
 ### Task 10: Plots, notes, decision
 
@@ -238,7 +255,8 @@ this stamp, all points, payload and the limit of the search count.
 
 - [ ] Tests: `test_a_collection_is_brought_into_line_with_the_settings`, `test_an_unchanged_configuration_rebuilds_nothing`, `test_the_search_sends_oversampling_and_rescoring`, `test_a_search_during_the_rebuild_still_answers` (infra).
 - [ ] Apply. Qdrant rebuilds one segment after the other and serves from the old one until the new one is ready. To go back, set the old values and apply again; if the collection is damaged, `ingest.index` builds it from the SQLite stores in about an hour.
-- [ ] `… live --filters` again, the smoke questions, and the p95 of the pipeline. Before and after go into the audit. The cache needs nothing: the configuration is part of its keys.
+- [ ] Wait until the collection is `green` again (also after a change of the placement only), then `… live --filters`, the smoke questions, and the p95 of the pipeline. Before that, `usual` in `quantization.py` has to take
+  rescoring and oversampling from the settings, so that the filters are measured the way the search uses them. Before and after go into the audit. The cache needs nothing: the configuration is part of its keys.
 
 ### Task 12: T4 and the end
 

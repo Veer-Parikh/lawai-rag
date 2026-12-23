@@ -19,6 +19,7 @@ import numpy as np
 from bharat_law.benchmarks.smoke import percentile
 
 GROUPS = ("question", "passage")  # our own questions, and sentences from the corpus: those are easier to find
+RESULTS = ("recall10", *(f"recall10_{group}" for group in GROUPS), "recall_limit", "returned", "first_p95_ms", "p50_ms", "p95_ms", "qps")  # of `measure`
 TOLERANCE = 1e-5  # float32 sums differ in the last digits, depending on the order of the additions
 Search = Callable[[np.ndarray, int], Sequence[int]]
 
@@ -31,7 +32,7 @@ class Questions:
 
 
 def run_stamp(corpus: str, questions: Questions) -> str:
-    """Only rows with the same stamp can be compared: the same points, texts and filters (the stamp of the corpus), and the same queries."""
+    """Only rows with the same stamp can be compared: the same points, vectors and filters (the stamp of the corpus), and the same queries."""
     return f"{corpus}-{hashlib.sha256(repr(questions.texts).encode()).hexdigest()[:4]}"
 
 
@@ -75,6 +76,11 @@ def recall(matrix: np.ndarray, query: np.ndarray, found: Sequence[int], truth_sc
     return hits / len(wanted)
 
 
+def recalls(matrix: np.ndarray, questions: Questions, found: Sequence[Sequence[int]], truth: Truth, k: int) -> np.ndarray:
+    """``recall`` for every query."""
+    return np.array([recall(matrix, query, rows, scores, k) for query, rows, scores in zip(questions.vectors, found, truth.scores, strict=True)])
+
+
 def measure(search: Search, matrix: np.ndarray, questions: Questions, truth: Truth, limit: int, *, clients: int = 8, passes: int = 3) -> dict[str, float]:
     """One row of results: recall, the time of single searches one after the other, and the throughput with ``clients`` at the same time."""
 
@@ -85,11 +91,7 @@ def measure(search: Search, matrix: np.ndarray, questions: Questions, truth: Tru
 
     first = [timed(query) for query in questions.vectors]
     found = [rows for _, rows in first]
-
-    def recalls(k: int) -> np.ndarray:
-        return np.array([recall(matrix, q, rows, scores, k) for q, rows, scores in zip(questions.vectors, found, truth.scores, strict=True)])
-
-    at_10, at_limit = recalls(10), recalls(limit)
+    at_10, at_limit = (recalls(matrix, questions, found, truth, k) for k in (10, limit))
     by_group = {group: at_10[questions.groups == group] for group in GROUPS}
     again = [query for _ in range(passes) for query in questions.vectors]
     times = [timed(query)[0] for query in again]
@@ -114,15 +116,20 @@ def written(values: Iterable[Any]) -> tuple[str, ...]:
     return tuple("" if value is None else str(value) for value in values)
 
 
+def ready(path: Path, columns: Iterable[str]) -> None:
+    """Fails if a row with these columns could not be written, for example because another program shows the table. To be called before a long build."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with path.open("r+", encoding="utf-8", newline="") as file:
+            there = next(csv.reader(file))
+        if there != list(columns):
+            raise ValueError(f"{path} has the columns {there}, not {list(columns)}: choose another folder with --out")
+
+
 def append(path: Path, row: Mapping[str, Any]) -> None:
     """One finished measurement per line, written at once, so that a study that was cut short can go on."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ready(path, row)
     new = not path.exists()
-    if not new:
-        with path.open(encoding="utf-8", newline="") as file:
-            columns = next(csv.reader(file))
-        if columns != list(row):
-            raise ValueError(f"{path} has the columns {columns}, not {list(row)}")
     with path.open("a", encoding="utf-8", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         if new:
