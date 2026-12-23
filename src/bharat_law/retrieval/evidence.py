@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 from bharat_law.core.config import RetrievalSettings
+from bharat_law.ingest.citations import extract_cited_sections
 from bharat_law.ingest.models import Parent
 from bharat_law.ingest.parent_store import ParentStore
 from bharat_law.legal.acts import ACTS, provision_status, ruling_on
@@ -34,6 +35,8 @@ _COURT_NOTE = re.compile(r"(?<!\S)(?:[^\s.;\u201d][^.;\u201d]{0,80})?\b(?:struck
 _AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
 _MAX_CASE_NOTES = 3
 _NEW_CODES = ("BNS", "BNSS", "BSA")
+_CODE_OF_1898 = ("Decided before 1 April 1974: the sections of the Code of Criminal Procedure named in it are those of the Code of 1898. "
+                 "The Code of 1973 numbers them differently.")
 
 
 def cite(anchor: str) -> str:
@@ -260,12 +263,16 @@ class _Builder:
         parent, payload = allowed[0]
         return parent, payload, tuple(dict.fromkeys(p.doc_id for p, _ in allowed if p.doc_id != parent.doc_id))
 
-    def _notes(self, anchor: str, payload: dict[str, Any], status: str) -> list[str]:
+    def _notes(self, anchor: str, payload: dict[str, Any], status: str, text: str) -> list[str]:
         if status == "judgment":
+            decided = payload.get("decision_date")
+            old = decided and date.fromisoformat(decided) < ACTS["CrPC"].in_force_from and any(
+                a.startswith("act:CrPC:") for a in extract_cited_sections(text))
             cited = [a for a in payload.get("cited_sections", []) if isinstance(a, str)]
             asked = {provision_of(a) for a in self._cited}
             ordered = sorted(cited, key=lambda a: provision_of(a) not in asked)
-            return list(dict.fromkeys(n for a in ordered if (n := self._crosswalk.case_note(a))))[:_MAX_CASE_NOTES]
+            notes = list(dict.fromkeys(n for a in ordered if (n := self._crosswalk.case_note(a))))[:_MAX_CASE_NOTES]
+            return [_CODE_OF_1898, *notes] if old else notes
         return self._crosswalk.notes(anchor) if anchor.startswith("act:") else []
 
     def _evidence(self, parent: Parent, payload: dict[str, Any], **values: Any) -> Evidence:
@@ -285,7 +292,7 @@ class _Builder:
                 notes.append(f"This copy of {cite(provision)} also prints what some States changed for themselves: that applies only in that State.")
         return Evidence(anchor=parent.anchor, title=parent.title, text=parent.text, doc_id=parent.doc_id,
                         authority=str(payload.get("authority", "")), status=status, tokens=parent.token_count, wording_known=wording_known, court_note=court is not None,
-                        notes=(*notes, *self._notes(parent.anchor, payload, status)), **values)
+                        notes=(*notes, *self._notes(parent.anchor, payload, status, parent.text)), **values)
 
     def section(self, group: _Group) -> Evidence | None:
         """The whole parent of the found chunks; None if the store no longer has it."""

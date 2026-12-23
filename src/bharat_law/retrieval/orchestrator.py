@@ -393,7 +393,7 @@ class Retriever:
             return {}
         found = [c for c in candidates if not c.anchor.startswith("act:")]
         relevant = found[:self._limits.rerank_top] if self._flags.rerank == "never" else [c for c in found if c.score >= self._spec.medium]
-        return cited_law([(c.doc_id, chunks[c.chunk_id].text) for c in relevant], self._crosswalk_index())
+        return cited_law([(c, chunks[c.chunk_id].text) for c in relevant], self._crosswalk_index())
 
     def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan, law: LawSignals) -> Collected:
         scored = self._flags.rerank != "never"

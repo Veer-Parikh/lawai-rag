@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from datetime import date
+from string import ascii_uppercase
+
+from bharat_law.legal.acts import ACTS
 
 # Surface form (lower-case; "." and " " are matched loosely) -> Act code.
 ACT_ALIASES: dict[str, str] = {
@@ -31,6 +35,17 @@ B_SECTIONS: dict[str, frozenset[str]] = {
     "CrPC": frozenset(["105", "166", "198", "265", "357"]),
     "IEA": frozenset(["65", "85", "113", "114"]),
     "COI": frozenset(["124", "239", "243", "323", "338", "350", "361", "371"]),
+}
+# A higher number was misread, or belongs to another Act. The Code of 1898 went up to 565, the Code of 1973 ends at 484.
+_LAST_SECTION = {"IPC": 511, "CrPC": 565, "IEA": 167, "COI": 395, "BNS": 358, "BNSS": 531, "BSA": 170}
+_LAST_SECTION_OF_1973 = 484
+# Often cited, and in scans with a space: "498 A IPC". Any other letter after a space may be one of the letters A to H in the margin
+# of the law reports.
+_SPACED_SECTIONS: dict[str, frozenset[str]] = {
+    "IPC": frozenset(["120B", "121A", "124A", "153A", "295A", "304A", "304B", "376AB", "376DA", "376DB", "477A", "498A"]),
+    "CrPC": frozenset(["41A", "53A", "164A", "357A", "433A", "436A"]),
+    "IEA": frozenset(["65B", "113A", "113B", "114A"]),
+    "COI": frozenset(["51A", "239AA", "300A", "323A", "323B"]),
 }
 _CRIMINAL_ACT_RE = re.compile(r"act:(?:IPC|CrPC|IEA|BNS|BNSS|BSA):")
 
@@ -67,7 +82,10 @@ _BOUNDARY_RE = re.compile(r";|\.\s+(?!(?:Act|Code)\b)(?=[A-Z][a-z])|\n\s*\n")
 # Headnotes name the Act first: "Penal Code, 1860 – s.302"
 _HEADNOTE_RE = re.compile(r"(?:,?\s*\d{4})?\s*[–—-]\s*$")
 
-_NUM = r"\d{1,4}(?:-?(?-i:[A-Z]{1,2}|[a-e])(?![A-Za-z]))?(?:\(\d{1,3}[A-Za-z]?\))*(?:\([a-z]{1,4}\))*"
+# "498 A IPC", "120 B read with", but not "304 A person" or "302 I.P.C."
+_SPACED_LETTER = (r"\s?-?\s?(?-i:[A-H]{1,2})(?=\s*(?:$|[,/&);(]|(?:of|and|or|read)\b|r/w|"
+                  r"(?-i:I\.?\s?P\.?\s?C|Cr\.?\s?P\.?\s?C|Indian|Penal|Evidence)))")
+_NUM = r"\d{1,8}(?!\d)(?:-?(?-i:[A-Z]{1,2}|[a-e])(?![A-Za-z])|" + _SPACED_LETTER + r")?(?:\(\d{1,3}[A-Za-z]?\))*(?:\([a-z]{1,4}\))*"
 _SEC_KEYWORD = r"(?:u/ss?\.?|sections?|secs?\.?|ss\.|s\.)"
 _JOIN = r"\s*(?:/|,|&|\band\b|\bor\b|\bread\s+with\b|\br/w\b)\s*(?:" + _SEC_KEYWORD + r"\s*)?"
 _SECTION_GROUP_RE = re.compile(r"(?<![A-Za-z])" + _SEC_KEYWORD + r"\s*" + _NUM + r"(?:" + _JOIN + _NUM + r")*",
@@ -78,6 +96,12 @@ _ARTICLE_GROUP_RE = re.compile(
     re.IGNORECASE,
 )
 _NUM_RE = re.compile(_NUM)
+_LOST_SLASH_RE = re.compile(r"(\d{3})1(\d{2,4}[A-Z]{0,2})")
+# The Code of Criminal Procedure with a year: "Cr.P.C., 1973", "Code of Criminal Procedure (Act V of 1898)"
+_DATED_CODE_RE = re.compile(
+    r"(?<![A-Za-z])(?:" + "|".join(_loose(alias) for alias, code in ACT_ALIASES.items() if code == "CrPC")
+    + r")(?:[\s,.(~–—-]|\b(?:Act|No|of|V|5|II|2)\b)*(1898|1973|1974)", re.IGNORECASE)
+_CODE_SECTION_RE = re.compile(r"act:CrPC:s(\d+)")
 _OF_PHRASE_RE = re.compile(r"\s*,?\s*of\s+(?:the\s+|this\s+|that\s+|said\s+)*", re.IGNORECASE)
 
 _CASE_PATTERNS = [
@@ -158,14 +182,27 @@ def _code_before(text: str, start: int) -> str | None:
     return _alias_code(matches[-1])
 
 
-def _numbers(group: str) -> list[str]:
-    numbers = (n.replace("-", "").partition("(") for n in _NUM_RE.findall(group))
-    return [section.upper() + bracket + clauses for section, bracket, clauses in numbers]
+def _section(code: str, label: str) -> str | None:
+    """The section a number stands for: a scan may show its B as 8. None if the Act has no such number."""
+    if label.endswith("8") and label[:-1] in B_SECTIONS.get(code, ()):
+        return f"{label[:-1]}B"
+    return label if int(label.rstrip(ascii_uppercase)) <= _LAST_SECTION[code] else None
 
 
-def _repaired(code: str, number: str) -> str:
-    digits, bracket, clauses = number.partition("(")
-    return f"{digits[:-1]}B{bracket}{clauses}" if digits.endswith("8") and digits[:-1] in B_SECTIONS.get(code, ()) else number
+def _sections(code: str, group: str) -> list[str]:
+    """The sections in "302/34" or "103(1) and 109". Scans often show "302/34" as "302134"."""
+    found: list[str] = []
+    for label in _NUM_RE.findall(group):
+        spelled, bracket, clauses = label.partition("(")
+        number = re.sub(r"[\s-]", "", spelled).upper()
+        if re.search(r"\s", spelled) and number not in _SPACED_SECTIONS.get(code, ()):
+            number = number.rstrip(ascii_uppercase)
+        joined = _LOST_SLASH_RE.fullmatch(number)
+        parts = joined.groups() if joined else (number,)
+        sections = [section for part in parts if (section := _section(code, part))]
+        if len(sections) == len(parts):
+            found += [*sections[:-1], sections[-1] + bracket + clauses]
+    return found
 
 
 def extract_cited_sections(text: str) -> list[str]:
@@ -175,16 +212,25 @@ def extract_cited_sections(text: str) -> list[str]:
         code = _act_for(text, match.start(), match.end())
         if code is None or code == "COI":
             continue
-        found += [(match.start(), f"act:{code}:s{_repaired(code, n)}") for n in _numbers(match.group(0))]
+        found += [(match.start(), f"act:{code}:s{section}") for section in _sections(code, match.group(0))]
     for match in _ARTICLE_GROUP_RE.finditer(text):
         code = _act_for(text, match.start(), match.end())
         if code != "COI":
             continue
-        found += [(match.start(), f"act:COI:a{_repaired(code, n)}") for n in _numbers(match.group(0))]
+        found += [(match.start(), f"act:COI:a{section}") for section in _sections(code, match.group(0))]
     seen: dict[str, None] = {}
     for _, anchor in sorted(found, key=lambda pair: pair[0]):
         seen.setdefault(anchor, None)
     return list(seen)
+
+
+def sections_cited_in_judgment(text: str, decided: date | None) -> list[str]:
+    """Like :func:`extract_cited_sections`, without the sections of the Code of Criminal Procedure of 1898. ``act:CrPC`` is the Code of 1973,
+    which numbers its sections differently: the examination of the accused was section 342 and is section 313."""
+    years = {match[1] for match in _DATED_CODE_RE.finditer(text)}
+    old = years == {"1898"} or decided is not None and decided < ACTS["CrPC"].in_force_from
+    cited = extract_cited_sections(_DATED_CODE_RE.sub(lambda m: "Repealed Code" if m[1] == "1898" else m[0], text))
+    return [a for a in cited if not (section := _CODE_SECTION_RE.match(a)) or not old and int(section[1]) <= _LAST_SECTION_OF_1973]
 
 
 def cites_criminal_act(anchors: Iterable[str]) -> bool:
