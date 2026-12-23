@@ -1,23 +1,38 @@
-import type { Metadata } from "next";
-import { JetBrains_Mono, Schibsted_Grotesk, Source_Serif_4 } from "next/font/google";
-import { AuthProvider } from "./auth";
+import type { Metadata, Viewport } from "next";
+import { Anek_Devanagari, Anek_Latin, Tiro_Devanagari_Hindi } from "next/font/google";
+import type { ReactNode } from "react";
+import { THEME_SCRIPT } from "./_lib/theme";
+import { Providers } from "./_components/Providers";
 import "./globals.css";
 
-const sans = Schibsted_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-sans" });
-const serif = Source_Serif_4({ subsets: ["latin"], style: ["normal", "italic"], axes: ["opsz"], variable: "--font-serif" });
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono" });
+const sans = Anek_Latin({ subsets: ["latin"], axes: ["wdth"], variable: "--font-sans" });
+// The Hindi names of the Acts. Only pages that show one load it.
+const native = Anek_Devanagari({ subsets: ["devanagari"], preload: false, variable: "--font-native" });
+const serif = Tiro_Devanagari_Hindi({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif" });
 
 export const metadata: Metadata = {
-  title: "LawAI — Criminal law research",
-  description: "Research the BNS, BNSS and BSA with the source, section and commencement date beside every answer.",
+  title: { default: "Bharat Law", template: "%s | Bharat Law" },
+  description: "Ask what India's criminal law says, what changed from the IPC, CrPC and Evidence Act to the BNS, BNSS and BSA, and since when.",
+  robots: { index: false },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#dcdedb" },
+    { media: "(prefers-color-scheme: dark)", color: "#1d2021" },
+  ],
+};
+
+export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
+    // The script below may set data-theme before React takes over.
+    <html lang="en-IN" className={`${sans.variable} ${native.variable} ${serif.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
-        <AuthProvider>{children}</AuthProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

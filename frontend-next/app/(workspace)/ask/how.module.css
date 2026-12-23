@@ -1,0 +1,20 @@
+.how summary { width: fit-content; color: var(--ink-2); font-size: 15px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.how summary:hover { color: var(--ink); }
+.howBody { display: grid; gap: 28px; margin-top: 16px; padding: 20px; background: var(--ground); font-size: 15px; }
+.howBody > * { min-width: 0; }
+.howBody h4 { font-size: 16px; font-weight: 700; }
+.facts { display: grid; gap: 6px; }
+.facts > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 0 16px; }
+.facts dt { color: var(--ink-2); }
+.times { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.times th { width: 230px; padding: 4px 16px 4px 0; font-weight: 400; text-align: left; }
+.times td { padding: 4px 0; font-variant-numeric: tabular-nums; }
+.times td:last-child { width: 86px; text-align: right; white-space: nowrap; }
+.times span { display: block; height: 10px; background: var(--blue); }
+.howBody :global(.table) { --cell: 6px; margin-top: 8px; font-size: 14.5px; }
+
+@media (max-width: 720px) {
+  .howBody { padding: 16px; }
+  .facts > div { grid-template-columns: minmax(0, 1fr); }
+  .times th { width: 46%; }
+}

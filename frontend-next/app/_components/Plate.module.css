@@ -1,0 +1,16 @@
+.plate { display: grid; align-content: center; justify-items: center; flex: none; width: 64px; height: 64px; padding: 4px 2px 2px; overflow: hidden; line-height: 1; }
+.plate strong { font-size: 25px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.plate[data-long] strong { font-size: 20px; }
+.plate span { max-width: 100%; margin-top: 2px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.plate:not([data-withdrawn], [data-quiet]) { background: var(--plane); color: var(--on); }
+.plate[data-quiet] { border: 2px solid var(--control); }
+
+.large { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; justify-items: start; gap: 2px; min-width: 0; padding: 14px 18px 16px; text-decoration: none; }
+.large:not([data-withdrawn]) { background: var(--plane); color: var(--on); }
+.act { font-size: 17px; font-weight: 600; }
+.number { font-size: clamp(48px, 5.4vw, 80px); font-weight: 800; font-stretch: 125%; letter-spacing: -0.05em; line-height: 0.92; }
+.name { margin: 6px 0 12px; font-size: 17px; font-weight: 500; line-height: 1.3; }
+.large:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.note { font-size: 15px; }
+/* On paper the concrete is white, so repealed law gets an outline. */
+@media print { .plate[data-withdrawn], .large[data-withdrawn] { border: 1px solid var(--control); } }

@@ -1,73 +1,28 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { fetchMe, readStoredSession, Role, Session, signInAdmin, signInDemo, storeSession } from "./api";
+import { useCallback, useSyncExternalStore } from "react";
+import useSWR from "swr";
+import { fetchMe, readSession, type Session, signInAdmin, signInDemo, storeSession, subscribeToSession } from "./api";
 
-type AuthState = {
-  session: Session | null;
-  ready: boolean;
-  continueAsDemo: () => Promise<void>;
-  signInAsAdmin: (password: string) => Promise<void>;
-  signOut: () => void;
-};
+const never = () => () => {};
 
-const AuthContext = createContext<AuthState | null>(null);
+/** False while the server's HTML is taken over, true from then on: what depends on this browser must wait for it. */
+export const useHydrated = () => useSyncExternalStore(never, () => true, () => false);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    const stored = readStoredSession();
-    setSession(stored);
-    setReady(true);
-    if (!stored) return;
-    // The API may have restarted with a new signing secret; drop stale sessions.
-    fetchMe().catch((error) => {
-      if (error?.status === 401) {
-        storeSession(null);
-        setSession(null);
-      }
-    });
-  }, []);
-
-  const adopt = useCallback((next: Session | null) => {
-    storeSession(next);
-    setSession(next);
-  }, []);
-
-  const value = useMemo<AuthState>(
-    () => ({
-      session,
-      ready,
-      continueAsDemo: async () => adopt(await signInDemo()),
-      signInAsAdmin: async (password) => adopt(await signInAdmin(password)),
-      signOut: () => adopt(null),
-    }),
-    [session, ready, adopt],
-  );
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+export function useSession(): { session: Session | null; ready: boolean } {
+  const session = useSyncExternalStore(subscribeToSession, readSession, () => null);
+  return { session, ready: useHydrated() };
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth must be used inside AuthProvider");
-  return context;
+/** Asks the service once whether it still knows this session. If not, the client drops it (see `send` in api.ts). */
+export function useSessionCheck() {
+  const { session } = useSession();
+  useSWR(session ? ["session", session.token] : null, fetchMe, { shouldRetryOnError: false });
 }
 
-/** Redirects away when there is no session, or the session lacks the role. */
-export function useRequireRole(role?: Role) {
-  const { session, ready } = useAuth();
-  const router = useRouter();
-  const allowed = !!session && (!role || session.role === role);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (!session) router.replace("/login");
-    else if (role && session.role !== role) router.replace("/research");
-  }, [ready, session, role, router]);
-
-  return { session, allowed: ready && allowed };
+export function useSignIn() {
+  const asDemo = useCallback(async () => storeSession(await signInDemo()), []);
+  const asAdmin = useCallback(async (password: string) => storeSession(await signInAdmin(password)), []);
+  const signOut = useCallback(() => storeSession(null), []);
+  return { asDemo, asAdmin, signOut };
 }
