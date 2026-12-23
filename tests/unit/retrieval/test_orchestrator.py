@@ -400,6 +400,26 @@ async def test_texts_can_be_embedded_for_the_planner(make):
     assert [len(v) for v in await retriever.embed_queries(["murder", "theft"])] == [384, 384]
 
 
+async def test_many_texts_are_looked_up_at_the_same_time(make):
+    """The first question that no rule can sort needs the vectors of 58 examples. One after the other, each of them waited for Redis twice."""
+    retriever, _ = make()
+    waiting: list[str] = []
+    most = 0
+
+    async def get(text, compute):
+        nonlocal most
+        waiting.append(text)
+        most = max(most, len(waiting))
+        await asyncio.sleep(0)
+        waiting.remove(text)
+        return np.full(384, len(text), dtype=np.float32)
+
+    retriever._vectors.get = get
+    vectors = await retriever.embed_queries(["one", "three", "eleven"])
+    assert most == 3
+    assert [int(v[0]) for v in vectors] == [3, 5, 6]  # in the order of the texts
+
+
 async def test_a_question_about_the_law_shows_more_of_it_than_one_about_judgments(make, library):
     for n in range(2, 8):
         library.add(f"sc:{n}", f"sc:{n}:p1", f"murder judgment {n}", {"tier": "t3", "authority": "judgment"})

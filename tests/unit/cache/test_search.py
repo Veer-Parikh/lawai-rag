@@ -301,7 +301,7 @@ async def test_no_word_of_a_question_is_stored(make, redis):
     assert "ABCDE1234F" in str(first.result.gate.reasons) and first.result.gate.tier == "MEDIUM"
     stored = [zlib.decompress(v) for k, v in redis.data.items() if k.startswith("bl:result:")]
     assert len(stored) == 2 and not any(word in v for v in stored for word in (b"zanzibar", b"ABCDE1234F"))
-    for again, layer in ((question, "retrieval"), (f"Explain {question}?", "semantic")):
+    for again, layer in ((question, "retrieval"), (f"{question} please?", "semantic")):
         found = await search.find(again)
         assert found.hit.layer == layer and found.result.gate == first.result.gate
 

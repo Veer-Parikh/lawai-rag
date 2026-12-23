@@ -5,6 +5,7 @@ is left alone for a while, so that not every question waits for the same timeout
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -29,8 +30,10 @@ class CacheUnavailable(RuntimeError):
 class RedisStore:
     """One per process; every layer uses it."""
 
-    def __init__(self, client: aioredis.Redis, *, pause_s: float, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, client: aioredis.Redis, *, pause_s: float, at_once: int = 20, clock: Callable[[], float] = time.monotonic) -> None:
+        """``at_once``: as many as there are connections."""
         self._client, self._pause_s, self._clock = client, pause_s, clock
+        self._turn = asyncio.Semaphore(at_once)
         self._paused_until = float("-inf")
         self._problem = ""  # why it is paused
         self._said: dict[str, float] = {}  # problem -> when it was logged last
@@ -38,8 +41,12 @@ class RedisStore:
     async def call[T](self, work: Callable[[Any], Awaitable[T]]) -> T:
         """``work`` gets the client; its commands must not contain any text of a question. Only this class turns errors of Redis into
         ``CacheUnavailable``."""
-        if self._clock() < self._paused_until:
-            raise CacheUnavailable(self._problem)
+        async with self._turn:  # here and not in the pool, because those who had to wait must ask again whether Redis is there
+            if self._clock() < self._paused_until:
+                raise CacheUnavailable(self._problem)
+            return await self._call(work)
+
+    async def _call[T](self, work: Callable[[Any], Awaitable[T]]) -> T:
         try:
             result = await work(self._client)
         except WritesToDisk as exc:

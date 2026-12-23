@@ -169,8 +169,9 @@ class Retriever:
         return self._ledger.state(), found and (found.st_mtime_ns, found.st_size), self._crosswalk_state()
 
     async def embed_queries(self, texts: Sequence[str]) -> list[np.ndarray]:
-        """For the planner, which compares questions with examples. Uses the same model and cache as the search."""
-        return [await self._query_vector(text) for text in texts]
+        """For the planner, which compares questions with examples. Uses the same model and cache as the search. All are looked up at once: one after the
+        other, the 58 examples would wait for Redis more than a hundred times."""
+        return list(await asyncio.gather(*(self._query_vector(text) for text in texts)))
 
     async def _query_vector(self, text: str) -> np.ndarray:
         async def compute() -> np.ndarray:

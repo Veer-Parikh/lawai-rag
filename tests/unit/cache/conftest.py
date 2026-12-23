@@ -32,8 +32,8 @@ class FakeRedis:
 class RedisServer:
     """Speaks enough of the protocol for the real client. Another one can take its place, at the same port."""
 
-    def __init__(self, *, save: str = "", appendonly: str = "no", tells: bool = True, silent: bool = False) -> None:
-        self.config, self.tells, self.silent = {"save": save, "appendonly": appendonly}, tells, silent
+    def __init__(self, *, save: str = "", appendonly: str = "no", tells: bool = True, silent: bool = False, delay_s: float = 0) -> None:
+        self.config, self.tells, self.silent, self.delay_s = {"save": save, "appendonly": appendonly}, tells, silent, delay_s
         self.commands: list[str] = []
         self._open: list[asyncio.StreamWriter] = []
 
@@ -57,11 +57,14 @@ class RedisServer:
                     size = int((await reader.readline())[1:])
                     words.append((await reader.readexactly(size + 2))[:-2].decode())
                 self.commands.append(words[0].upper())
+                await asyncio.sleep(self.delay_s)
                 if not self.silent:
-                    writer.write(self._answer(words[0].upper()))
+                    writer.write(self._answer(words[0].upper(), words[-1]))
                     await writer.drain()
 
-    def _answer(self, command: str) -> bytes:
+    def _answer(self, command: str, last: str) -> bytes:
+        if command == "GET":  # each key has its own name as value
+            return f"${len(last)}\r\n{last}\r\n".encode()
         if command == "HELLO":
             return b"%2\r\n+server\r\n+redis\r\n+proto\r\n:3\r\n"
         if command == "CONFIG" and not self.tells:
@@ -80,10 +83,10 @@ async def connect():
 
     opened = []
 
-    async def build(server, *, timeout_s=.5, **options):
-        clients = await open_clients(Settings(_env_file=None, redis={"url": f"redis://127.0.0.1:{server.port}/0", "timeout_s": timeout_s}))
+    async def build(server, *, timeout_s=.5, connections=20, **options):
+        clients = await open_clients(Settings(_env_file=None, redis={"url": f"redis://127.0.0.1:{server.port}/0", "timeout_s": timeout_s, "max_connections": connections}))
         opened.append(clients)
-        return RedisStore(clients.redis, **{"pause_s": 60, **options})
+        return RedisStore(clients.redis, **{"pause_s": 60, "at_once": connections, **options})
     yield build
     for clients in opened:
         await close_clients(clients)
