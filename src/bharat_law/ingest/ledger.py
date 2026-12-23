@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS stage_ledger (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (key, stage)
 );
-CREATE INDEX IF NOT EXISTS stage_ledger_updated ON stage_ledger (stage, updated_at);
+CREATE TABLE IF NOT EXISTS stage_changes (stage TEXT PRIMARY KEY, changes INTEGER NOT NULL);
 """
 
 
@@ -49,6 +49,7 @@ class StageLedger:
                     "detail = excluded.detail, updated_at = excluded.updated_at",
                     (key, stage, status, sha256, detail, datetime.now(UTC).isoformat()),
                 )
+                self._changed(connection, stage)
         finally:
             connection.close()
 
@@ -81,12 +82,15 @@ class StageLedger:
             connection.close()
         return {key: sha for key, sha in rows}
 
+    def _changed(self, connection: sqlite3.Connection, stage: Stage) -> None:
+        connection.execute("INSERT INTO stage_changes VALUES (?, 1) ON CONFLICT(stage) DO UPDATE SET changes = changes + 1", (stage,))
+
     def state(self) -> str:
-        """Changes whenever a document's chunks or points were written or removed. The cache asks for it with every question."""
+        """Changes whenever the chunks or points of a document were written or removed. The cache asks for it with every question, so it is a
+        counter: to count tens of thousands of rows takes 30 ms."""
         connection = self._connect()
         try:
-            rows = [connection.execute("SELECT count(*), max(updated_at) FROM stage_ledger WHERE stage = ?", (stage,)).fetchone()
-                    for stage in ("chunk", "upsert")]
+            rows = connection.execute("SELECT stage, changes FROM stage_changes WHERE stage IN ('chunk', 'upsert') ORDER BY stage").fetchall()
         finally:
             connection.close()
         return json.dumps(rows)
@@ -98,6 +102,7 @@ class StageLedger:
             with connection:
                 connection.execute("DELETE FROM stage_ledger WHERE stage = ? AND substr(key, -length(?)) = ?",
                                    (stage, key_suffix, key_suffix))
+                self._changed(connection, stage)
         finally:
             connection.close()
 

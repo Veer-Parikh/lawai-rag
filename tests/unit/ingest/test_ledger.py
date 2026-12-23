@@ -36,20 +36,12 @@ def test_done_keys_and_forget(ledger):
 def test_the_state_changes_with_chunks_and_points_and_nothing_else(ledger):
     states = [ledger.state()]
     for stage in ("chunk", "upsert"):
-        ledger.mark("a", stage, "ok", sha256="1")
-        states.append(ledger.state())
-        ledger.mark("a", stage, "ok", sha256="1")  # done again: the text may be another
-        states.append(ledger.state())
-    assert len(set(states)) == len(states)
+        for _ in range(2):  # done again: the text may be another
+            ledger.mark("a", stage, "ok", sha256="1")
+            states.append(ledger.state())
     ledger.forget("upsert", "a")
-    assert ledger.state() == states[2]  # the same documents as before they were added: the same state
+    states.append(ledger.state())
+    assert len(set(states)) == len(states)
     for stage in ("fetch", "normalize", "embed"):  # these change nothing that a search reads
         ledger.mark("a", stage, "ok")
-    assert ledger.state() == states[2]
-
-
-def test_the_state_is_read_through_an_index(ledger):
-    import sqlite3
-
-    plan = sqlite3.connect(ledger.path).execute("EXPLAIN QUERY PLAN SELECT count(*), max(updated_at) FROM stage_ledger WHERE stage = 'chunk'").fetchall()
-    assert "COVERING INDEX" in str(plan)  # it is asked for every question; a scan of all rows takes 240 ms
+    assert ledger.state() == states[-1] == StageLedger(ledger.path).state()
