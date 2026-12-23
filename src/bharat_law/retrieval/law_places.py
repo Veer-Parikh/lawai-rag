@@ -41,17 +41,19 @@ def sections_of(candidates: Iterable[Candidate]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(p for c in candidates if (p := provision_of(c.anchor))))
 
 
-def cited_law(passages: Iterable[tuple[str, str]], crosswalk: CrosswalkIndex) -> dict[str, CitedLaw]:
-    """What the found passages (document id, text) name. A new section also counts for the documents that name the one it
-    replaced, because most judgments were written under the old Acts."""
+def cited_law(passages: Iterable[tuple[Candidate, str]], crosswalk: CrosswalkIndex) -> dict[str, CitedLaw]:
+    """What the found passages name. A judgment counts only for sections that its record cites: the record knows which Code of Criminal
+    Procedure is meant. A new section also counts for the documents that name the one it replaced, because most judgments were
+    written under the old Acts."""
     documents: dict[str, set[str]] = {}
     clauses: Counter[str] = Counter()
-    for doc_id, text in passages:
+    for candidate, text in passages:
+        record = candidate.payload.get("cited_sections")  # only judgments have it
         for anchor in extract_cited_sections(text):
             provision = provision_of(anchor)
-            if provision is None:
+            if provision is None or record is not None and provision not in record:
                 continue
-            documents.setdefault(provision, set()).add(doc_id)
+            documents.setdefault(provision, set()).add(candidate.doc_id)
             if anchor != provision:
                 clauses[anchor] += 1
     for provision, named_in in list(documents.items()):

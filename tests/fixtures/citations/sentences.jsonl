@@ -60,3 +60,6 @@
 {"text": "charged under Section 302 IPC and Section 20(b)(ii)(C) of the N.D.P.S. Act, 1985", "expected": ["act:IPC:s302"]}
 {"text": "convicted under Section 376AB IPC and Section 376-DA of the Indian Penal Code", "expected": ["act:IPC:s376AB", "act:IPC:s376DA"]}
 {"text": "In the case at hand, BNS s. 103 applies", "expected": ["act:BNS:s103"]}
+{"text": "The appellants were convicted under Section 3021149 and Section 323134 of the Indian Penal Code.", "expected": ["act:IPC:s302", "act:IPC:s149", "act:IPC:s323", "act:IPC:s34"]}
+{"text": "an offence under Section 498 A IPC and Section 304 B of the Indian Penal Code", "expected": ["act:IPC:s498A", "act:IPC:s304B"]}
+{"text": "Penal Code, 1860/Evidence Act, 1872 – Sections 302 and 498A", "expected": []}
