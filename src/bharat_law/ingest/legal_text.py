@@ -37,7 +37,7 @@ def normalize_legal(text: str) -> str:
     return _SUBSECTION.sub(r"\1 \1x\2", text)
 
 
-BM25_VERSION = "v4"  # change it with anything that changes bm25_text: every point is then written again
+BM25_VERSION = "v4"  # count it up with anything that changes bm25_text: every point is then written again
 
 _CODES = {code.lower(): code for code in ACT_ALIASES.values()}
 _CODE = "|".join(sorted(_CODES, key=len, reverse=True))

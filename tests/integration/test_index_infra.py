@@ -216,10 +216,18 @@ def test_a_document_that_lost_its_text_leaves_the_index(built):
 def test_a_run_for_a_part_leaves_the_others_in_the_index(built, monkeypatch, part, documents):
     """Every mark is another one after a change of the BM25 text: that is a reason to write points again, not to delete them."""
     points = built.client.count(built.indexer.collection).count
-    monkeypatch.setattr(index, "BM25_VERSION", "next")
+    monkeypatch.setattr(index, "BM25_VERSION", "v5")
     report = built.indexer.build(**part)
     assert (report.documents, report.withdrawn) == (documents, 0) and built.client.count(built.indexer.collection).count == points
     assert built.indexer.build().documents == 2 - documents and built.indexer.verify() == []
+
+
+def test_a_changed_text_that_a_limit_leaves_over_is_withdrawn(built):
+    built.add("indiacode:IPC", IPC.replace("commits murder", "commits a murder"), sha="b")
+    built.ledger.forget("upsert", f"indiacode:BNS@{built.indexer.collection}")  # comes first, and takes the only place
+    assert built.indexer.build(limit=1).withdrawn == 1
+    assert not any(a.startswith("act:IPC") for a in built.bm25("whoever commits murder"))
+    assert built.indexer.build().documents == 1 and built.indexer.verify() == []
 
 
 def test_a_run_for_one_tier_withdraws_what_changed_there(built):

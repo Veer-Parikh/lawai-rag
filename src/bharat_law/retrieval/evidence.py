@@ -35,7 +35,7 @@ _COURT_NOTE = re.compile(r"(?<!\S)(?:[^\s.;\u201d][^.;\u201d]{0,80})?\b(?:struck
 _AUTHORITY_RANK = {"gazette": 0, "india_code": 1}  # rule R1; anything else is ranked behind
 _MAX_CASE_NOTES = 3
 _NEW_CODES = ("BNS", "BNSS", "BSA")
-_CODE_OF_1898 = ("Decided before 1 April 1974: the sections of the Code of Criminal Procedure named in it are those of the Code of 1898. "
+CODE_OF_1898 = ("Decided before 1 April 1974: the sections of the Code of Criminal Procedure named in it are those of the Code of 1898. "
                  "The Code of 1973 numbers them differently.")
 
 
@@ -272,7 +272,7 @@ class _Builder:
             asked = {provision_of(a) for a in self._cited}
             ordered = sorted(cited, key=lambda a: provision_of(a) not in asked)
             notes = list(dict.fromkeys(n for a in ordered if (n := self._crosswalk.case_note(a))))[:_MAX_CASE_NOTES]
-            return [_CODE_OF_1898, *notes] if old else notes
+            return [CODE_OF_1898, *notes] if old else notes
         return self._crosswalk.notes(anchor) if anchor.startswith("act:") else []
 
     def _evidence(self, parent: Parent, payload: dict[str, Any], **values: Any) -> Evidence:

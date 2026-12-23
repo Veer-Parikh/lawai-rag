@@ -94,7 +94,14 @@ def test_letters_after_a_section_number(text, expected):
 @pytest.mark.parametrize("text,expected", [
     ("Section 498 A IPC", ["act:IPC:s498A"]), ("Sections 304 B and 498 -A of the Indian Penal Code", ["act:IPC:s304B", "act:IPC:s498A"]),
     ("Section 120 B read with Section 420 I.P.C.", ["act:IPC:s120B", "act:IPC:s420"]), ("Sections 376 AB, 376- DA IPC", ["act:IPC:s376AB", "act:IPC:s376DA"]),
-    ("s. 65 B(4) of the Evidence Act", ["act:IEA:s65B(4)"]), ("Section 357\nA Cr.P.C.", ["act:CrPC:s357A"]),
+    ("s. 65 B(4) of the Evidence Act", ["act:IEA:s65B(4)"]), ("Section 357-\nA Cr.P.C.", ["act:CrPC:s357A"]),
+    ("u/s 364- \nA/384 IPC", ["act:IPC:s364A", "act:IPC:s384"]),  # the hyphen ends the line
+    ("Section 376 \nAB, IPC", ["act:IPC:s376AB"]), ("s. 171 A(b) of the Indian Penal Code", ["act:IPC:s171A(b)"]),
+    ("Section 376 D (2) IPC", ["act:IPC:s376"]),  # not 376(2)
+    ("u/s 304 \nB (part-II) IPC", ["act:IPC:s304"]), ("Section 304 B (Part II) IPC", ["act:IPC:s304"]),  # B is from the margin: 304B has no parts
+    ("Sections 302 and 307 \nB read with 149 of the Indian Penal Code", ["act:IPC:s302", "act:IPC:s307", "act:IPC:s149"]),
+    ("Section 498Aof IPC", ["act:IPC:s498A"]), ("u/s. 120BIPC", ["act:IPC:s120B"]), ("Section 302 \nDIPC", ["act:IPC:s302"]),  # a lost space
+    ("Section 114\nA\nof the Evidence Act", ["act:IEA:s114"]), ("Section 304 - A and B were convicted under the IPC", ["act:IPC:s304"]),
     ("Under Section 299 A person who causes death is punished, says the IPC", ["act:IPC:s299"]),  # an article
     ("Section 302 I.P.C.", ["act:IPC:s302"]), ("Section 34 I P C", ["act:IPC:s34"]), ("Section 302 B Singh, IPC", ["act:IPC:s302"]),
     ("Section 302 F and Section 376 C of the IPC", ["act:IPC:s302", "act:IPC:s376"]),  # from the margin of the law report, where A to H stand
@@ -102,6 +109,16 @@ def test_letters_after_a_section_number(text, expected):
 def test_a_space_before_the_letter_of_a_section(text, expected):
     """Section 498 is about enticing a married woman away, section 498A about cruelty."""
     assert extract_cited_sections(text) == expected
+
+
+@pytest.mark.parametrize("text,labels", [
+    ("Section {} IPC", "120B 121A 124A 153A 295A 304A 304B 376AB 376DA 376DB 477A 498A"), ("Section {} Cr.P.C.", "41A 53A 164A 357A 433A 436A"),
+    ("Section {} of the Evidence Act", "65B 113A 113B 114A"), ("Article {} of the Constitution", "51A 239AA 300A 323A 323B"),
+])
+def test_sections_that_are_read_with_a_space(text, labels):
+    for label in labels.split():
+        number = label.rstrip("ABD")
+        assert extract_cited_sections(text.format(f"{number} {label[len(number):]}")) == extract_cited_sections(text.format(label)) != []
 
 
 def test_a_misread_digit_is_not_a_letter_of_the_section():
@@ -135,9 +152,11 @@ def test_only_numbers_that_no_section_has_are_repaired():
     ("Section 1071151 Cr.P.C.", ["act:CrPC:s107", "act:CrPC:s151"]),
     ("Section 302999 IPC", []), ("Section 30214 IPC", []), ("Section 9991149 IPC", []), ("Section 3021999 IPC", []),
     ("Section 302134149 IPC", []), ("Section 3214 IPC", []),  # never cut to a number that is not there
+    ("Section 302149 IPC", []), ("Section 107151 Cr.P.C.", []), ("Section 302120B IPC", []),  # here the slash is gone, not misread
+    ("Section 316154 IPC", []), ("Section 302105 IPC", []), ("Section 3021034 IPC", []),
 ])
 def test_a_slash_that_was_read_as_1(text, expected):
-    """Scans show "302/34" as "302134". No Act has a section with so many digits, so there is one way to read it, or none."""
+    """Scans show "302/34" as "302134". No Act has a section with so many digits. Of two digits only 34 is common enough to be sure."""
     assert extract_cited_sections(text) == expected
 
 
@@ -164,7 +183,8 @@ def test_before_april_1974_the_code_is_that_of_1898():
     ("Code of Criminal Procedure, 1898 – s.342 – Code of Criminal Procedure, 1973 – s.313 – Penal Code – s.302",
      ["act:CrPC:s313", "act:IPC:s302"]),
     ("tried under the Code of Criminal Procedure, 1898. He was examined under Section 342 Cr.P.C.", []),  # it names no other Code
-    ("the Codes of 1973 and 1898. Section 342 Cr.P.C.", ["act:CrPC:s342"]),
+    ("The Code of Criminal Procedure, 1973 repealed the Code of Criminal Procedure, 1898. Section 342 Cr.P.C.", ["act:CrPC:s342"]),
+    ("Code of Criminal Procedure, 1898: s.342 - Penal Code, 1860: s.302", ["act:IPC:s302"]),
     ("Section 561A Cr.P.C. and Section 482 Cr.P.C.", ["act:CrPC:s482"]), ("Section 484 Cr.P.C.", ["act:CrPC:s484"]),
     ("Section 485 Cr.P.C.", []), ("Section 498A IPC", ["act:IPC:s498A"]),
 ])
@@ -175,6 +195,27 @@ def test_a_later_judgment_may_cite_either_code(text, expected):
 def test_in_a_headnote_the_act_comes_first():
     text = "Code of Criminal Procedure, 1973 – s.439 – Penal Code, 1860 – ss.302, 34 – Arms Act, 1959 – s.25 – Evidence Act"
     assert extract_cited_sections(text) == ["act:CrPC:s439", "act:IPC:s302", "act:IPC:s34"]
+
+
+def test_a_recent_judgment_that_mentions_the_code_of_1898_means_the_code_of_1973():
+    """The last trials under the old Code reached the Supreme Court in the 1980s."""
+    text = "Section 561A of the Code of Criminal Procedure, 1898 had the same words. The petition under Section 482 Cr.P.C. is allowed."
+    assert sections_cited_in_judgment(text, date(1989, 12, 31)) == sections_cited_in_judgment(text, None) == []
+    assert sections_cited_in_judgment(text, date(1990, 1, 1)) == ["act:CrPC:s482"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Penal Code, 1860: Section 302 - Murder", ["act:IPC:s302"]), ("Constitution of India, 1950: Articles 14, 21", ["act:COI:a14", "act:COI:a21"]),
+    ("Penal Code, 1860, Section 302/34--Criminal Procedure Code, 1973", ["act:IPC:s302", "act:IPC:s34"]),
+    ("Penal \nCode, 1860: ss. 302, 34\nEvidence Act, 1872: s. 27", ["act:IPC:s302", "act:IPC:s34", "act:IEA:s27"]),
+    ("Negotiable Instruments Act, 1881: s.138 - Code of Criminal Procedure, 1973: s.482", ["act:CrPC:s482"]),
+    ("Evidence Act, 1872, Section 71 of IPC", ["act:IPC:s71"]), ("the Arms Act, 1959, Section 302 IPC", ["act:IPC:s302"]),
+    ("By the Constitution (102nd Amendment) Act, 2018, Article 340 of it", ["act:COI:a340"]), ("Limitation Act, 1963: Article 113 - Constitution", []),
+    ("Penal Code, 1860, Section 25 of the Arms Act", []), ("Evidence Act, 1872. Section 315 Cr.P.C.", ["act:CrPC:s315"]),
+    ("He was charged under the Penal Code, 1860. Section 25 was added later.", []),  # a new sentence
+])
+def test_an_act_with_its_year_stands_before_its_sections(text, expected):
+    assert extract_cited_sections(text) == expected
 
 
 def test_which_judgments_cite_a_criminal_act():
