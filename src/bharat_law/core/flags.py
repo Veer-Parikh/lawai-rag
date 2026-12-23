@@ -72,6 +72,7 @@ class LLMFlags(BaseModel):
 
 
 class GuardrailFlags(BaseModel):
+    injection_rules: bool = True  # wordings of prompt injection (guardrails.input); masking and the length check have no switch
     injection_llm_check: bool = False
 
 
