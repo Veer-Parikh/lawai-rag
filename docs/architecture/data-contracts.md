@@ -219,14 +219,14 @@ One for each piece of evidence, in its order, then further clauses the question 
 | Field | Meaning |
 | --- | --- |
 | `number`, `kind` | `statute`, `notification`, `judgment`, `explanatory`, `instrument` (a whole Act) or `mapping_table` |
-| `label`, `text` | Short ("BNS s. 101, Exception 4"; only "BNS s. 101" if the text leaves a doubt about the clause) and in full (Act and number; or case, S.C.R., INSC, court, date) |
+| `label`, `text` | Short ("BNS s. 101, Exception 4"; only "BNS s. 101" if the text leaves a doubt about the clause) and in full (Act and number; or case, S.C.R., INSC, court, date). A High Court case has its number and its court in both |
 | `anchor`, `quote` | What is quoted: copied from the evidence, at most 300 letters, central text only, no editors' notes. `…` at the beginning or end: the sentence goes on there. Empty if a whole document is meant, or if there is no central text to quote |
 | `page` | Page of the PDF, not the printed one. Null if the quote was not found on a page with certainty |
 | `source`, `url`, `file` | Publisher; where the copy was downloaded; for judgments, the PDF in that archive |
 | `issued_on`, `retrieved_on`, `licence` | Published or decided; downloaded; terms |
 
 A paragraph number is only in the label if the numbering around it is unambiguous and the same numbers do not occur again in the judgment. ", headnote" means that only the reporter's
-summary has the words. The Statement of Objects and Reasons of a Bill has the kind `explanatory`. If a source record is missing, or its text cannot be read, a warning says so.
+summary has the words (Supreme Court only). The Statement of Objects and Reasons of a Bill has the kind `explanatory`. If a source record is missing, or its text cannot be read, a warning says so.
 
 ## Enumerations (`legal/evidence.py`, `legal/documents.py`)
 

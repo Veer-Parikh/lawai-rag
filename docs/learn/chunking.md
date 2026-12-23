@@ -67,6 +67,9 @@ a quarter of the judgment chunks had at least one. BM25 cannot match such a word
 Law reports print margin letters (A–H), page numbers and running heads on every page. Left in, "SUPREME COURT REPORTS"
 would be in a hundred thousand chunks. `clean_pages` removes lines that repeat at page edges. The **headnote** is written
 by the reporter, not the court, so its chunks are marked `kind="headnote"` and can be filtered or ranked differently.
+It ends at a heading such as "CRIMINAL APPELLATE JURISDICTION:". Running text can look the same: "a Magistrate having such jurisdiction:
+Provided that" once made the first 40 passages of a judgment a "headnote". Only the Supreme Court's law report has headnotes, so High Court
+copies are never searched for one.
 
 ## The contextual header
 

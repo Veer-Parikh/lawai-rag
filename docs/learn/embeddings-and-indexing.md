@@ -68,6 +68,9 @@ Two choices in `create_collection`:
 
 - **Defer the graph.** `indexing_threshold=0` turns building off during the bulk load, and `enable_indexing` turns it on
   once at the end. Otherwise Qdrant builds graphs for small segments, then throws them away when it merges them.
+  This is done for a new collection only. When every point of the live one was written again on 2026-12-23 (a new BM25 text), Qdrant kept
+  seven of eight processor threads busy with such graphs and the run fell to 120 points/s. With the threshold set to 0 by hand it did 300 to 500, and one
+  build at the end took 17 minutes. During that time a search finds everything, but compares more vectors one by one.
 - **Create payload indexes first.** Qdrant adds extra links for indexed fields, so a filtered search ("only the IPC")
   does not run into a dead end. It can do so only for fields that are indexed when the graph is built.
 
