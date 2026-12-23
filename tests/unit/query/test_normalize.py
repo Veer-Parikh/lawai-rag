@@ -12,6 +12,7 @@ from bharat_law.query.normalize import clean, standard
     ("section\u00a0302\u200b IPC", "section 302 IPC"),
     ("धारा ३०२ IPC", "धारा 302 IPC"),  # Devanagari digits
     ("ＩＰＣ ３０２", "IPC 302"),  # full-width letters
+    ("1\u00bd kg of ganja, \u00bc kg of charas", "1 1/2 kg of ganja, 1/4 kg of charas"),  # not 11/2 kg
 ])
 def test_clean(typed, cleaned):
     assert clean(typed) == cleaned
@@ -26,6 +27,8 @@ def test_clean(typed, cleaned):
     ("sections 302 and 304 of the I. P. C.", "sections 302 and 304 of the IPC"),
     ("what does BNS 103(2) say?", "what does BNS 103(2) say?"),
     ("what is this about", "what is this about"),
+    ("he\u2019s 17, can he be tried as an adult?", "he's 17, can he be tried as an adult?"),  # not "section 17"
+    ("what does 's 302 IPC' mean", "what does 'section 302 IPC' mean"),
 ])
 def test_standard_wording(typed, wanted):
     assert standard(typed) == wanted

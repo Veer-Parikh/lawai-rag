@@ -112,6 +112,32 @@ def test_a_word_after_a_number_is_not_doubted(question):
     assert not any("is meant" in note for note in read_citations(question).notes)
 
 
+def test_an_apostrophe_does_not_start_a_section():
+    for question in ("he's 17, can he be tried as an adult", "my client's 498A case"):
+        assert question.split("'s ")[1].split()[0].rstrip(",") in read_citations(question).numbers  # a number like any other
+    assert read_citations("she's 16, is it rape under the BNS").anchors == ()
+    assert read_citations("what does 's 302 IPC' mean").anchors == ("act:IPC:s302",)
+
+
+@pytest.mark.parametrize(("question", "anchors"), [("ipc act 420", ["act:IPC:s420"]), ("CrPC Act, 1973 section 125", ["act:CrPC:s125"]), ("bns act 103 and 105", ["act:BNS:s103", "act:BNS:s105"]),
+                                                   ("the IPC (Act 45 of 1860)", [])])
+def test_act_after_the_short_name(question, anchors):
+    assert list(read_citations(question).anchors) == anchors
+
+
+@pytest.mark.parametrize(("question", "number"), [("bribe of 5 cr pc act punishment", "5"), ("fraud of 10 cr. pc act, which court", "10"), ("125 cr pc act maintenance", "125")])
+def test_crores_and_the_code_are_not_confused(question, number):
+    """PC Act is the usual short name of the Prevention of Corruption Act."""
+    read = read_citations(question)
+    assert read.unsure and f"It is not clear whether {number} crore or section {number} of the CrPC is meant." in read.notes
+
+
+@pytest.mark.parametrize("question", ["section 125 cr pc act", "u/s 125 cr. p. c. act", "125 cr.p.c.", "125 cr.p.c. act", "125 crpc act", "125 cr pc", "cr pc act 125"])
+def test_the_code_in_other_spellings_is_sure(question):
+    read = read_citations(question)
+    assert read.anchors == ("act:CrPC:s125",) and not read.unsure
+
+
 def test_long_texts_are_read_in_reasonable_time():
     started = time.perf_counter()
     read_citations("1(1)" * 1000)
