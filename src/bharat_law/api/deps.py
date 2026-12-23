@@ -10,6 +10,7 @@ from bharat_law.core.clients import Clients
 from bharat_law.core.config import Settings
 from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.legal.store import DocumentStore
+from bharat_law.query.plan import Planner
 from bharat_law.retrieval.orchestrator import Retriever
 from bharat_law.workspace.matters import MatterStore
 
@@ -30,6 +31,11 @@ def get_clients(request: Request) -> Clients:
 def get_retriever(request: Request) -> Retriever:
     retriever: Retriever = request.app.state.retriever
     return retriever
+
+
+def get_planner(request: Request) -> Planner:
+    planner: Planner = request.app.state.planner
+    return planner
 
 
 def catalog_path(settings: Settings) -> Path:

@@ -43,6 +43,18 @@ than the rest of its Act, on a date we have not curated. It is still found, but 
 - **Protect a minority.** With 1.4 million judgment passages and a few thousand sections, the top 30 for "dying declaration" were
   all commentary. Acts now have their own small search and keep 10 of the 30 places.
 
+## Which sections are shown
+
+Being among the 30 is not enough. "Dying declaration" is not in the Evidence Act; section 32 speaks of a statement "as to the cause of his death".
+The reranker compares words and meaning, so it prefers the judgments. Three signals now share three places (`retrieval/law_places.py`):
+
+1. the section the reranker is sure about;
+2. the section the found judgments name most often: courts say which section a doctrine belongs to;
+3. the sections on which both searches and those judgments agree.
+
+Of 24 questions that were set aside, 19 now show the right section instead of 11. Setting questions aside matters: on the 24 used while building, it is 22,
+which is too good to believe.
+
 ## From a chunk to evidence
 
 - **Small to big.** Small chunks match precisely; answers need the whole section, with its provisos. We search chunks and return parents.

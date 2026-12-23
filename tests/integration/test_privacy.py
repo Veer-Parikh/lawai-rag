@@ -62,3 +62,16 @@ def test_stage_errors_record_the_type_not_the_message(span_exporter):
     span = span_exporter.get_finished_spans()[-1]
     assert span.status.status_code == StatusCode.ERROR and span.status.description == "ValueError"
     assert not [v for v in _all_attribute_values([span]) if "stabbed" in v]
+
+
+def test_a_question_and_its_session_stay_out_of_logs_traces_and_files(settings, caplog, span_exporter, tmp_path):
+    session = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    with caplog.at_level(logging.DEBUG), TestClient(create_app(settings)) as test_client:
+        for question in (f"{SECRET} on 1 June 2020 u/s 324 IPC", "and what is the punishment for that?"):
+            test_client.post("/search", json={"query": question, "session_id": session})  # 503: there is no Qdrant here
+        assert test_client.app.state.planner.sessions.history(session)
+    values = list(_all_attribute_values(span_exporter.get_finished_spans()))
+    assert any(v == "advice_seeking" for v in values), "the plan should have a span"
+    stored = b"".join(f.read_bytes() for f in tmp_path.rglob("*") if f.is_file())
+    for secret in ("stabbed", "324", session):
+        assert secret not in caplog.text and not [v for v in values if secret in v] and secret.encode() not in stored

@@ -21,7 +21,7 @@ checks and Prometheus scrapes never use up a client's budget.
 | GET | `/crosswalk` | public | legal | Old↔new section correspondences (`q`, `code`, `relation`), with a source note |
 | GET | `/provisions/{code}/{section}` | public | legal | Provision text from the catalog |
 | GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision (`on` = status on that date) |
-| POST | `/search` | public | search | Evidence for a question, no LLM (below). 422 for an empty or over-long (2,000 characters) question or an unknown filter; 503 with the reason when Qdrant, the index or the chunk store is missing |
+| POST | `/search` | public | search | Understands a question, then answers it from the records or returns evidence (below). An LLM is used only to rewrite follow-ups. 422 for an empty, broken or over-long (2,000 characters) question, an unknown filter or a future `as_of`; 503 with the reason when Qdrant, the index or the chunk store is missing |
 | GET | `/documents` | public | documents | Document versions in the legal catalog |
 | GET | `/documents/{document_id}` | public | documents | One document summary |
 | GET | `/documents/{from_document_id}/compare/{to_document_id}` | public | documents | Provision-level diff between versions |
@@ -39,8 +39,8 @@ checks and Prometheus scrapes never use up a client's budget.
 ### `POST /search`
 
 `POST`, so that no question ends up in a URL (rule R5). Body: `query`; `filters` (all optional: `tiers`, `authorities`, `doc_types`,
-`domains`, `act_codes`, `sections`, `courts`, `cited_sections`, `year_from`, `year_to`, `as_of`); `debug` (adds `lists`: what each
-search returned).
+`domains`, `act_codes`, `sections`, `courts`, `cited_sections`, `year_from`, `year_to`, `as_of`); `session_id` (optional, 16 to 64 letters,
+digits, `-` or `_`; a new random UUID for each conversation, needed for follow-ups); `debug` (adds `lists`: what each search returned).
 
 ```json
 {"query": "punishment for murder", "filters": {"as_of": "2020-01-01"}}
@@ -48,10 +48,14 @@ search returned).
 
 | Field | Meaning |
 | --- | --- |
+| `route` | `fast` (answered from the records), `search`, `clarify` (ask the user; the question is in `gate.reasons`) or `refuse` (not about law) |
+| `plan` | How the question was read: `intent`, `decided_by` (`rules`, `model`, `default`), `text` (what was searched), `provisions`, `acts`, `court`, `cases`, `domain`, `as_of`, `filters` (of the main search), `steps` (`name`, `detail`). Show it, so that the user can correct it |
+| `answer` | Only for `fast`, else null: `kind`, `statements` (`text`, `sources`, `citations`: numbers), `diff` (`op`: `same`, `added`, `removed`; `text`). Written from templates, not by an LLM |
 | `gate` | `tier` (`HIGH`, `MEDIUM`, `LOW`), `reasons`, `top_score`. `LOW` means: do not answer from this |
-| `evidence` | Up to 5 items: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `also_in`, `trimmed` |
+| `evidence` | 5 items as a rule. The section that replaced a repealed one is added, so it can be 8 or more. Each has: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `court_note`, `also_in`, `trimmed`, `cited_by` (found documents that name the section), `citation` (a number) |
+| `citations` | The numbered sources, first those of the evidence; if the question names several clauses of a section, the further ones have a citation of their own: `number`, `kind`, `label`, `text`, `anchor`, `quote`, `page`, `source`, `url`, `file`, `issued_on`, `retrieved_on`, `licence`; see [data contracts](data-contracts.md) |
 | `candidates` | The 8 best chunks after reranking: `anchor`, `doc_id`, `score`, `stage` |
-| `reranked`, `warnings`, `timings_ms`, `config_hash`, `corpus_version` | How the result was made. Show `warnings`: something was left out |
+| `reranked`, `warnings`, `timings_ms`, `config_hash`, `corpus_version` | How the result was made. Show `warnings`: something was left out (a section for which there was no room, a source without a record, a page that could not be read) |
 
 `status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `struck_down`, `consolidated_text`,
 `notification`, `judgment`, `explanatory`; see [data contracts](data-contracts.md).

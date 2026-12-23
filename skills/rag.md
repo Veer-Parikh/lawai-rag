@@ -46,7 +46,7 @@ The target query path is:
 9. answer only when the evidence gate passes.
 
 Since Phase 4 steps 2 to 7 run in `src/bharat_law/retrieval/` (`Retriever.retrieve`, ADR-0008). Two rules on top of ranking:
-a section the question names is looked up, and Acts keep places that judgments cannot take. Step 1 is Phase 5.
+a section the question names is looked up, and Acts keep places that judgments cannot take. Step 1 is `query/plan.py` (ADR-0010).
 
 Keep Qdrant behind the `retrieval/` interface.
 The interface should expose candidate IDs, scores, source metadata, and

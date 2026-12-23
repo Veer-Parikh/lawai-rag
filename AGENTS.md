@@ -86,10 +86,13 @@ src/bharat_law/
                 chunking/ (statute hierarchy, judgment and report windows), models + parent_store (chunks and parents, SQLite),
                 legal_text (BM25 normalisation), embedder (ONNX int8), vector_store (vectors by text hash), and the
                 resumable stages chunk, embed, index (CLIs; index verifies, then moves the alias)
-  query/        types.py (QueryPlan: text, cited sections, filters), citations.py (sections a question names; intent and rewriting arrive in Phase 5)
+  query/        plan.py (Planner: question -> QueryPlan with a route), normalize, citations, dates, entities (what a question names), intent
+                (rules, then centroids of intent_examples.yaml), transforms (follow-up rewriting, multi-query, HyDE), sessions (in memory),
+                fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
-                fusion, rerank, evidence with legal status, trim, gate), filters.py (as_of dates), types.py
-  benchmarks/   smoke.py (51 questions against the live index)
+                fusion, rerank, evidence with legal status, trim, gate, cite), law_places.py (which sections are shown),
+                clauses.py (sub-section, exception or explanation of some words; central text only), references.py (numbered citations), filters.py (as_of dates), types.py
+  benchmarks/   smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
@@ -100,7 +103,7 @@ tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```
 
-Planned packages (roadmap): understanding in `query/` (Phase 5), `cache/` (Phase 6), `guardrails/` (Phase 7), `evals/` (Phase 10).
+Planned packages (roadmap): `cache/` (Phase 6), `guardrails/` (Phase 7), `evals/` (Phase 10).
 Request flow and stores: [`docs/architecture/overview.md`](docs/architecture/overview.md),
 [`docs/architecture/data-contracts.md`](docs/architecture/data-contracts.md),
 [`docs/architecture/api-reference.md`](docs/architecture/api-reference.md).
@@ -121,7 +124,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Manual downloads (India Code, Gazette, …) | `python -I -m bharat_law.ingest.inbox --checklist`, then save PDFs in the inbox and run `python -I -m bharat_law.ingest.inbox` |
 | Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3] [--refresh-citations]` · `python -I -m bharat_law.ingest.report --check-provenance` |
 | Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
-| Try the search | `python -I -m bharat_law.benchmarks.smoke [--only ID ...]` (needs the compose stack) · `POST /search` |
+| Try the search | `python -I -m bharat_law.benchmarks.smoke [--set concept-dev] [--only ID ...]` (needs the compose stack) · `POST /search` |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |
 | Rebuild crosswalk seed | `python -m bharat_law.sources.crosswalk_tables --out src/bharat_law/legal/data/crosswalk.json` |
 | Web app | `cd frontend-next; npm run dev` → http://localhost:3000 |

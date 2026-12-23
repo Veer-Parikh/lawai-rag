@@ -12,12 +12,14 @@ import re
 import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 
 from bharat_law.core.logging import get_logger
 
 logger = get_logger(__name__)
 
+GROUPED = "Grouped in source"  # a note that starts so: several old and new sections in one row, and nothing says which became which
 SEED_PATH = Path(__file__).parent / "data" / "crosswalk.json"
 RELATIONS = ("equivalent", "modified", "omitted", "new")
 
@@ -37,8 +39,19 @@ class CrosswalkRow:
     verified_by: str | None
     verified_at: str | None
 
+    @property
+    def grouped(self) -> bool:
+        return self.note.startswith(GROUPED)
+
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+@lru_cache(maxsize=1)
+def seed_source() -> dict[str, str]:
+    """Where the mapping table comes from: ``publisher``, ``url``, ``retrieved_at``, ``sha256``, ``authority``."""
+    source: dict[str, str] = json.loads(SEED_PATH.read_text(encoding="utf-8"))["provenance"][0]
+    return source
 
 
 def base_section(section: str | None) -> str:

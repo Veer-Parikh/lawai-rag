@@ -51,7 +51,7 @@ version = { attr = "bharat_law.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-bharat_law = ["legal/data/*.json", "sources/manifests/*.yaml", "benchmarks/*.yaml"]
+bharat_law = ["legal/data/*.json", "sources/manifests/*.yaml", "benchmarks/*.yaml", "query/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

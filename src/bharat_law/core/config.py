@@ -131,7 +131,7 @@ class RetrievalSettings(BaseModel):
 
     per_search: int = Field(default=50, ge=1)  # results asked from each of dense and BM25
     candidates: int = Field(default=30, ge=1)  # kept after fusion and given to the reranker
-    statute_candidates: int = Field(default=10, ge=0)  # of those, places kept for sections of Acts
+    statute_candidates: int = Field(default=10, ge=0)  # sections of Acts with a place among them, each with its best chunk per search
     rerank_top: int = Field(default=8, ge=1)
     rrf_k: int = Field(default=60, ge=1)
     dense_weight: float = Field(default=0.5, ge=0, le=1)  # weighted fusion only
@@ -141,11 +141,27 @@ class RetrievalSettings(BaseModel):
     rerank_batch: int = Field(default=8, ge=1)
     skip_margin: float = Field(default=0.2, ge=0, le=1)  # lead of BM25's first result over its second
     skip_check: int = Field(default=3, ge=1)  # scored for the evidence gate even when reranking is skipped
-    max_expansions: int = Field(default=2, ge=0)
+    max_expansions: int = Field(default=3, ge=0)  # successors of repealed sections, in addition to ``max_evidence``; each brings at least one
     max_evidence: int = Field(default=5, ge=1)
+    statute_evidence: int = Field(default=3, ge=0)  # of those, kept for sections of Acts; 1 when judgments are asked for
+    cited_min: int = Field(default=2, ge=1)  # found documents that must name a section before it gets the place for it
+    law_agreement: int = Field(default=3, ge=1)  # both searches agree on a section if it is among the first three of each
     max_per_document: int = Field(default=2, ge=1)  # passages of one judgment or report
     context_tokens: int = Field(default=2500, ge=100)
     threads: int = Field(default=4, ge=1)  # per model call
+
+
+class QuerySettings(BaseModel):
+    """Query understanding (Phase 5). Which techniques run is a flag: ``Flags.query``."""
+
+    intent_lead: float = Field(default=0.03, ge=0, le=1)  # over the second intent, before the search is narrowed
+    scope_lead: float = Field(default=0.05, ge=0, le=1)  # ... before a question is refused as out of scope
+    model: str | None = None  # for rewriting; None: ``gemini.model``
+    llm_timeout_s: float = Field(default=15.0, gt=0)  # a user is waiting: far below the timeout of a batch call
+    rewrites: int = Field(default=3, ge=1, le=5)  # multi-query
+    session_turns: int = Field(default=3, ge=1)  # earlier questions a follow-up may refer to
+    session_ttl_s: float = Field(default=1800.0, gt=0)
+    max_sessions: int = Field(default=1000, ge=1)
 
 
 class GeminiSettings(BaseModel):
@@ -210,6 +226,7 @@ class Settings(BaseSettings):
     embed: EmbedSettings = EmbedSettings()
     index: IndexSettings = IndexSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
+    query: QuerySettings = QuerySettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()
 

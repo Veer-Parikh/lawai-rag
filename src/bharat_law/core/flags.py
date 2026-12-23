@@ -16,6 +16,7 @@ class RetrievalFlags(BaseModel):
     prefilter: bool = True
     exact: bool = True  # look up the sections a question names, whatever the searches find
     statute_places: bool = True  # keep places for Acts among the candidates and the evidence
+    cited_law: bool = True  # one of them for the section that the found judgments name most often
     rerank: Literal["policy", "always", "never"] = "policy"
     small_to_big: bool = True
     expansion: bool = True
@@ -36,7 +37,9 @@ class ChunkingFlags(BaseModel):
 
 
 class QueryFlags(BaseModel):
-    fast_path: bool = True
+    fast_path: bool = True  # lookups, mappings, dates and comparisons answered without a search
+    intent_model: bool = True  # nearest centroid where the rules are silent; off: "conceptual"
+    read_filters: bool = True  # dates, courts and years named in the question narrow the search
     rewrite_followups: bool = True
     multi_query: bool = False
     hyde: bool = False

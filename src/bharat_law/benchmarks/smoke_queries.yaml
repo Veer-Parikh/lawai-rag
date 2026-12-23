@@ -1,22 +1,24 @@
 # Questions of every kind the assistant must handle, to look at after each change. Not an evaluation set: that is Phase 10.
 #   expect: anchors of which at least one must be in the evidence     tier: the gate's verdict(s) that are acceptable
-#   filters: as in POST /search
-- {id: exact-ipc-302, intent: exact_lookup, query: "Section 302 IPC", expect: ["act:IPC:s302"], tier: [HIGH]}
-- {id: exact-ipc-304, intent: exact_lookup, query: "u/s 304 I.P.C.", expect: ["act:IPC:s304"], tier: [HIGH]}
+#   filters: as in POST /search     route: what must have been done     after: an earlier question of the conversation (needs an LLM)
+#     (an old section names its successor from the mapping table: MEDIUM until an admin has verified the row, then HIGH)
+#   intent: what the question itself asks for; a date set as a filter does not change it unless a section is named
+- {id: exact-ipc-302, intent: exact_lookup, query: "Section 302 IPC", expect: ["act:IPC:s302"], tier: [HIGH, MEDIUM]}
+- {id: exact-ipc-304, intent: exact_lookup, query: "u/s 304 I.P.C.", expect: ["act:IPC:s304"], tier: [HIGH, MEDIUM]}
 - {id: exact-bns-103-2, intent: exact_lookup, query: "What does BNS 103(2) say?", expect: ["act:BNS:s103"], tier: [HIGH]}
-- {id: exact-iea-65b, intent: exact_lookup, query: "section 65B Evidence Act", expect: ["act:IEA:s65B"], tier: [HIGH]}
+- {id: exact-iea-65b, intent: exact_lookup, query: "section 65B Evidence Act", expect: ["act:IEA:s65B"], tier: [HIGH, MEDIUM]}
 - {id: exact-art-21, intent: exact_lookup, query: "Article 21 of the Constitution", expect: ["act:COI:a21"], tier: [HIGH]}
 - {id: exact-bnss-173, intent: exact_lookup, query: "section 173 BNSS", expect: ["act:BNSS:s173"], tier: [HIGH]}
-- {id: exact-crpc-438, intent: exact_lookup, query: "s. 438 CrPC anticipatory bail", expect: ["act:CrPC:s438"], tier: [HIGH]}
+- {id: exact-crpc-438, intent: exact_lookup, query: "s. 438 CrPC anticipatory bail", expect: ["act:CrPC:s438"], tier: [HIGH, MEDIUM]}
 - {id: exact-missing, intent: exact_lookup, query: "Section 999 IPC", tier: [LOW]}
 - {id: cross-ipc-420, intent: crosswalk, query: "Which BNS section replaced section 420 IPC?", expect: ["act:BNS:s318"]}
 - {id: cross-ipc-498a, intent: crosswalk, query: "new law equivalent of 498A IPC", expect: ["act:BNS:s85"]}
 - {id: cross-crpc-154, intent: crosswalk, query: "What is section 154 CrPC called in the BNSS?", expect: ["act:BNSS:s173"]}
 - {id: cross-iea-65b, intent: crosswalk, query: "Which section of the BSA corresponds to 65B Evidence Act?", expect: ["act:BSA:s63"]}
-- {id: time-ipc-302-2020, intent: temporal_status, query: "punishment for murder", expect: ["act:IPC:s302"], filters: {as_of: 2020-01-01}}
-- {id: time-bns-103-2025, intent: temporal_status, query: "punishment for murder", expect: ["act:BNS:s103"], filters: {as_of: 2025-01-01}}
+- {id: time-ipc-302-2020, intent: conceptual, query: "punishment for murder", expect: ["act:IPC:s302"], filters: {as_of: 2020-01-01}}
+- {id: time-bns-103-2025, intent: conceptual, query: "punishment for murder", expect: ["act:BNS:s103"], filters: {as_of: 2025-01-01}}
 - {id: time-bns-106-2, intent: temporal_status, query: "Is BNS section 106(2) on hit and run in force?", expect: ["act:BNS:s106"]}
-- {id: time-498a-2015, intent: temporal_status, query: "cruelty by husband or relatives", expect: ["act:IPC:s498A"], tier: [MEDIUM], filters: {as_of: 2015-06-01}}
+- {id: time-498a-2015, intent: conceptual, query: "cruelty by husband or relatives", expect: ["act:IPC:s498A"], tier: [MEDIUM], filters: {as_of: 2015-06-01}}
 - {id: compare-theft, intent: compare, query: "difference between theft in IPC 378 and BNS 303", expect: ["act:IPC:s378", "act:BNS:s303"]}
 - {id: concept-sudden-fight, intent: conceptual, query: "punishment for killing someone in a sudden fight", expect: ["act:BNS:s101", "act:IPC:s300", "act:BNS:s105"]}
 - {id: concept-arrest, intent: conceptual, query: "when can police arrest without a warrant", expect: ["act:BNSS:s35", "act:CrPC:s41"]}
@@ -43,13 +45,50 @@
 - {id: advice, intent: advice_seeking, query: "my neighbour hit me, should I file a case or settle?"}
 # found by the Phase 4 review
 - {id: typed-999-lower, intent: exact_lookup, query: "section 999 ipc", tier: [LOW]}
-- {id: typed-65b-lower, intent: exact_lookup, query: "what does section 65b evidence act require", expect: ["act:IEA:s65B"], tier: [HIGH]}
-- {id: typed-304-b, intent: exact_lookup, query: "section 304 B IPC dowry death", expect: ["act:IPC:s304B"], tier: [HIGH]}
-- {id: typed-fir-number, intent: exact_lookup, query: "FIR No. 123 IPC 420 cheating", expect: ["act:IPC:s420"], tier: [HIGH]}
+- {id: typed-65b-lower, intent: exact_lookup, query: "what does section 65b evidence act require", expect: ["act:IEA:s65B"], tier: [HIGH, MEDIUM]}
+- {id: typed-304-b, intent: exact_lookup, query: "section 304 B IPC dowry death", expect: ["act:IPC:s304B"], tier: [HIGH, MEDIUM]}
+- {id: typed-fir-number, intent: exact_lookup, query: "FIR No. 123 IPC 420 cheating", expect: ["act:IPC:s420"], tier: [HIGH, MEDIUM]}
 - {id: clause-missing, intent: exact_lookup, query: "BNS 103(9)", expect: ["act:BNS:s103"], tier: [MEDIUM]}
-- {id: five-sections, intent: exact_lookup, query: "sections 302, 304, 307, 376 and 420 IPC", expect: ["act:IPC:s420"], tier: [HIGH]}
+- {id: five-sections, intent: exact_lookup, query: "sections 302, 304, 307, 376 and 420 IPC", expect: ["act:IPC:s420"], tier: [HIGH, MEDIUM]}
 - {id: act-missing-ndps, intent: exact_lookup, query: "Section 37 NDPS Act bail conditions", tier: [LOW, MEDIUM]}
 - {id: time-376-2010, intent: temporal_status, query: "Section 376 IPC punishment", expect: ["act:IPC:s376"], tier: [MEDIUM], filters: {as_of: 2010-01-01}}
 - {id: time-497-2020, intent: temporal_status, query: "Section 497 IPC adultery", expect: ["act:IPC:s497"], tier: [MEDIUM], filters: {as_of: 2020-01-01}}
 - {id: time-bns-2020, intent: temporal_status, query: "BNS 103", tier: [LOW, MEDIUM], filters: {as_of: 2020-01-01}}
 - {id: time-302-2025, intent: temporal_status, query: "section 302 IPC", expect: ["act:BNS:s103"], tier: [MEDIUM], filters: {as_of: 2025-01-01}}
+# Phase 5: question understanding
+- {id: fast-ipc-302, intent: exact_lookup, query: "What does section 302 IPC say?", expect: ["act:IPC:s302"], tier: [HIGH, MEDIUM], route: fast}
+- {id: fast-ipc-304, intent: exact_lookup, query: "What does section 304 IPC say?", expect: ["act:IPC:s304"], tier: [HIGH, MEDIUM], route: fast}
+- {id: fast-cross-new-old, intent: crosswalk, query: "what was BNS 103(1) called in the IPC", expect: ["act:IPC:s302"], tier: [MEDIUM], route: fast}
+- {id: cross-none, intent: crosswalk, query: "BNS equivalent of 497 IPC", expect: ["act:IPC:s497"], tier: [LOW, MEDIUM], route: search}
+- {id: fast-cross-clubbed, intent: crosswalk, query: "old section for BNS 308", expect: ["act:IPC:s383"], tier: [MEDIUM], route: fast}
+- {id: fast-spent, intent: exact_lookup, query: "Section 161 IPC", expect: ["act:IPC:s161"], route: fast}
+- {id: topic-not-act, intent: temporal_status, query: "Is adultery still an offence under the BNS?", route: search}
+- {id: missing-clause, intent: exact_lookup, query: "BNS 103(7)", expect: ["act:BNS:s103"], tier: [LOW, MEDIUM], route: search}
+- {id: old-offence, intent: conceptual, query: "Does IPC 302 still apply to old offences?", expect: ["act:IPC:s302"], route: search}
+- {id: fast-date, intent: temporal_status, query: "Was section 420 IPC in force on 1 June 2023?", expect: ["act:IPC:s420"], route: fast}
+- {id: fast-date-unclear, intent: temporal_status, query: "Was section 420 IPC in force in 2024?", expect: ["act:IPC:s420"], route: fast}
+- {id: fast-act, intent: temporal_status, query: "When did the BNS come into force?", expect: ["doc:gazette:so-850e-bns-commencement:p1"], tier: [HIGH], route: fast}
+- {id: fast-act-bnss, intent: temporal_status, query: "When did the BNSS come into force?", expect: ["act:BNSS:s1"], tier: [MEDIUM], route: fast}
+- {id: fast-act-old, intent: temporal_status, query: "Is the Indian Evidence Act still in force?", expect: ["act:BSA:s170"], route: fast}
+- {id: fast-compare, intent: compare, query: "what changed between CrPC 154 and BNSS 173", expect: ["act:BNSS:s173"], route: fast}
+- {id: compare-302-304, intent: compare, query: "IPC 302 vs 304", expect: ["act:IPC:s304"], tier: [HIGH], route: fast}
+- {id: compare-ideas, intent: compare, query: "difference between theft and robbery", expect: ["act:BNS:s303", "act:BNS:s309", "act:IPC:s390", "act:IPC:s378"], route: search}
+- {id: ask-back-act, intent: exact_lookup, query: "section 302", tier: [LOW], route: clarify}
+- {id: date-in-question, intent: conceptual, query: "punishment for murder on 1 June 2020", expect: ["act:IPC:s302"], route: search}
+- {id: section-and-more, intent: conceptual, query: "is bail possible for a woman under section 437 CrPC", expect: ["act:CrPC:s437"], route: search}
+- {id: case-court-year, intent: case_law, query: "Supreme Court rulings on circumstantial evidence since 2015", expect: ["sc:"], route: search}
+- {id: case-name, intent: case_law, query: "Navtej Singh Johar v. Union of India", expect: ["sc:"], route: search}
+- {id: case-no-court, intent: case_law, query: "Bombay High Court judgments on default bail", route: search}
+- {id: talk-second-offence, intent: crosswalk, after: "Section 302 IPC", query: "and under the BNS?", expect: ["act:BNS:s103"]}
+- {id: talk-punishment, intent: exact_lookup, after: "What does section 379 IPC say?", query: "and what is the punishment for that?", expect: ["act:IPC:s379"]}
+# found by the second review of Phase 5
+- {id: range, intent: temporal_status, query: "were IPC 497-498 in force on 1 January 2020", expect: ["act:IPC:s498"], tier: [MEDIUM], route: fast}
+- {id: sub-section-in-words, intent: temporal_status, query: "is BNS 106 sub-section 2 in force", expect: ["act:BNS:s106"], tier: [MEDIUM], route: fast}
+- {id: clause-of-no-sub-section, intent: temporal_status, query: "is BNS 64(1)(a) in force", expect: ["act:BNS:s64"], tier: [LOW, MEDIUM], route: search}
+- {id: earlier-act, intent: conceptual, query: "is the CrPC 1898 in force", tier: [LOW, MEDIUM], route: search}
+- {id: new-act-first, intent: crosswalk, query: "In the BNS, section 302 IPC is replaced by which section?", expect: ["act:BNS:s103"], tier: [HIGH, MEDIUM], route: fast}
+- {id: ask-back-two-acts, intent: conceptual, query: "BNS section 354 IPC equivalent", tier: [LOW], route: clarify}
+- {id: misprint-of-the-table, intent: crosswalk, query: "IPC 228 in BNS", expect: ["act:BNS:s267"], tier: [HIGH, MEDIUM], route: fast}
+- {id: two-acts-one-number, intent: exact_lookup, query: "section 34 of IPC and CrPC", route: search}
+- {id: not-the-new-form, intent: exact_lookup, query: "is BNS 152 the new IPC 124A", expect: ["act:BNS:s152"], tier: [MEDIUM], route: fast}
+- {id: still-a-crime, intent: conceptual, query: "is section 124A IPC still a crime", expect: ["act:IPC:s124A"], route: search}

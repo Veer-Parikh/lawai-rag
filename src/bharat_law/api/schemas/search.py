@@ -1,16 +1,20 @@
 """Request and response of POST /search."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, StringConstraints
 
-from bharat_law.retrieval.types import Candidate, Evidence, RetrievalResult, SearchFilters
+from bharat_law.query.types import MAX_QUESTION, QueryPlan
+from bharat_law.retrieval.types import Answer, Candidate, Citation, Evidence, RetrievalResult, SearchFilters
 
 
 class SearchRequest(BaseModel):
-    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION)]
     filters: SearchFilters = SearchFilters()
+    # Chosen by the client, new for each conversation. Random and long, because whoever knows it can ask about its questions.
+    session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")] | None = None
     debug: bool = False  # also return the separate dense and BM25 lists
 
 
@@ -34,12 +38,37 @@ class EvidenceModel(BaseModel):
     relation: str | None
     successor_of: str | None
     wording_known: bool
+    court_note: bool
     also_in: list[str]
+    cited_by: int  # documents found for this question that name this section
     trimmed: bool
+    citation: int | None  # its number in ``citations``
 
     @classmethod
     def of(cls, evidence: Evidence) -> EvidenceModel:
         return cls(**{name: getattr(evidence, name) for name in cls.model_fields})
+
+
+class CitationModel(BaseModel):
+    """A numbered source. ``quote`` is copied word for word from the evidence; ``page`` is the page of the PDF it is on."""
+
+    number: int
+    kind: str  # "statute", "judgment", "notification", "explanatory", "instrument" or "mapping_table"
+    label: str
+    text: str
+    anchor: str | None
+    quote: str
+    page: int | None
+    source: str
+    url: str | None
+    file: str | None  # the PDF inside the archive at ``url``
+    issued_on: date | None
+    retrieved_on: date | None
+    licence: str
+
+    @classmethod
+    def of(cls, citation: Citation) -> CitationModel:
+        return cls(**{name: getattr(citation, name) for name in cls.model_fields})
 
 
 class CandidateModel(BaseModel):
@@ -53,9 +82,65 @@ class CandidateModel(BaseModel):
         return cls(anchor=candidate.anchor, doc_id=candidate.doc_id, score=candidate.score, stage=candidate.stage)
 
 
+class StatementModel(BaseModel):
+    text: str
+    sources: list[str]
+    citations: list[int]  # the same sources as numbers in ``citations``
+
+
+class DiffPartModel(BaseModel):
+    op: str
+    text: str
+
+
+class AnswerModel(BaseModel):
+    """A template answer from our own records (route "fast"). No LLM wrote it."""
+
+    kind: str
+    statements: list[StatementModel]
+    diff: list[DiffPartModel]
+
+    @classmethod
+    def of(cls, answer: Answer) -> AnswerModel:
+        return cls(kind=answer.kind, statements=[StatementModel(text=s.text, sources=list(s.sources), citations=list(s.citations)) for s in answer.statements],
+                   diff=[DiffPartModel(op=p.op, text=p.text) for p in answer.diff])
+
+
+class StepModel(BaseModel):
+    name: str
+    detail: str
+
+
+class PlanModel(BaseModel):
+    """How the question was understood, so the user can see and correct it."""
+
+    intent: str
+    decided_by: str
+    text: str  # what was searched
+    provisions: list[str]
+    acts: list[str]
+    court: str | None
+    cases: list[str]
+    domain: str | None
+    as_of: date | None
+    filters: SearchFilters  # of the main search
+    steps: list[StepModel]
+
+    @classmethod
+    def of(cls, plan: QueryPlan) -> PlanModel:
+        e = plan.entities
+        return cls(intent=plan.intent, decided_by=plan.decided_by, text=plan.text, provisions=list(plan.cited), acts=list(e.acts), court=e.court,
+                   cases=list(e.cases), domain=e.domain, as_of=plan.filters.as_of, filters=plan.search_filters or plan.filters,
+                   steps=[StepModel(name=s.name, detail=s.detail) for s in plan.steps])
+
+
 class SearchResponse(BaseModel):
+    route: str  # "fast", "search", "clarify" or "refuse"
+    plan: PlanModel
+    answer: AnswerModel | None
     gate: GateModel
     evidence: list[EvidenceModel]
+    citations: list[CitationModel]
     candidates: list[CandidateModel]
     lists: dict[str, list[CandidateModel]] | None
     reranked: bool
@@ -65,10 +150,12 @@ class SearchResponse(BaseModel):
     corpus_version: str
 
     @classmethod
-    def of(cls, result: RetrievalResult, *, debug: bool) -> SearchResponse:
+    def of(cls, plan: QueryPlan, result: RetrievalResult, *, debug: bool) -> SearchResponse:
         return cls(
+            route=result.route, plan=PlanModel.of(plan), answer=AnswerModel.of(result.answer) if result.answer else None,
             gate=GateModel(tier=result.gate.tier, reasons=list(result.gate.reasons), top_score=result.gate.top_score),
             evidence=[EvidenceModel.of(e) for e in result.evidence],
+            citations=[CitationModel.of(c) for c in result.citations],
             candidates=[CandidateModel.of(c) for c in result.candidates],
             lists={name: [CandidateModel.of(c) for c in found] for name, found in result.lists.items()} if debug else None,
             reranked=result.reranked, warnings=list(result.warnings), timings_ms=result.timings_ms,

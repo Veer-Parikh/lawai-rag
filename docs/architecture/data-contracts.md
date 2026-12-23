@@ -47,8 +47,13 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_RETRIEVAL__STATUTE_CANDIDATES` | `10` | Places among the candidates kept for Acts |
 | `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `128` / `5` | Fusion and search effort |
 | `BL_RETRIEVAL__RERANK_MAX_TOKENS` / `__RERANK_BATCH` / `__SKIP_MARGIN` / `__SKIP_CHECK` | `256` / `8` / `0.2` / `3` | Reranking, and when to skip it |
-| `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `2` / `2` / `2500` | Size of the evidence |
+| `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `3` / `2` / `2500` | Size of the evidence; expansions are successors of repealed sections, shown in addition |
+| `BL_RETRIEVAL__STATUTE_EVIDENCE` | `3` | Places in the evidence kept for sections of Acts; 1 when judgments are asked for |
+| `BL_RETRIEVAL__CITED_MIN` / `__LAW_AGREEMENT` | `2` / `3` | Found documents that must name a section for it to get their place; how high both searches must rank a section to agree on it |
 | `BL_RETRIEVAL__THREADS` | `4` | Threads per model call |
+| `BL_QUERY__MODEL` / `__LLM_TIMEOUT_S` / `__REWRITES` | Gemini's / `15` / `3` | Model and time limit for rewriting; wordings per multi-query |
+| `BL_QUERY__INTENT_LEAD` / `__SCOPE_LEAD` | `0.03` / `0.05` | How clearly an intent, or a refusal, must lead |
+| `BL_QUERY__SESSION_TURNS` / `__SESSION_TTL_S` / `__MAX_SESSIONS` | `3` / `1800` / `1000` | Earlier questions kept in memory |
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
@@ -115,7 +120,7 @@ overwrites. Text lives only in the `ParentStore` (`chunks/<version>.sqlite3`), n
 - `Parent`: `parent_id`, `doc_id`, `anchor`, `title`, `text`, `token_count`.
 - `Chunk`: `chunk_id`, `parent_id`, `doc_id`, `anchor`, `kind` (`section`, `subsection`, `proviso`, `explanation`,
   `exception`, `illustration`, `preamble`, `schedule`, `reasons`, `headnote`, `body`), `seq`, `header` (contextual header, not legal text), `text`,
-  `token_count`, `chunker` (for example `statute-hierarchical-v1`), `corpus_version`, `payload`.
+  `token_count`, `chunker` (for example `statute-hierarchical-v3`), `corpus_version`, `payload`.
 
 Anchors ([ADR-0007](../decisions/0007-indexing-contracts.md)):
 
@@ -149,6 +154,24 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `doc_id` | keyword, no HNSW links | Used to replace a document's points |
 | `parent_id`, `anchor`, `chunker` | none | Lead back to the `ParentStore` |
 
+## Query plan (`query/types.py`, Phase 5)
+
+`Planner.plan(question)` returns a `QueryPlan`; the search and the API read nothing else. `repr` and logs show only `raw_hash`.
+
+| Field | Meaning |
+| --- | --- |
+| `intent`, `decided_by` | One of nine intents; decided by `rules`, by the `model` (nearest centroid) or by `default` |
+| `route`, `reason` | `fast`, `search`, `clarify`, `refuse`; the reason is for the user |
+| `text` | What is searched: cleaned, rewritten if it was a follow-up, without a date that became a filter |
+| `entities`, `cited`, `unknown_act` | Acts, sections, dates, court, cases, legal domain |
+| `filters` | For everything shown, including the legal status of the evidence |
+| `search_filters` | Narrower filters (court, years) for the main search of a question about judgments |
+| `variants`, `passage` | Multi-query and HyDE; search keys, never evidence |
+| `steps`, `warnings` | What was changed or read, and what the user must know |
+| `doubts` | What the question says and the answer does not take into account: an unclear date, a number that was not understood, how a range was read, words in another script, a follow-up that was not linked. They become the first reasons of the verdict, which is then at most `MEDIUM` |
+
+Earlier questions of a session (`query/sessions.py`) are held in memory only and end with the process.
+
 ## Evidence (`retrieval/types.py`, Phase 4)
 
 What an answer may cite. `status` is worked out for the day asked about (`as_of`, or today) from `legal/acts.py`:
@@ -164,9 +187,28 @@ What an answer may cite. `status` is worked out for the day asked about (`as_of`
 | `judgment`, `explanatory` | Not legislation |
 
 `wording_known` is false when the text is a copy newer than the date asked about: later amendments are not marked in it.
+`court_note` is true when a note in a T1 copy says that a court struck something down. It may be about this text or about an amendment, so the verdict is
+at most `MEDIUM` and the note is quoted in `notes`.
 
 `notes` hold what a reader must know: repeal date, clauses not in force, corresponding sections and whether that mapping was
-verified, and that a section was shortened.
+verified, that a section was shortened, that the copy also prints what some States changed for themselves, and that a clause the question names is not in the
+central text. `cited_by` counts the found documents that name the section. `citation` is the number of its source.
+
+## Citation (`retrieval/references.py`, ADR-0011, ADR-0012)
+
+One for each piece of evidence, in its order, then further clauses the question names, then the other sources of an instant answer.
+
+| Field | Meaning |
+| --- | --- |
+| `number`, `kind` | `statute`, `notification`, `judgment`, `explanatory`, `instrument` (a whole Act) or `mapping_table` |
+| `label`, `text` | Short ("BNS s. 101, Exception 4"; only "BNS s. 101" if the text leaves a doubt about the clause) and in full (Act and number; or case, S.C.R., INSC, court, date) |
+| `anchor`, `quote` | What is quoted: copied from the evidence, at most 300 letters, central text only, no editors' notes. `…` at the beginning or end: the sentence goes on there. Empty if a whole document is meant, or if there is no central text to quote |
+| `page` | Page of the PDF, not the printed one. Null if the quote was not found on a page with certainty |
+| `source`, `url`, `file` | Publisher; where the copy was downloaded; for judgments, the PDF in that archive |
+| `issued_on`, `retrieved_on`, `licence` | Published or decided; downloaded; terms |
+
+A paragraph number is only in the label if the numbering around it is unambiguous and the same numbers do not occur again in the judgment. ", headnote" means that only the reporter's
+summary has the words. The Statement of Objects and Reasons of a Bill has the kind `explanatory`. If a source record is missing, or its text cannot be read, a warning says so.
 
 ## Enumerations (`legal/evidence.py`, `legal/documents.py`)
 

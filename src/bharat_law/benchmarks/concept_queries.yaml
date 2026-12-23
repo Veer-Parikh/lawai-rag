@@ -1,0 +1,52 @@
+# Concept questions in the words people use, which are often not the words of the Act. Each expects at least one of the sections named.
+# The expected sections were written down on 2026-12-22, before the search was changed for them (docs/audits/2026-12-22-phase-5.md).
+# "dev" questions may be looked at while changing the search. "held_out" ones only say whether a change works in general: never tune on them.
+# Append only (rule R12).
+- {id: dev-anticipatory-bail, split: dev, intent: conceptual, query: "what is anticipatory bail", expect: ["act:BNSS:s482", "act:CrPC:s438"]}
+- {id: dev-default-bail, split: dev, intent: conceptual, query: "default bail if the chargesheet is not filed in time", expect: ["act:BNSS:s187", "act:CrPC:s167"]}
+- {id: dev-plea-bargaining, split: dev, intent: conceptual, query: "plea bargaining", expect: ["act:BNSS:s289", "act:BNSS:s290", "act:CrPC:s265A", "act:CrPC:s265B"]}
+- {id: dev-zero-fir, split: dev, intent: conceptual, query: "zero FIR", expect: ["act:BNSS:s173"]}
+- {id: dev-hearsay, split: dev, intent: conceptual, query: "hearsay evidence", expect: ["act:BSA:s55", "act:IEA:s60"]}
+- {id: dev-hit-and-run, split: dev, intent: conceptual, query: "punishment for a hit and run accident", expect: ["act:BNS:s106", "act:IPC:s304A"]}
+- {id: dev-marital-rape, split: dev, intent: conceptual, query: "marital rape exception", expect: ["act:BNS:s63", "act:IPC:s375"]}
+- {id: dev-acid-attack, split: dev, intent: conceptual, query: "punishment for an acid attack", expect: ["act:BNS:s124", "act:IPC:s326A"]}
+- {id: dev-false-promise, split: dev, intent: conceptual, query: "sex on a false promise of marriage", expect: ["act:BNS:s69"]}
+- {id: dev-attempted-suicide, split: dev, intent: conceptual, query: "is attempting suicide still a crime", expect: ["act:BNS:s226", "act:IPC:s309"]}
+- {id: dev-insanity, split: dev, intent: conceptual, query: "insanity defence", expect: ["act:BNS:s22", "act:IPC:s84"]}
+- {id: dev-online-fraud, split: dev, intent: conceptual, query: "punishment for online fraud", expect: ["act:BNS:s318", "act:BNS:s319", "act:IPC:s420", "act:IPC:s415"]}
+- {id: dev-alibi, split: dev, intent: conceptual, query: "who has to prove an alibi", expect: ["act:BSA:s106", "act:BSA:s9", "act:IEA:s103", "act:IEA:s11"]}
+- {id: dev-narco, split: dev, intent: conceptual, query: "narco analysis without the consent of the accused", expect: ["act:COI:a20"]}
+- {id: dev-double-jeopardy, split: dev, intent: conceptual, query: "double jeopardy", expect: ["act:COI:a20", "act:BNSS:s337", "act:CrPC:s300"]}
+- {id: dev-hostile-witness, split: dev, intent: conceptual, query: "hostile witness", expect: ["act:BSA:s157", "act:IEA:s154"]}
+- {id: dev-compounding, split: dev, intent: conceptual, query: "which offences can the parties settle between themselves", expect: ["act:BNSS:s359", "act:CrPC:s320"]}
+- {id: dev-maintenance, split: dev, intent: conceptual, query: "monthly maintenance for a divorced wife", expect: ["act:BNSS:s144", "act:CrPC:s125"]}
+- {id: dev-search-video, split: dev, intent: conceptual, query: "must the police videograph a search", expect: ["act:BNSS:s105"]}
+- {id: dev-absentia, split: dev, intent: conceptual, query: "trial in absentia of an absconding accused", expect: ["act:BNSS:s356"]}
+- {id: dev-community-service, split: dev, intent: conceptual, query: "community service as a punishment", expect: ["act:BNS:s4"]}
+- {id: dev-eve-teasing, split: dev, intent: conceptual, query: "eve teasing", expect: ["act:BNS:s79", "act:BNS:s75", "act:IPC:s509", "act:IPC:s354A"]}
+- {id: dev-stalking, split: dev, intent: conceptual, query: "following a woman on social media again and again", expect: ["act:BNS:s78", "act:IPC:s354D"]}
+- {id: dev-defamation, split: dev, intent: conceptual, query: "criminal defamation", expect: ["act:BNS:s356", "act:IPC:s499", "act:IPC:s500"]}
+- {id: held-abetment-suicide, split: held_out, intent: conceptual, query: "driving someone to suicide", expect: ["act:BNS:s108", "act:IPC:s306"]}
+- {id: held-common-intention, split: held_out, intent: conceptual, query: "liability of all members when only one struck the blow", expect: ["act:BNS:s3", "act:IPC:s34", "act:BNS:s190", "act:IPC:s149"]}
+- {id: held-cruelty, split: held_out, intent: conceptual, query: "harassment of a wife by her in-laws", expect: ["act:BNS:s85", "act:BNS:s86", "act:IPC:s498A"]}
+- {id: held-terrorist-act, split: held_out, intent: conceptual, query: "what counts as a terrorist act", expect: ["act:BNS:s113"]}
+- {id: held-pickpocket, split: held_out, intent: conceptual, query: "pickpocketing by a gang", expect: ["act:BNS:s112", "act:BNS:s303", "act:IPC:s379"]}
+- {id: held-leading-questions, split: held_out, intent: conceptual, query: "when may a lawyer ask leading questions", expect: ["act:BSA:s146", "act:IEA:s141", "act:IEA:s142", "act:IEA:s143"]}
+- {id: held-privilege, split: held_out, intent: conceptual, query: "attorney client privilege", expect: ["act:BSA:s132", "act:IEA:s126"]}
+- {id: held-witness-protection, split: held_out, intent: conceptual, query: "protection of witnesses who are threatened", expect: ["act:BNSS:s398", "act:BNS:s232", "act:IPC:s195A"]}
+- {id: held-quashing, split: held_out, intent: conceptual, query: "can the High Court quash an FIR", expect: ["act:BNSS:s528", "act:CrPC:s482"]}
+- {id: held-medical-negligence, split: held_out, intent: conceptual, query: "patient dies because of a careless doctor", expect: ["act:BNS:s106", "act:IPC:s304A"]}
+- {id: held-24-hours, split: held_out, intent: conceptual, query: "how long can police hold someone before taking them to a magistrate", expect: ["act:BNSS:s58", "act:CrPC:s57", "act:COI:a22"]}
+- {id: held-mercy, split: held_out, intent: conceptual, query: "time limit for a mercy petition", expect: ["act:BNSS:s472"]}
+- {id: held-lost-document, split: held_out, intent: conceptual, query: "using a photocopy when the original is lost", expect: ["act:BSA:s60", "act:BSA:s58", "act:IEA:s65", "act:IEA:s63"]}
+- {id: held-accomplice, split: held_out, intent: conceptual, query: "conviction on the word of an accomplice", expect: ["act:BSA:s138", "act:IEA:s133", "act:BSA:s119", "act:IEA:s114"]}
+- {id: held-last-seen, split: held_out, intent: conceptual, query: "last seen together theory", expect: ["act:BSA:s109", "act:IEA:s106"]}
+- {id: held-right-to-silence, split: held_out, intent: conceptual, query: "right to remain silent", expect: ["act:COI:a20", "act:BNSS:s180", "act:CrPC:s161", "act:BNSS:s351", "act:CrPC:s313"]}
+- {id: held-custodial-death, split: held_out, intent: conceptual, query: "inquiry when a person dies in police custody", expect: ["act:BNSS:s196", "act:CrPC:s176"]}
+- {id: held-fake-notes, split: held_out, intent: conceptual, query: "possession of fake currency", expect: ["act:BNS:s180", "act:BNS:s179", "act:IPC:s489C", "act:IPC:s489B"]}
+- {id: held-homosexuality, split: held_out, intent: conceptual, query: "is gay sex between adults a crime", expect: ["act:IPC:s377"]}
+- {id: held-voyeurism, split: held_out, intent: conceptual, query: "secretly filming a woman in a changing room", expect: ["act:BNS:s77", "act:IPC:s354C"]}
+- {id: held-blackmail, split: held_out, intent: conceptual, query: "blackmail", expect: ["act:BNS:s308", "act:IPC:s383", "act:IPC:s384", "act:IPC:s388", "act:IPC:s389"]}
+- {id: held-fake-news, split: held_out, intent: conceptual, query: "spreading rumours that cause public panic", expect: ["act:BNS:s353", "act:IPC:s505", "act:BNS:s197"]}
+- {id: held-handcuffs, split: held_out, intent: conceptual, query: "can the police handcuff an accused", expect: ["act:BNSS:s43"]}
+- {id: held-handwriting, split: held_out, intent: conceptual, query: "handwriting expert", expect: ["act:BSA:s39", "act:IEA:s45", "act:BSA:s41", "act:IEA:s47", "act:BSA:s72", "act:IEA:s73"]}

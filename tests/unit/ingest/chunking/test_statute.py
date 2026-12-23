@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from bharat_law.ingest.chunking.statute import act_code_for, chunk_statute, split_provision
+from bharat_law.ingest.chunking.statute import act_code_for, chunk_statute, split_provision, subsection_starts
 from tests.unit.ingest.conftest import make_record
 
 PAGES = [
@@ -167,3 +167,10 @@ def test_sections_under_the_wrong_headings_are_refused(bns, make_settings, count
     enacted = "BE it enacted by Parliament as follows:—\n"
     with pytest.raises(ValueError, match="headings differ"):
         _chunk(bns, make_settings(), count_tokens, [contents, enacted + PAGES[0], PAGES[1]])
+
+
+@pytest.mark.parametrize("before", ["(w.e.f. 18-6-1951). (Part III.—Fundamental Rights) ", "under this Act: 4* * * * * ", "Magistrate.” "])
+def test_a_sub_section_is_found_after_page_furniture(before):
+    """A page heading, the stars of an omitted proviso, the end of a quotation."""
+    text = f"(1) No person shall be detained {before}(2) Every person shall be produced before a magistrate. (3) Nothing in clauses (1) and (2) shall apply."
+    assert [label for _, label in subsection_starts(text)] == ["(1)", "(2)", "(3)"]

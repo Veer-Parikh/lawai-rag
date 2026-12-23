@@ -3,16 +3,16 @@
   {
    "url": "https://calcuttahighcourt.gov.in/Notice-Files/general-notice/11707",
    "publisher": "West Bengal Judicial Academy (Calcutta High Court general notice 11707)",
-   "retrieved_at": "2026-12-21T09:51:58+00:00",
+   "retrieved_at": "2026-12-21T11:44:13+00:00",
    "sha256": "be83c647a805649bf42a3587664975ad1df26d24517654aba3a21cd6141a7acc",
    "authority": "explanatory",
    "pair": "IPC->BNS",
-   "pages": "22-89"
+   "pages": "22-75"
   },
   {
    "url": "https://calcuttahighcourt.gov.in/Notice-Files/general-notice/11707",
    "publisher": "West Bengal Judicial Academy (Calcutta High Court general notice 11707)",
-   "retrieved_at": "2026-12-21T09:51:58+00:00",
+   "retrieved_at": "2026-12-21T11:44:13+00:00",
    "sha256": "be83c647a805649bf42a3587664975ad1df26d24517654aba3a21cd6141a7acc",
    "authority": "explanatory",
    "pair": "CrPC->BNSS",
@@ -21,7 +21,7 @@
   {
    "url": "https://calcuttahighcourt.gov.in/Notice-Files/general-notice/11707",
    "publisher": "West Bengal Judicial Academy (Calcutta High Court general notice 11707)",
-   "retrieved_at": "2026-12-21T09:51:58+00:00",
+   "retrieved_at": "2026-12-21T11:44:13+00:00",
    "sha256": "be83c647a805649bf42a3587664975ad1df26d24517654aba3a21cd6141a7acc",
    "authority": "explanatory",
    "pair": "IEA->BSA",
@@ -82,16 +82,6 @@
   {
    "from_code": "IPC",
    "from_section": "5",
-   "from_heading": "Certain laws not to be affected by this Act Definitions in the Code to be under-stood subject to exceptions",
-   "to_code": "BNS",
-   "to_section": "1(6)",
-   "to_heading": "Short title, commencement, and application",
-   "relation": "equivalent",
-   "note": "No change"
-  },
-  {
-   "from_code": "IPC",
-   "from_section": "6",
    "from_heading": "Certain laws not to be affected by this Act Definitions in the Code to be under-stood subject to exceptions",
    "to_code": "BNS",
    "to_section": "1(6)",
@@ -834,10 +824,60 @@
    "from_section": "66",
    "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
    "to_code": "BNS",
+   "to_section": "8(4)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "66",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
    "to_section": "8(5)",
    "to_heading": null,
    "relation": "equivalent",
-   "note": ""
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "66",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(6)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "66",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(7)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "67",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(4)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "67",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(5)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
   },
   {
    "from_code": "IPC",
@@ -847,7 +887,37 @@
    "to_section": "8(6)",
    "to_heading": null,
    "relation": "equivalent",
-   "note": ""
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "67",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(7)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "68",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(4)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "68",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(5)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
   },
   {
    "from_code": "IPC",
@@ -857,7 +927,37 @@
    "to_section": "8(6)",
    "to_heading": null,
    "relation": "equivalent",
-   "note": ""
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "68",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(7)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "69",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(4)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "69",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(5)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
   },
   {
    "from_code": "IPC",
@@ -867,7 +967,47 @@
    "to_section": "8(6)",
    "to_heading": null,
    "relation": "equivalent",
-   "note": ""
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "69",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(7)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "70",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(4)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "70",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(5)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "70",
+   "from_heading": "Description of imprisonment for non-payment of fine Imprisonment for non-payment of fine when offence punishable with fine only Imprisonment to terminate on payment of fine Termination of imprisonment on payment of proportional part of fine Fine leviable within six years, or during imprison-ment - Death not to discharge property from liability",
+   "to_code": "BNS",
+   "to_section": "8(6)",
+   "to_heading": null,
+   "relation": "equivalent",
+   "note": "Grouped in source: 5 old / 6 new sections."
   },
   {
    "from_code": "IPC",
@@ -877,7 +1017,7 @@
    "to_section": "8(7)",
    "to_heading": null,
    "relation": "equivalent",
-   "note": ""
+   "note": "Grouped in source: 5 old / 6 new sections."
   },
   {
    "from_code": "IPC",
@@ -1521,13 +1661,13 @@
   },
   {
    "from_code": "IPC",
-   "from_section": "376",
+   "from_section": "376D",
    "from_heading": "Gang Rape Punishment for gang rape on woman under sixteen years of age Punishment for gang rape on woman under twelve years of age",
    "to_code": "BNS",
    "to_section": "70",
    "to_heading": "Gang Rape",
    "relation": "modified",
-   "note": "Provisions have been clubbed together."
+   "note": "Provisions have been clubbed together. The table prints 376; read as 376D: its heading and text, on gang rape, are those of 376D."
   },
   {
    "from_code": "IPC",
@@ -1580,14 +1720,14 @@
    "note": "Earlier provision has been bifurcated into two separate provisions."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "IPC",
+   "from_section": "228A",
+   "from_heading": "Disclosure of identity of victim of certain offences, etc",
    "to_code": "BNS",
    "to_section": "73",
    "to_heading": "Printing or publishing any matter relating to Court proceedings without permission.",
-   "relation": "new",
-   "note": ""
+   "relation": "modified",
+   "note": "Earlier provision has been bifurcated into two separate provisions."
   },
   {
    "from_code": "IPC",
@@ -3113,21 +3253,21 @@
    "from_code": "IPC",
    "from_section": "260",
    "from_heading": "Using as genuine a government stamp known to be counterfeit Using as genuine, forged or counterfeit currency-notes or bank-notes",
-   "to_code": null,
-   "to_section": null,
-   "to_heading": null,
-   "relation": "omitted",
-   "note": ""
+   "to_code": "BNS",
+   "to_section": "179",
+   "to_heading": "Using as genuine, forged or counterfeit coin, Government stamp, currency-notes or bank-notes",
+   "relation": "modified",
+   "note": "The provisions have been clubbed under one section."
   },
   {
    "from_code": "IPC",
    "from_section": "489B",
    "from_heading": "Using as genuine a government stamp known to be counterfeit Using as genuine, forged or counterfeit currency-notes or bank-notes",
-   "to_code": null,
-   "to_section": null,
-   "to_heading": null,
-   "relation": "omitted",
-   "note": ""
+   "to_code": "BNS",
+   "to_section": "179",
+   "to_heading": "Using as genuine, forged or counterfeit coin, Government stamp, currency-notes or bank-notes",
+   "relation": "modified",
+   "note": "The provisions have been clubbed under one section."
   },
   {
    "from_code": "IPC",
@@ -3183,11 +3323,11 @@
    "from_code": "IPC",
    "from_section": "489C",
    "from_heading": "Possession of forged or counterfeit currency-notes or bank-notes",
-   "to_code": null,
-   "to_section": null,
-   "to_heading": null,
-   "relation": "omitted",
-   "note": ""
+   "to_code": "BNS",
+   "to_section": "180",
+   "to_heading": "Possession of forged or counterfeit coin, Government stamp, currency-notes or bank-notes",
+   "relation": "modified",
+   "note": "The provisions have been clubbed under one section."
   },
   {
    "from_code": "IPC",
@@ -4971,13 +5111,13 @@
   },
   {
    "from_code": "IPC",
-   "from_section": "288",
+   "from_section": "228",
    "from_heading": "Intentional insult or interruption to public servant sitting in judicial proceeding",
    "to_code": "BNS",
    "to_section": "267",
    "to_heading": "Intentional insult or interruption to public servant sitting in judicial proceeding",
    "relation": "equivalent",
-   "note": "No change"
+   "note": "No change. The table prints 288; read as 228: its heading and text, on insulting a judge, are those of 228."
   },
   {
    "from_code": "IPC",
@@ -5390,13 +5530,73 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "IPC",
+   "from_section": "383",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
    "to_code": "BNS",
    "to_section": "308",
    "to_heading": "Extortion",
-   "relation": "new",
+   "relation": "modified",
+   "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "384",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
+   "to_code": "BNS",
+   "to_section": "308",
+   "to_heading": "Extortion",
+   "relation": "modified",
+   "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "385",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
+   "to_code": "BNS",
+   "to_section": "308",
+   "to_heading": "Extortion",
+   "relation": "modified",
+   "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "386",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
+   "to_code": "BNS",
+   "to_section": "308",
+   "to_heading": "Extortion",
+   "relation": "modified",
+   "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "387",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
+   "to_code": "BNS",
+   "to_section": "308",
+   "to_heading": "Extortion",
+   "relation": "modified",
+   "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "388",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
+   "to_code": "BNS",
+   "to_section": "308",
+   "to_heading": "Extortion",
+   "relation": "modified",
+   "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "389",
+   "from_heading": "Extortion, Punishment, and Aggravated forms",
+   "to_code": "BNS",
+   "to_section": "308",
+   "to_heading": "Extortion",
+   "relation": "modified",
    "note": "All the forms of extor-tion have been clubbed under one section under various sub-sections."
   },
   {
@@ -5750,23 +5950,103 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "IPC",
+   "from_section": "405",
+   "from_heading": "Criminal Breach of Trust, Punishment, and Aggravated forms.",
    "to_code": "BNS",
    "to_section": "316",
    "to_heading": "Criminal Breach of trust",
-   "relation": "new",
+   "relation": "modified",
    "note": "Provisions combined under one section."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "IPC",
+   "from_section": "406",
+   "from_heading": "Criminal Breach of Trust, Punishment, and Aggravated forms.",
+   "to_code": "BNS",
+   "to_section": "316",
+   "to_heading": "Criminal Breach of trust",
+   "relation": "modified",
+   "note": "Provisions combined under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "407",
+   "from_heading": "Criminal Breach of Trust, Punishment, and Aggravated forms.",
+   "to_code": "BNS",
+   "to_section": "316",
+   "to_heading": "Criminal Breach of trust",
+   "relation": "modified",
+   "note": "Provisions combined under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "408",
+   "from_heading": "Criminal Breach of Trust, Punishment, and Aggravated forms.",
+   "to_code": "BNS",
+   "to_section": "316",
+   "to_heading": "Criminal Breach of trust",
+   "relation": "modified",
+   "note": "Provisions combined under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "409",
+   "from_heading": "Criminal Breach of Trust, Punishment, and Aggravated forms.",
+   "to_code": "BNS",
+   "to_section": "316",
+   "to_heading": "Criminal Breach of trust",
+   "relation": "modified",
+   "note": "Provisions combined under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "410",
+   "from_heading": "Stolen Property and various related provisions",
    "to_code": "BNS",
    "to_section": "317",
    "to_heading": "Stolen Property",
-   "relation": "new",
+   "relation": "modified",
+   "note": "Proceeds of cheating included under Stolen Property."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "411",
+   "from_heading": "Stolen Property and various related provisions",
+   "to_code": "BNS",
+   "to_section": "317",
+   "to_heading": "Stolen Property",
+   "relation": "modified",
+   "note": "Proceeds of cheating included under Stolen Property."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "412",
+   "from_heading": "Stolen Property and various related provisions",
+   "to_code": "BNS",
+   "to_section": "317",
+   "to_heading": "Stolen Property",
+   "relation": "modified",
+   "note": "Proceeds of cheating included under Stolen Property."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "413",
+   "from_heading": "Stolen Property and various related provisions",
+   "to_code": "BNS",
+   "to_section": "317",
+   "to_heading": "Stolen Property",
+   "relation": "modified",
+   "note": "Proceeds of cheating included under Stolen Property."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "414",
+   "from_heading": "Stolen Property and various related provisions",
+   "to_code": "BNS",
+   "to_section": "317",
+   "to_heading": "Stolen Property",
+   "relation": "modified",
    "note": "Proceeds of cheating included under Stolen Property."
   },
   {
@@ -5828,6 +6108,46 @@
    "to_heading": "Cheating by personation",
    "relation": "equivalent",
    "note": "No change"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "421",
+   "from_heading": "Of fraudulent deeds and dispositions of property",
+   "to_code": "BNS",
+   "to_section": "320",
+   "to_heading": "Of fraudulent deeds and dispositions of property",
+   "relation": "modified",
+   "note": "Minor change"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "422",
+   "from_heading": "Of fraudulent deeds and dispositions of property",
+   "to_code": "BNS",
+   "to_section": "321",
+   "to_heading": "Of fraudulent deeds and dispositions of property",
+   "relation": "modified",
+   "note": "Minor change"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "423",
+   "from_heading": "Of fraudulent deeds and dispositions of property",
+   "to_code": "BNS",
+   "to_section": "322",
+   "to_heading": "Of fraudulent deeds and dispositions of property",
+   "relation": "modified",
+   "note": "Minor change"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "424",
+   "from_heading": "Of fraudulent deeds and dispositions of property",
+   "to_code": "BNS",
+   "to_section": "323",
+   "to_heading": "Of fraudulent deeds and dispositions of property",
+   "relation": "modified",
+   "note": "Minor change"
   },
   {
    "from_code": "IPC",
@@ -6091,13 +6411,283 @@
   },
   {
    "from_code": "IPC",
+   "from_section": "430",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "430",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "430",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "431",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "431",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "431",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "432",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "432",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "432",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "433",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "433",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "433",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "434",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "434",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "434",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "435",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "435",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "435",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "436",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "436",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "436",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "437",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "437",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "437",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "438",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "326",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "438",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "327",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "438",
+   "from_heading": "Mischief by various means and Punishments",
+   "to_code": "BNS",
+   "to_section": "328",
+   "to_heading": "Mischief by various means and Punishments",
+   "relation": "modified",
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
+  },
+  {
+   "from_code": "IPC",
    "from_section": "439",
    "from_heading": "Mischief by various means and Punishments",
    "to_code": "BNS",
    "to_section": "326",
    "to_heading": "Mischief by various means and Punishments",
    "relation": "modified",
-   "note": "Value of property not relevant."
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
   },
   {
    "from_code": "IPC",
@@ -6107,7 +6697,7 @@
    "to_section": "327",
    "to_heading": "Mischief by various means and Punishments",
    "relation": "modified",
-   "note": "Value of property not relevant."
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
   },
   {
    "from_code": "IPC",
@@ -6117,16 +6707,46 @@
    "to_section": "328",
    "to_heading": "Mischief by various means and Punishments",
    "relation": "modified",
-   "note": "Value of property not relevant."
+   "note": "Grouped in source: 10 old / 3 new sections. Value of property not relevant."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "IPC",
+   "from_section": "441",
+   "from_heading": "Criminal Trespass, House Trespass and Punishments of each",
    "to_code": "BNS",
    "to_section": "329",
    "to_heading": "Criminal Trespass and House Trespass and Punishments",
-   "relation": "new",
+   "relation": "modified",
+   "note": "Provisions clubbed under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "442",
+   "from_heading": "Criminal Trespass, House Trespass and Punishments of each",
+   "to_code": "BNS",
+   "to_section": "329",
+   "to_heading": "Criminal Trespass and House Trespass and Punishments",
+   "relation": "modified",
+   "note": "Provisions clubbed under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "447",
+   "from_heading": "Criminal Trespass, House Trespass and Punishments of each",
+   "to_code": "BNS",
+   "to_section": "329",
+   "to_heading": "Criminal Trespass and House Trespass and Punishments",
+   "relation": "modified",
+   "note": "Provisions clubbed under one section."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "448",
+   "from_heading": "Criminal Trespass, House Trespass and Punishments of each",
+   "to_code": "BNS",
+   "to_section": "329",
+   "to_heading": "Criminal Trespass and House Trespass and Punishments",
+   "relation": "modified",
    "note": "Provisions clubbed under one section."
   },
   {
@@ -6293,11 +6913,11 @@
    "from_code": "IPC",
    "from_section": "462",
    "from_heading": "Punishment for same offence when committed by person entrusted with custody",
-   "to_code": null,
-   "to_section": null,
-   "to_heading": null,
-   "relation": "omitted",
-   "note": ""
+   "to_code": "BNS",
+   "to_section": "334",
+   "to_heading": "Dishonestly breaking open receptacle containing property",
+   "relation": "modified",
+   "note": "Provisions have been clubbed."
   },
   {
    "from_code": "IPC",
@@ -6351,13 +6971,193 @@
   },
   {
    "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(3)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "466",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(4)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(3)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "467",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(4)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "474",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "474",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "474",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "474",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
    "from_section": "474",
    "from_heading": "Various forms of forgery, aggravated forms ________",
    "to_code": "BNS",
    "to_section": "341",
    "to_heading": "Various forms of forgery, aggravated forms",
    "relation": "modified",
-   "note": "Two new sub-sections"
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
   },
   {
    "from_code": "IPC",
@@ -6367,7 +7167,7 @@
    "to_section": "341(3)",
    "to_heading": "Various forms of forgery, aggravated forms",
    "relation": "modified",
-   "note": "Two new sub-sections"
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
   },
   {
    "from_code": "IPC",
@@ -6377,16 +7177,306 @@
    "to_section": "341(4)",
    "to_heading": "Various forms of forgery, aggravated forms",
    "relation": "modified",
-   "note": "Two new sub-sections"
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(3)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "470",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(4)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(3)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "471",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(4)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(3)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "472",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(4)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "337",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "338",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "339",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "340",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(3)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "473",
+   "from_heading": "Various forms of forgery, aggravated forms ________",
+   "to_code": "BNS",
+   "to_section": "341(4)",
+   "to_heading": "Various forms of forgery, aggravated forms",
+   "relation": "modified",
+   "note": "Grouped in source: 7 old / 7 new sections. Two new sub-sections"
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "475",
+   "from_heading": "Counterfeiting device or mark used for authen-ticating docu-ments described in section 467 and those not described in section 467, or possessing counterfeit marked material",
    "to_code": "BNS",
    "to_section": "342",
    "to_heading": "Counterfeiting device or mark used for authenticating documents described in section 338, or possessing counterfeit marked material",
-   "relation": "new",
+   "relation": "modified",
+   "note": "Provisions have been clubbed."
+  },
+  {
+   "from_code": "IPC",
+   "from_section": "476",
+   "from_heading": "Counterfeiting device or mark used for authen-ticating docu-ments described in section 467 and those not described in section 467, or possessing counterfeit marked material",
+   "to_code": "BNS",
+   "to_section": "342",
+   "to_heading": "Counterfeiting device or mark used for authenticating documents described in section 338, or possessing counterfeit marked material",
+   "relation": "modified",
    "note": "Provisions have been clubbed."
   },
   {
@@ -6730,346 +7820,6 @@
    "note": "IPC repealed but pending proceedings shall continue under the repealed law."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "1",
-   "to_heading": "19(3)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "2",
-   "to_heading": "40",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "3",
-   "to_heading": "107(2)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "4",
-   "to_heading": "107(7)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "5",
-   "to_heading": "173(1)(ii)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "6",
-   "to_heading": "173(3)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "7",
-   "to_heading": "174(1)(ii)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "8",
-   "to_heading": "184(6)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "9",
-   "to_heading": "185(5)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "10",
-   "to_heading": "193(3)(ii)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "11",
-   "to_heading": "193(9)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "12",
-   "to_heading": "194(2)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "13",
-   "to_heading": "218(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "14",
-   "to_heading": "230",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "15",
-   "to_heading": "232",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "16",
-   "to_heading": "250(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "17",
-   "to_heading": "251",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "18",
-   "to_heading": "258(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "19",
-   "to_heading": "262",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "20",
-   "to_heading": "263(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "21",
-   "to_heading": "272",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "22",
-   "to_heading": "279",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "23",
-   "to_heading": "290(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "24",
-   "to_heading": "316",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "25",
-   "to_heading": "330(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "26",
-   "to_heading": "356(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "27",
-   "to_heading": "356(2)(i)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "28",
-   "to_heading": "356(2)(ii)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "29",
-   "to_heading": "392(1)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "30",
-   "to_heading": "392(4)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "31",
-   "to_heading": "472(1) & (2)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "32",
-   "to_heading": "472(6)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "33",
-   "to_heading": "497(2)",
-   "relation": "new",
-   "note": ""
-  },
-  {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
-   "to_code": "BNS",
-   "to_section": "34",
-   "to_heading": "514(2)",
-   "relation": "new",
-   "note": ""
-  },
-  {
    "from_code": "CrPC",
    "from_section": "1",
    "from_heading": "Short title, extent and commencement",
@@ -7260,13 +8010,13 @@
    "note": "Where no Assistant Public Prosecutor is available, DM may make appointment after giving a 14 day notice to the State Government."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "25A",
+   "from_heading": "Directorate of Prosecution",
    "to_code": "BNSS",
    "to_section": "20",
    "to_heading": "Directorate of Prosecution",
-   "relation": "new",
+   "relation": "modified",
    "note": "Directorate of Prosecution in the State be supple-mented by setting up Directorate of Prosecution in each district. Powers of Director of Prosecution, Deputy Director of Prosecu-tion and Assistant Director of Prosecu-tion delineated. [section 20(7)/ (8)/(9)]"
   },
   {
@@ -7420,13 +8170,13 @@
    "note": "No arrest of aged (above 60 years) or infirm person accused of offence punishable for less than 3 years without prior permission of DSP."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "41B",
+   "from_heading": "Procedure of arrest and duties of officer making arrest",
    "to_code": "BNSS",
    "to_section": "36",
    "to_heading": "Procedure of arrest and duties of officer making arrest",
-   "relation": "new",
+   "relation": "modified",
    "note": "In the event memo of arrest is not attested by a family member, information of arrest may be given to any other person named by arrestee. Previously, it was required to be given to a relative or friend only."
   },
   {
@@ -7440,13 +8190,13 @@
    "note": "New Provisions Provides for a District Police Control Room manned by ASI and electronic display board displaying relevant information (name, address, nature of offence etc.) of the arrestee."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "41D",
+   "from_heading": "Right of arrested person to meet an advocate of his choice during interrogation",
    "to_code": "BNSS",
    "to_section": "38",
    "to_heading": "Right of arrested person to meet an advocate of his choice during interrogation",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -7540,13 +8290,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "50A",
+   "from_heading": "Obligation of person making arrest to inform about the arrest, etc., to a nomi-nated person",
    "to_code": "BNSS",
    "to_section": "48",
    "to_heading": "Obligation of person making arrest to inform about the arrest, etc., to relative or friend",
-   "relation": "new",
+   "relation": "modified",
    "note": "Information of arrest to be given to desig-nated police officer in the district also."
   },
   {
@@ -7580,13 +8330,13 @@
    "note": "Medical report to be sent without delay to investigating officer."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "53A",
+   "from_heading": "Examination of person accused of rape by medical practitioner",
    "to_code": "BNSS",
    "to_section": "52",
    "to_heading": "Examination of person accused of rape by medical practitioner",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -7600,13 +8350,13 @@
    "note": "More than one medical examination, if nece-ssary, is prescribed."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "54A",
+   "from_heading": "Identification of person arrested",
    "to_code": "BNSS",
    "to_section": "54",
    "to_heading": "Identification of person arrested",
-   "relation": "new",
+   "relation": "modified",
    "note": "Identification to be recorded by any audio-video means."
   },
   {
@@ -7620,13 +8370,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "55A",
+   "from_heading": "Health and safety of arrested person",
    "to_code": "BNSS",
    "to_section": "56",
    "to_heading": "Health and safety of arrested person",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -7680,13 +8430,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "60A",
+   "from_heading": "Arrest to be made strictly according to the Code",
    "to_code": "BNSS",
    "to_section": "62",
    "to_heading": "Arrest to be made strictly according to the Sanhita",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -8170,143 +8920,143 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105A",
+   "from_heading": "Definitions",
    "to_code": "BNSS",
    "to_section": "111",
    "to_heading": "Definitions",
-   "relation": "new",
+   "relation": "modified",
    "note": "Magistrate empowered to attach and dispose of proceeds of crime."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "166A",
+   "from_heading": "Letter of request to competent authority for investigation in a country or place outside India",
    "to_code": "BNSS",
    "to_section": "112",
    "to_heading": "Letter of request to competent authority for investigation in a country or place outside India",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "166B",
+   "from_heading": "Letter of request from a country or place outside India to a Court or an authority for investigation in India",
    "to_code": "BNSS",
    "to_section": "113",
    "to_heading": "Letter of request from a country or place outside India to a Court or an authority for investigation in India",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105B",
+   "from_heading": "Assistance in securing transfer of persons",
    "to_code": "BNSS",
    "to_section": "114",
    "to_heading": "Assistance in securing transfer of persons",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105C",
+   "from_heading": "Assistance in relation to orders of attachment or forfeiture of property",
    "to_code": "BNSS",
    "to_section": "115",
    "to_heading": "Assistance in relation to orders of attachment or forfeiture of property",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105D",
+   "from_heading": "Identifying unlawfully acquired property",
    "to_code": "BNSS",
    "to_section": "116",
    "to_heading": "Identifying unlawfully acquired property",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105E",
+   "from_heading": "Seizure or attachment of property",
    "to_code": "BNSS",
    "to_section": "117",
    "to_heading": "Seizure or attachment of property",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105F",
+   "from_heading": "Management of properties seized or forfeited under this Chapter",
    "to_code": "BNSS",
    "to_section": "118",
    "to_heading": "Management of properties seized or forfeited under this Chapter",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105G",
+   "from_heading": "Notice of forfeiture of property",
    "to_code": "BNSS",
    "to_section": "119",
    "to_heading": "Notice of forfeiture of property",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105H",
+   "from_heading": "Forfeiture of property in certain cases",
    "to_code": "BNSS",
    "to_section": "120",
    "to_heading": "Forfeiture of property in certain cases",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105I",
+   "from_heading": "Fine in lieu of forfeiture",
    "to_code": "BNSS",
    "to_section": "121",
    "to_heading": "Fine in lieu of forfeiture",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105J",
+   "from_heading": "Certain transfers to be null and void",
    "to_code": "BNSS",
    "to_section": "122",
    "to_heading": "Certain transfers to be null and void",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105K",
+   "from_heading": "Procedure in respect of letter of request",
    "to_code": "BNSS",
    "to_section": "123",
    "to_heading": "Procedure in respect of letter of request",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "105L",
+   "from_heading": "Application of this Chapter",
    "to_code": "BNSS",
    "to_section": "124",
    "to_heading": "Application of this Chapter",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -8900,13 +9650,13 @@
    "note": "Statement recorded by Magistrate of a witness in offences punishable with 10 years/ life/ death may be treated as his examination in chief if witness is temporarily/ permanently mentally/ physically disabled."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "164A",
+   "from_heading": "Medical examination of the victim of rape",
    "to_code": "BNSS",
    "to_section": "184",
    "to_heading": "Medical examination of victim of rape",
-   "relation": "new",
+   "relation": "modified",
    "note": "Medical examination report to be forwarded to investigating officer within 7 days."
   },
   {
@@ -9220,13 +9970,13 @@
    "note": "Minor change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "195A",
+   "from_heading": "Procedure for witnesses in case of threatening, etc.",
    "to_code": "BNSS",
    "to_section": "216",
    "to_heading": "Procedure for witnesses in case of threatening, etc",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -9260,23 +10010,23 @@
    "note": "The word ‘lunatic’ is replaced by the expression ‘of unsound mind or having intellectual disability requiring higher support needs’."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "198A",
+   "from_heading": "Prosecution of offences under section 498A of the Indian Penal Code",
    "to_code": "BNSS",
    "to_section": "220",
    "to_heading": "Prosecution of offences under section 85 of the Bhartiya Nyaya Sanhita, 2023",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "198B",
+   "from_heading": "Cognizance of offence",
    "to_code": "BNSS",
    "to_section": "221",
    "to_heading": "Cognizance of offence",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -9950,123 +10700,123 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265A",
+   "from_heading": "Application of the Chapter",
    "to_code": "BNSS",
    "to_section": "289",
    "to_heading": "Application of the Chapter",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265B",
+   "from_heading": "Application for plea bargaining",
    "to_code": "BNSS",
    "to_section": "290",
    "to_heading": "Application for plea bargaining",
-   "relation": "new",
+   "relation": "modified",
    "note": "Application for plea bargaining may be filed by accused within 30 days of framing of charge and within 60 days a mutually satisfactory disposition is to be worked out between the public prosecutor/ complainant and the accused."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265C",
+   "from_heading": "Guidelines for mutually satisfac-tory disposition",
    "to_code": "BNSS",
    "to_section": "291",
    "to_heading": "Guidelines for mutually satisfac-tory disposition",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265D",
+   "from_heading": "Report of the mutually satisfac-tory disposition to be submitted before Court",
    "to_code": "BNSS",
    "to_section": "292",
    "to_heading": "Report of the mutually satisfac-tory disposition to be submitted before Court",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265E",
+   "from_heading": "Disposal of the case",
    "to_code": "BNSS",
    "to_section": "293",
    "to_heading": "Disposal of case",
-   "relation": "new",
+   "relation": "modified",
    "note": "The court may impose a sentence equal to one-fourth of the minimum sentence prescribed in law for first time offender with no criminal antecedent."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265F",
+   "from_heading": "Judgment of the Court",
    "to_code": "BNSS",
    "to_section": "294",
    "to_heading": "Judgment of Court",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265G",
+   "from_heading": "Finality of the judgment",
    "to_code": "BNSS",
    "to_section": "295",
    "to_heading": "Finality of judgment",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265H",
+   "from_heading": "Power of the Court in plea bargaining",
    "to_code": "BNSS",
    "to_section": "296",
    "to_heading": "Power of Court in plea bargaining",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265I",
+   "from_heading": "Period of detention undergone by the accused to be set off against the sentence of imprisonment",
    "to_code": "BNSS",
    "to_section": "297",
    "to_heading": "Period of detention undergone by the accused to be set off against sentence of imprisonment",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265J",
+   "from_heading": "Savings",
    "to_code": "BNSS",
    "to_section": "298",
    "to_heading": "Savings",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265K",
+   "from_heading": "Statements of accused not to be used",
    "to_code": "BNSS",
    "to_section": "299",
    "to_heading": "Statements of accused not to be used",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "265L",
+   "from_heading": "Non-application of the Chapter",
    "to_code": "BNSS",
    "to_section": "300",
    "to_heading": "Non-application of the Chapter",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -10330,13 +11080,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "291A",
+   "from_heading": "Identification report of Magistrate",
    "to_code": "BNSS",
    "to_section": "327",
    "to_heading": "Identification report of Magistrate",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -10550,13 +11300,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "311A",
+   "from_heading": "Power of Magis-trate to order person to give specimen signatures or handwriting",
    "to_code": "BNSS",
    "to_section": "349",
    "to_heading": "Power of Magis-trate to order person to give specimen signatures or handwriting etc.",
-   "relation": "new",
+   "relation": "modified",
    "note": "The scope of specimens has been expanded to include finger impressions and voice samples. Such samples may be obtained from accused without necessitating his arrest."
   },
   {
@@ -11020,23 +11770,23 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "357A",
+   "from_heading": "Victim compen-sation scheme",
    "to_code": "BNSS",
    "to_section": "396",
    "to_heading": "Victim compen-sation scheme",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "357C",
+   "from_heading": "Treatment of victims",
    "to_code": "BNSS",
    "to_section": "397",
    "to_heading": "Treatment of victims",
-   "relation": "new",
+   "relation": "modified",
    "note": "Hospitals shall provide first-aid/ immediate medical treatment to victims in POCSO cases."
   },
   {
@@ -11810,13 +12560,13 @@
    "note": "Death Sentence may be commuted for imprisonment for life. (Previously death sentence could be commuted for any other punishment subject to Section 433A CrPC) Life Imprisonment may be commuted for imprisonment for not less than 7 years."
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "433A",
+   "from_heading": "Restriction on powers of remission or commutation in certain cases",
    "to_code": "BNSS",
    "to_section": "475",
    "to_heading": "Restriction on powers of remission or commutation in certain cases",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -11850,13 +12600,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "436A",
+   "from_heading": "Maximum period for which an undertrial prisoner can be detained",
    "to_code": "BNSS",
    "to_section": "479",
    "to_heading": "Maximum period for which an undertrial prisoner can be detained",
-   "relation": "new",
+   "relation": "modified",
    "note": "Bail may be granted for first-time offender who has undergone detention for one-third of maximum period of imprisonment prescribed in law. In other cases, detention undergone should be half of the maximum period. Superintendent of Jail has been made responsible for making an application to Court in writing for release of person on bail in case one-half or one-third (as the case may be) period of imprison-ment has been completed. If investigation, inquiry or trial in more than one offence or in multiple cases are pending against a person, bail shall not be granted."
   },
   {
@@ -11870,13 +12620,13 @@
    "note": "In case of non-bailable offences, bail shall not be denied to an accused on the ground that he may be required to be identified by witnesses during investigation or"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "437A",
+   "from_heading": "Bail to require accused to appear before next appellate Court",
    "to_code": "BNSS",
    "to_section": "481",
    "to_heading": "Bail to require accused to appear before next appellate Court",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -11920,13 +12670,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "441A",
+   "from_heading": "Declaration by sureties",
    "to_code": "BNSS",
    "to_section": "486",
    "to_heading": "Declaration by sureties",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {
@@ -11980,13 +12730,13 @@
    "note": "No change"
   },
   {
-   "from_code": null,
-   "from_section": null,
-   "from_heading": null,
+   "from_code": "CrPC",
+   "from_section": "446A",
+   "from_heading": "Cancellation of bond and bail-bond",
    "to_code": "BNSS",
    "to_section": "492",
    "to_heading": "Cancellation of bond and bail bond",
-   "relation": "new",
+   "relation": "equivalent",
    "note": "No change"
   },
   {

@@ -10,12 +10,13 @@ from datetime import date
 
 from bharat_law.ingest.citations import extract_cited_sections
 from bharat_law.query.citations import read_citations
-from bharat_law.retrieval.evidence import cite
+from bharat_law.retrieval.evidence import CrosswalkIndex, cite
 from bharat_law.retrieval.rerank import RerankerSpec
 from bharat_law.retrieval.types import Evidence, Gate, Tier, provision_of
 
+UNVERIFIED_MAPPING = "The mapping between the old and the new law has not been verified against the Gazette."
 _DOUBTS = {
-    "undated": "{} was inserted later, on a date that is not established.",
+    "undated": "Since when, or until when, {} was in force is not established.",
     "not_in_force": "{} has not been brought into force.",
     "struck_down": "{} was struck down by the Supreme Court.",
     "explanatory": "The best match is explanatory material, not the law itself.",
@@ -24,9 +25,12 @@ _DOUBTS = {
 
 def _doubt(item: Evidence, as_of: date | None) -> str | None:
     if item.status in _DOUBTS:
-        return _DOUBTS[item.status].format(cite(item.anchor))
+        clause = item.status == "not_in_force" and item.matched  # it is the clause that never commenced, not the section
+        return _DOUBTS[item.status].format(cite(item.matched[0] if clause else item.anchor))
     if as_of is not None and item.status == "consolidated_text":
         return f"Whether {cite(item.anchor)} was in force on {as_of} is not known: the Act has no dated versions here."
+    if item.court_note:
+        return f"A note in the copy of {cite(item.anchor)} says that something was struck down by a court."
     if not item.wording_known:
         return f"The wording of {cite(item.anchor)} on {as_of} is not established."
     return None
@@ -37,6 +41,25 @@ def _mentioned(evidence: Sequence[Evidence]) -> set[str | None]:
     texts = [e.text for e in evidence if not e.anchor.startswith("act:")]
     return {provision_of(a) for t in texts
             for a in (*extract_cited_sections(t), *read_citations(t, adjacent_only=True).anchors)}
+
+
+def doubt(gate: Gate, reasons: Sequence[str]) -> Gate:
+    """The verdict when something in the question could not be taken into account: HIGH would promise too much."""
+    if not reasons:
+        return gate
+    return Gate("LOW" if gate.tier == "LOW" else "MEDIUM", tuple(dict.fromkeys((*reasons, *gate.reasons))), gate.top_score)
+
+
+def mapping_doubts(cited: Sequence[str], crosswalk: CrosswalkIndex) -> list[str]:
+    """For a question about counterparts: the mapping table is explanatory (rule R1), and what it does not name was not found."""
+    reasons = []
+    for anchor in cited:
+        rows = [r for r in crosswalk.rows(anchor) if r.from_section and r.to_section]
+        if not rows:
+            reasons.append(f"The mapping table names no counterpart of {cite(anchor)}.")
+        elif not all(r.verified for r in rows):
+            reasons.append(UNVERIFIED_MAPPING)
+    return reasons
 
 
 def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: RerankerSpec, as_of: date | None,
@@ -67,7 +90,10 @@ def assess(evidence: Sequence[Evidence], cited: Sequence[str], *, spec: Reranker
     reasons += [absent[a] for a in dict.fromkeys(cited) if a in absent and a not in missing]
     if unknown_act:
         reasons.append("The question names a section of an Act that is not covered here.")
-    judged = [e for i, e in enumerate(evidence) if i == 0 or provision_of(e.anchor) in wanted]
+    best = max(evidence, key=lambda e: -1.0 if e.score is None else e.score)  # the first one if nothing was scored
+    laws = [e for e in evidence if provision_of(e.anchor) and e.relation is None]
+    # the law that is shown first is what an answer rests on, and on a day in the past every section shown must be right for that day
+    judged = [e for e in evidence if e is best or provision_of(e.anchor) in wanted or e in (laws if as_of else laws[:1])]
     reasons += [d for e in judged if (d := _doubt(e, as_of))]
     tier: Tier = "MEDIUM" if reasons else "HIGH"
     return Gate(tier, tuple(dict.fromkeys(reasons)), top)

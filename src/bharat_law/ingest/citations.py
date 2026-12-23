@@ -24,6 +24,14 @@ ACT_ALIASES: dict[str, str] = {
     "bharatiya nagarika suraksha sanhita": "BNSS", "bharatiyanagarik suraksha sanhita": "BNSS",
     "bhartiya sakshya adhiniyam": "BSA",
 }
+# Old scans often have "8" for "B": "Section 1208 IPC" is section 120B. These sections have a B, and with an 8 instead no section
+# of the Act has that number; not of the Code of Criminal Procedure of 1898 either, which old judgments cite.
+B_SECTIONS: dict[str, frozenset[str]] = {
+    "IPC": frozenset(["120", "153", "166", "171", "216", "225", "304", "326", "354", "366", "376", "379", "382", "489", "509"]),
+    "CrPC": frozenset(["105", "166", "198", "265", "357"]),
+    "IEA": frozenset(["65", "85", "113", "114"]),
+    "COI": frozenset(["124", "239", "243", "323", "338", "350", "361", "371"]),
+}
 _CRIMINAL_ACT_RE = re.compile(r"act:(?:IPC|CrPC|IEA|BNS|BNSS|BSA):")
 
 _AFTER_WINDOW = 80
@@ -155,6 +163,11 @@ def _numbers(group: str) -> list[str]:
     return [section.upper() + bracket + clauses for section, bracket, clauses in numbers]
 
 
+def _repaired(code: str, number: str) -> str:
+    digits, bracket, clauses = number.partition("(")
+    return f"{digits[:-1]}B{bracket}{clauses}" if digits.endswith("8") and digits[:-1] in B_SECTIONS.get(code, ()) else number
+
+
 def extract_cited_sections(text: str) -> list[str]:
     """Anchors such as ``act:IPC:s302``, ``act:BNS:s103(1)``, ``act:COI:a21``, unique, in first-seen order."""
     found: list[tuple[int, str]] = []
@@ -162,12 +175,12 @@ def extract_cited_sections(text: str) -> list[str]:
         code = _act_for(text, match.start(), match.end())
         if code is None or code == "COI":
             continue
-        found += [(match.start(), f"act:{code}:s{n}") for n in _numbers(match.group(0))]
+        found += [(match.start(), f"act:{code}:s{_repaired(code, n)}") for n in _numbers(match.group(0))]
     for match in _ARTICLE_GROUP_RE.finditer(text):
         code = _act_for(text, match.start(), match.end())
         if code != "COI":
             continue
-        found += [(match.start(), f"act:COI:a{n}") for n in _numbers(match.group(0))]
+        found += [(match.start(), f"act:COI:a{_repaired(code, n)}") for n in _numbers(match.group(0))]
     seen: dict[str, None] = {}
     for _, anchor in sorted(found, key=lambda pair: pair[0]):
         seen.setdefault(anchor, None)
@@ -179,12 +192,12 @@ def cites_criminal_act(anchors: Iterable[str]) -> bool:
     return any(_CRIMINAL_ACT_RE.match(anchor) for anchor in anchors)
 
 
+def find_case_citations(text: str) -> list[tuple[int, int, str]]:
+    """Start, end and normalised form of every reported-case citation (AIR, SCC, INSC neutral citations, SCR), in order."""
+    return sorted((m.start(), m.end(), template.format(*m.groups()))
+                  for pattern, template in _CASE_PATTERNS for m in pattern.finditer(text))
+
+
 def extract_case_citations(text: str) -> list[str]:
-    """Reported-case citations (AIR, SCC, INSC neutral citations, SCR), normalised, in first-seen order."""
-    found: list[tuple[int, str]] = []
-    for pattern, template in _CASE_PATTERNS:
-        found += [(m.start(), template.format(*m.groups())) for m in pattern.finditer(text)]
-    seen: dict[str, None] = {}
-    for _, citation in sorted(found):
-        seen.setdefault(citation, None)
-    return list(seen)
+    """The normalised citations, in first-seen order."""
+    return list(dict.fromkeys(citation for *_, citation in find_case_citations(text)))

@@ -16,6 +16,7 @@ class Instrument:
     issued_on: date
     publisher: str
     url: str | None = None
+    document_id: str | None = None  # the instrument in our own corpus, if we have it
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class Act:
     repealed_on: date | None = None
     repealed_by: str | None = None    # "BNS, section 358"
     not_in_force: tuple[str, ...] = field(default_factory=tuple)  # Provisions excluded at commencement
+    commencement_exception: str = ""  # What else the notification left out, in words
 
     @property
     def status(self) -> str:
@@ -56,7 +58,8 @@ ACTS: dict[str, Act] = {
             pdf_path="primary_statutes/current/bns/bns_2023.pdf",
             assented_on=date(2023, 12, 25),
             in_force_from=_NEW_LAWS_COMMENCED,
-            commencement=Instrument("Notification S.O. 850(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/"),
+            commencement=Instrument("Notification S.O. 850(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/",
+                                    "gazette:so-850e-bns-commencement"),
             source_url="https://www.indiacode.nic.in/",
             publisher=_LEGISLATIVE,
             predecessor="IPC",
@@ -74,6 +77,8 @@ ACTS: dict[str, Act] = {
             source_url="https://www.indiacode.nic.in/",
             publisher=_LEGISLATIVE,
             predecessor="CrPC",
+            # quoted in the note to section 1(3) in the India Code copy; the notification itself is not in the collection yet
+            commencement_exception="the entry about BNS s. 106(2) in its First Schedule",
         ),
         Act(
             code="BSA",
@@ -83,7 +88,8 @@ ACTS: dict[str, Act] = {
             pdf_path="primary_statutes/current/bsa/bsa_2023.pdf",
             assented_on=date(2023, 12, 25),
             in_force_from=_NEW_LAWS_COMMENCED,
-            commencement=Instrument("Notification S.O. 849(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/"),
+            commencement=Instrument("Notification S.O. 849(E)", date(2024, 2, 23), _GAZETTE, "https://egazette.gov.in/",
+                                    "gazette:so-849e-bsa-commencement"),
             source_url="https://www.indiacode.nic.in/",
             publisher=_LEGISLATIVE,
             predecessor="IEA",
@@ -178,6 +184,8 @@ def provision_status(code: str, section: str, *, on: date | None = None) -> str:
         return "not_yet_in_force"
     if act.repealed_on and on >= act.repealed_on:
         return "repealed"
-    if any(section == excluded or excluded.startswith(f"{section}(") for excluded in act.not_in_force):
-        return "partly_in_force" if section not in act.not_in_force else "not_in_force"
+    if any(section == excluded or section.startswith(f"{excluded}(") for excluded in act.not_in_force):  # "106(2)", "106(2)(b)"
+        return "not_in_force"
+    if any(excluded.startswith(f"{section}(") for excluded in act.not_in_force):
+        return "partly_in_force"
     return "in_force"

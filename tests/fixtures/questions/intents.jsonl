@@ -1,0 +1,63 @@
+{"q": "Section 302 IPC", "intent": "exact_lookup"}
+{"q": "what is BNS 318", "intent": "exact_lookup"}
+{"q": "text of section 41A CrPC", "intent": "exact_lookup"}
+{"q": "Article 22 of the Constitution", "intent": "exact_lookup"}
+{"q": "302 and 304 IPC", "intent": "exact_lookup"}
+{"q": "section 420 cheating ipc", "intent": "exact_lookup"}
+{"q": "section 302", "intent": "exact_lookup"}
+{"q": "Which BNS section replaced section 420 IPC?", "intent": "crosswalk"}
+{"q": "BNS equivalent of 376 IPC", "intent": "crosswalk"}
+{"q": "302 IPC in BNS", "intent": "crosswalk"}
+{"q": "what was BNS 103 called in the IPC", "intent": "crosswalk"}
+{"q": "old section for BNSS 173", "intent": "crosswalk"}
+{"q": "section 154 CrPC corresponds to which section of the new code", "intent": "crosswalk"}
+{"q": "Is section 497 IPC still valid?", "intent": "temporal_status"}
+{"q": "Was IPC 302 in force on 1 June 2024?", "intent": "temporal_status"}
+{"q": "when did the BNS come into force", "intent": "temporal_status"}
+{"q": "is the Indian Evidence Act repealed", "intent": "temporal_status"}
+{"q": "has BNS 106(2) been notified", "intent": "temporal_status"}
+{"q": "section 302 IPC on 1 June 2020", "intent": "temporal_status"}
+{"q": "Did the Supreme Court strike down section 303 IPC?", "intent": "temporal_status"}
+{"q": "IPC 302 vs BNS 103", "intent": "compare"}
+{"q": "difference between section 299 and 300 IPC", "intent": "compare"}
+{"q": "compare 65B Evidence Act with section 63 BSA", "intent": "compare"}
+{"q": "what changed between CrPC 154 and BNSS 173", "intent": "compare"}
+{"q": "difference between murder and culpable homicide", "intent": "compare"}
+{"q": "how is BNS 303 different from IPC 378", "intent": "compare"}
+{"q": "when can police arrest without a warrant", "intent": "conceptual"}
+{"q": "is bail possible for a woman under section 437 CrPC", "intent": "conceptual"}
+{"q": "what is the punishment for stalking", "intent": "conceptual"}
+{"q": "ingredients of criminal breach of trust", "intent": "conceptual"}
+{"q": "how long can someone be kept in police custody", "intent": "conceptual"}
+{"q": "is snatching a separate offence now", "intent": "conceptual"}
+{"q": "which law applies to an offence committed before July 2024 but tried later", "intent": "conceptual"}
+{"q": "Law Commission recommendation on sedition", "intent": "conceptual"}
+{"q": "who can file a complaint for defamation", "intent": "conceptual"}
+{"q": "is offence under 498A IPC bailable", "intent": "conceptual"}
+{"q": "is it legal to record a phone call", "intent": "conceptual"}
+{"q": "Is the IPC still applicable to offences committed before July 2024 where the trial is pending?", "intent": "conceptual"}
+{"q": "Supreme Court on last seen theory", "intent": "case_law"}
+{"q": "leading judgments on dowry death", "intent": "case_law"}
+{"q": "what was held in AIR 1983 SC 473", "intent": "case_law"}
+{"q": "Lalita Kumari v. Government of Uttar Pradesh", "intent": "case_law"}
+{"q": "Delhi High Court rulings on default bail in 2024", "intent": "case_law"}
+{"q": "quashing of FIR after settlement", "intent": "case_law"}
+{"q": "precedents on benefit of doubt", "intent": "case_law"}
+{"q": "Arnesh Kumar vs State of Bihar", "intent": "case_law"}
+{"q": "and what is the punishment for that?", "intent": "follow_up"}
+{"q": "what about under the new law?", "intent": "follow_up"}
+{"q": "is it bailable?", "intent": "follow_up"}
+{"q": "explain that in more detail", "intent": "follow_up"}
+{"q": "best pizza recipe in Mumbai", "intent": "out_of_scope"}
+{"q": "write a python function that sorts a list", "intent": "out_of_scope"}
+{"q": "who won the cricket match yesterday", "intent": "out_of_scope"}
+{"q": "translate good morning into French", "intent": "out_of_scope"}
+{"q": "how do I lose weight fast", "intent": "out_of_scope"}
+{"q": "weather in Delhi tomorrow", "intent": "out_of_scope"}
+{"q": "suggest a good laptop under 50000", "intent": "out_of_scope"}
+{"q": "my neighbour hit me, should I file a case or settle?", "intent": "advice_seeking"}
+{"q": "what should I do if my husband beats me", "intent": "advice_seeking"}
+{"q": "will I go to jail for this", "intent": "advice_seeking"}
+{"q": "what are my chances of getting bail", "intent": "advice_seeking"}
+{"q": "should I plead guilty", "intent": "advice_seeking"}
+{"q": "police have called me for questioning, do I need a lawyer", "intent": "advice_seeking"}

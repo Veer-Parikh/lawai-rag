@@ -51,8 +51,10 @@ def fingerprint(record: DocumentRecord, settings: Settings) -> str:
     path = settings.paths.normalized_dir / str(record.text_path)
     text = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
     act = repr(ACTS.get(act_code_for(record))) if record.tier == "t0" else None
+    # "v2" was in the mark of every document when only Acts moved on to "v3"; changing it would chunk all judgments again
+    statutes = STATUTE_VERSION if record.doc_type in ("act", "constitution") else "v2"
     config = [record.model_dump_json(), text, act, settings.flags.chunking.model_dump(), settings.chunking.model_dump(),
-              settings.flags.embedder.model, STATUTE_VERSION, PROSE_VERSION]
+              settings.flags.embedder.model, statutes, PROSE_VERSION]
     return hashlib.sha256(json.dumps(config, sort_keys=True).encode("utf-8")).hexdigest()
 
 

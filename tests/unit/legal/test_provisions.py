@@ -174,3 +174,60 @@ def test_a_real_three_digit_section_is_never_read_as_a_footnote_mark():
     sections = parse_sections(["\n".join(toc), "\n".join(body)])
     assert [s.number for s in sections] == [str(n) for n in range(1, 161)]
     assert all(s.text.startswith(f"Text of section {s.number} ") for s in sections)
+
+
+# -- State amendments, "105-I", footnotes: the India Code copies print them between the sections --------------------------------------------
+
+CONTENTS = ("THE EXAMPLE CODE, 1973\nARRANGEMENT OF SECTIONS\n1. Short title.\n2. “Court”.\n3. Power to investigate.\n4. Procedure.\n5. Fine in lieu.\n5H. Forfeiture.\n"
+            "5-I. Fine in lieu of forfeiture.\n5J. Notice.\n6. Revision.\n7. Saving.\n")
+BODY = ("BE it enacted by Parliament as follows:—\n1. Short title.—This Act may be called the Example Code.\n2. “Court”.—The word “Court” denotes a Judge.\n"
+        "3. Power to investigate.—(1) Any officer may investigate.\n(3) Any Magistrate may order such an investigation.\nSTATE AMENDMENT\nMaharashtra\n"
+        "Amendment of section 3.—In section 3 of the Code, in its application to the State of Maharashtra, after sub-section (3), the following provisos shall be added:—\n"
+        "“Provided that no Magistrate shall order an investigation against a public servant except with sanction” and so on at such length that it beats the law itself.\n"
+        "[Vide Maharashtra Act 33 of 2016, s. 2.]\nGujarat\nAfter section 3, the following section shall be inserted, namely:—\n3A. Snatching.—Whoever commits snatching shall be punished.\n"
+        "[Vide Gujarat Act 6 of 2019, s. 2.]\n4. Procedure.—(1) The officer shall proceed to the spot.\n5. Fine in lieu.—The court may impose a fine.\n"
+        "5H. Forfeiture.—The property shall stand forfeited.\n5-I. Fine in lieu of forfeiture.—(1) Where the Court makes a declaration it may give an option.\n5J. Notice.—A notice shall be served.\n"
+        "6. Revision.—The High Court may call for the record.\nSTATE AMENDMENTS\nOrissa\nAmendment of section 6.—For section 6, the following shall be substituted, namely:—\n"
+        "6. Revision.—(1) The High Court, in cases of a value exceeding five lakhs rupees, and the District Court in any other case, may call for the record of any case.\n"
+        "[Vide Orissa Act 14 of 2010, s. 2.]\n7. Saving.—Nothing here affects other laws.\n")
+
+
+def test_what_a_state_changed_for_itself_never_stands_in_for_the_central_section():
+    sections = {s.number: s for s in parse_sections([CONTENTS, BODY])}
+    assert list(sections) == ["1", "2", "3", "4", "5", "5H", "5I", "5J", "6", "7"]  # 3A is a section of one State
+    assert sections["3"].heading == "Power to investigate" and sections["3"].text.startswith("(1) Any officer may investigate.")
+    assert sections["6"].text.startswith("The High Court may call for the record.")
+    assert "STATE AMENDMENT" in sections["3"].text  # nothing is lost: it stays behind the section it changes
+
+
+def test_a_section_printed_with_a_hyphen_is_found():
+    sections = {s.number: s for s in parse_sections([CONTENTS, BODY])}
+    assert sections["5I"].heading == "Fine in lieu of forfeiture" and "option" not in sections["5H"].text
+
+
+def test_footnotes_are_left_out_with_all_their_lines():
+    page = ("1. Short title.—This Act may be called the Example Act.\n2. Statements of the dead.—Such statements are relevant.\n3. Welfare.—The State shall promote welfare.\n"
+            "4. Rules.—Rules may be made.\n5. Saving.—Nothing here affects other laws.\n"
+            "1. Cf. the Indian Penal Code (45 of 1860), Explanation 4 to s. 108.\n2. Art. 38 renumbered as cl. (1) by the Constitution (Forty-fourth Amendment) Act, 1978,\ns. 9 (w.e.f.\n20-6-1979).\n"
+            "3. Clause (a) omitted by Act 34 of 2019, s. 95 and the Fifth Sch. (w.e.f. 31-10-2019).\n4. The word “or” omitted by Act 25 of 2005, s. 2.")
+    sections = parse_sections([page])
+    assert [s.number for s in sections] == ["1", "2", "3", "4", "5"]
+    assert sections[-1].text == "Nothing here affects other laws."
+
+
+def test_a_line_of_law_after_a_footnote_is_kept():
+    page = ("1. Short title.—This Act may be called the Example Act.\n2. Penalty.—Whoever takes dowry shall be punished\n1. Subs. by Act 43 of 1986, s. 3.\nwith imprisonment for five years.\n"
+            "3. Rules.—Rules may be made.\n4. Bail.—Offences are not bailable.\n5. Saving.—Nothing here affects other laws.")
+    assert parse_sections([page])[1].text == "Whoever takes dowry shall be punished with imprisonment for five years."
+
+
+def test_a_footnote_about_a_ruling_is_kept():
+    page = ("1. Short title.—This Act may be called the Example Act.\n2. Commission.—There shall be a Commission.\n1. Ins. by the Ninety-ninth Amendment Act, 2014, s. 3. This\n"
+            "amendment has been struck down by the Supreme Court in the case of A and another\nvs. Union of India.\n3. Rules.—Rules may be made.\n4. Bail.—No bail.\n5. Saving.—None.")
+    assert "struck down by the Supreme Court" in parse_sections([page])[1].text
+
+
+def test_a_star_between_the_footnote_mark_and_the_bracket():
+    page = ("1. Short title.—This Act may be called the Example Act.\n2. Administration.—The President shall administer it.\n3*[2A. Local Legislatures.—Parliament may "
+            "create a body.]\n3. Rules.—Rules may be made.\n4. Bail.—Offences are not bailable.\n5. Saving.—Nothing here affects other laws.")
+    assert "2A" in [s.number for s in parse_sections([page])]

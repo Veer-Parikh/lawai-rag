@@ -74,14 +74,16 @@ stop it with Ctrl-C at any time.
 `index` exits 1 and leaves the alias alone when verification fails; the problems are in the JSON it prints. Background:
 [embeddings and indexing](../learn/embeddings-and-indexing.md).
 
-## Searching (Phase 4)
+## Searching (Phases 4 and 5)
 
 ```powershell
 python -I -m bharat_law.benchmarks.smoke [--only ID ...] [--repeat N] [--out report.json]   # needs the compose stack
+python -I -m bharat_law.benchmarks.smoke --set concept-dev                                 # 24 questions in everyday words
 ```
 
-It prints the evidence, the verdict and the timings for 51 questions, and exits 1 when an expected section is missing. Run it before
-and after a change in `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
+It prints the intent, the route, the evidence with its citations, the verdict and the timings for 86 questions, and exits 1 when one is not as expected. Two
+of them (`talk-*`) are follow-ups and call Gemini. Run it before and after a change in `query/` or `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
+`--set concept-held-out` asks the other 24. Look only at its totals, and never change code because of one of its questions (R12).
 
 ## Everyday workflow
 
