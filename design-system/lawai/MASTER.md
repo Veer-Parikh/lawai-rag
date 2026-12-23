@@ -1,7 +1,7 @@
 # Bharat Law design system: "Chandigarh"
 
 Source of truth for every screen of `frontend-next/`. [`pages/admin.md`](pages/admin.md) adds what is special to
-administration. Decision: [ADR-0014](../../docs/decisions/0014-chandigarh-design-and-ask.md). It replaces the
+administration. Decision: [ADR-0015](../../docs/decisions/0015-chandigarh-design-and-ask.md). It replaces the
 "Marked-up Bare Act" system of October 2026. The values live in `frontend-next/app/globals.css`; if this file and the
 stylesheet differ, fix one of them in the same change.
 

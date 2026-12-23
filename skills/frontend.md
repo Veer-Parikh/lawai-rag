@@ -1,7 +1,7 @@
 # Frontend skill: the Next.js workspace
 
 The contract of `frontend-next/`. How it looks: [`design-system/lawai/MASTER.md`](../design-system/lawai/MASTER.md).
-Why it is built this way: [ADR-0014](../docs/decisions/0014-chandigarh-design-and-ask.md).
+Why it is built this way: [ADR-0015](../docs/decisions/0015-chandigarh-design-and-ask.md).
 
 ## Map
 

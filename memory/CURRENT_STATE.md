@@ -6,7 +6,7 @@ _Last updated: 2026-12-23 22:59 IST by Claude Opus 5.6_
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0014). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0015). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -65,7 +65,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - Audit: [`docs/audits/2026-12-23-phase-6.md`](../docs/audits/2026-12-23-phase-6.md); learn note `docs/learn/caching.md`.
 
 - **Phase 8 (web app)** is ahead of its turn on the branch `phase-8-frontend-upgrade` (contains `main` up to `c93aefd`; not merged, not pushed):
-  - Next.js 16.5.3, a typed client for the served API, and a new design, "Chandigarh" (ADR-0014, owner's request);
+  - Next.js 16.5.3, a typed client for the served API, and a new design, "Chandigarh" (ADR-0015, owner's request);
   - `/ask` is a conversation on `POST /search` with numbered sources, follow-ups and saving to a matter. Written answers wait for `/chat`;
   - every section of the six codes has a page of its own; Crosswalk, Timeline and Compare are gone, their addresses are redirected;
   - feedback, corpus, review, usage figures and evaluations say "not available yet";

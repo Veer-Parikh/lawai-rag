@@ -1,4 +1,4 @@
-# ADR-0014: A new design ("Chandigarh"), and a conversation built on `/search`
+# ADR-0015: A new design ("Chandigarh"), and a conversation built on `/search`
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
