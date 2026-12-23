@@ -169,16 +169,13 @@ class Retriever:
         return self._ledger.state(), found and (found.st_mtime_ns, found.st_size), self._crosswalk_state()
 
     async def embed_queries(self, texts: Sequence[str]) -> list[np.ndarray]:
-        """For the planner, which compares questions with examples. Uses the same model and cache as the search."""
-        return [await self._query_vector(text) for text in texts]
-
-    async def _query_vector(self, text: str) -> np.ndarray:
-        async def compute() -> np.ndarray:
+        """For the planner too, which compares questions with examples: the same model and cache as the search."""
+        async def compute(unknown: list[str]) -> list[np.ndarray]:
             await self._load_embedder()
             assert self._embedder is not None
-            vector: np.ndarray = await asyncio.get_running_loop().run_in_executor(self._vector_pool, self._embedder.embed_query, text)
-            return vector
-        return await self._vectors.get(text, compute)
+            embed = self._embedder.embed_query  # one by one: together, the vector of a text would depend a little on the others
+            return await asyncio.get_running_loop().run_in_executor(self._vector_pool, lambda: [embed(text) for text in unknown])
+        return await self._vectors.get(texts, compute)
 
     async def retrieve(self, plan: QueryPlan) -> RetrievalResult:
         timings: dict[str, float] = {}
@@ -333,7 +330,8 @@ class Retriever:
         if mode != "bm25":
             assert self._embedder is not None
             with timed("embed"):
-                wordings = [(label, text, await self._query_vector(text or "")) for label, text, _ in wordings]
+                vectors = await self.embed_queries([text or "" for _, text, _ in wordings])
+                wordings = [(label, text, vector) for (label, text, _), vector in zip(wordings, vectors, strict=True)]
                 if plan.passage:  # it stands for a document, so it is embedded like one; its words are invented, so no BM25
                     wordings.append((":passage", None, (await self._run(self._embedder.embed_documents, [plan.passage]))[0]))
 
@@ -395,7 +393,7 @@ class Retriever:
             return {}
         found = [c for c in candidates if not c.anchor.startswith("act:")]
         relevant = found[:self._limits.rerank_top] if self._flags.rerank == "never" else [c for c in found if c.score >= self._spec.medium]
-        return cited_law([(c.doc_id, chunks[c.chunk_id].text) for c in relevant], self._crosswalk_index())
+        return cited_law([(c, chunks[c.chunk_id].text) for c in relevant], self._crosswalk_index())
 
     def _expand(self, candidates: list[Candidate], store: ParentStore, plan: QueryPlan, law: LawSignals) -> Collected:
         scored = self._flags.rerank != "never"

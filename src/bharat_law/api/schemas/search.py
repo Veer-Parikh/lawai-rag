@@ -139,7 +139,7 @@ class PlanModel(BaseModel):
 class CacheModel(BaseModel):
     """The result was stored earlier today for the same question. ``similarity`` is given when the words were slightly different."""
 
-    layer: str  # "retrieval" (read the same way) or "semantic" (the same meaningful words)
+    layer: str  # "retrieval" (read the same way) or "semantic" (the same question in slightly other words)
     age_s: int
     similarity: float | None
 

@@ -90,6 +90,14 @@ def test_references_need_no_model():
     assert embeds == []
 
 
+async def test_a_question_needs_one_vector_only():
+    """The same text decides the intent and is searched, so the model runs once. As typed, "I.P.C." would be another text than "IPC"."""
+    embeds = []
+    made, _ = planner(embeds=embeds)
+    plan = await made.plan("What must be proved for cheating under the I.P.C.?")
+    assert plan.decided_by == "model" and embeds[-1] == plan.text == "What must be proved for cheating under the IPC?"
+
+
 def test_the_model_can_be_switched_off():
     made = plan("best pizza in Mumbai", looks_like="out_of_scope", intent_model=False)
     assert (made.intent, made.decided_by, made.route) == ("conceptual", "default", "search")

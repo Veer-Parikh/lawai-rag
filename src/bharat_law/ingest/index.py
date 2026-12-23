@@ -110,20 +110,27 @@ class Indexer:
         self.poll_s = 1.0  # between checks of the optimizer
 
     # -- which documents ----------------------------------------------------------------------------------
-    def _mark(self, chunk_mark: str | None) -> str:
+    def _mark(self, chunk_mark: str | None, bm25: str | None = None) -> str:
         """What a document's points depend on: its chunks, the model behind its vectors and the BM25 text."""
-        return hashlib.sha256(f"{chunk_mark}|{embedder_id(self.settings)}|{BM25_VERSION}".encode()).hexdigest()
+        return hashlib.sha256(f"{chunk_mark}|{embedder_id(self.settings)}|{bm25 or BM25_VERSION}".encode()).hexdigest()
 
     def _upserted(self) -> dict[str, str | None]:
         """doc_id -> mark of every document with points in this collection."""
         suffix = f"@{self.collection}"
         return {k.removesuffix(suffix): mark for k, mark in self.ledger.done_keys("upsert").items() if k.endswith(suffix)}
 
-    def _wanted(self) -> dict[str, str]:
-        """doc_id -> mark of every chunked document, as its points should be."""
+    def _wanted(self, bm25: str | None = None) -> dict[str, str]:
+        """doc_id -> mark of every chunked document, as its points should be (or were, with an older BM25 text)."""
         suffix = f"@{self.settings.index.corpus_version}"
-        return {k.removesuffix(suffix): self._mark(mark) for k, mark in self.ledger.done_keys("chunk").items()
+        return {k.removesuffix(suffix): self._mark(mark, bm25) for k, mark in self.ledger.done_keys("chunk").items()
                 if k.endswith(suffix)}
+
+    def _stale(self, written: set[str], within: set[str] | None) -> list[str]:
+        """Documents whose points hold a text that changed or is gone, and that this run does not write again. Points that only lack the newest
+        BM25 text still tell the truth, so they stay until their turn."""
+        versions = [self._wanted(f"v{n}") for n in range(1, int(BM25_VERSION[1:]) + 1)]
+        return [d for d, mark in self._upserted().items() if d not in written and (within is None or d in within)
+                and not any(marks.get(d) == mark for marks in versions)]
 
     def _pending(self, records: Iterable[DocumentRecord], report: IndexReport) -> list[tuple[DocumentRecord, str]]:
         version, model = self.settings.index.corpus_version, self.settings.flags.embedder.model
@@ -194,10 +201,10 @@ class Indexer:
                 logger.info("%s: %d points from %d of %d documents", self.collection, report.points, position, len(pending))
                 group, chunks = [], []
 
-    def _withdraw(self, report: IndexReport, *, except_for: set[str]) -> None:
-        """Remove points whose document changed, or has no readable text any more. Better nothing than stale law (R2)."""
-        wanted = self._wanted()
-        stale = [d for d, mark in self._upserted().items() if wanted.get(d) != mark and d not in except_for]
+    def _withdraw(self, report: IndexReport, *, written: set[str], within: set[str] | None) -> None:
+        """Remove points whose document changed, or has no readable text any more. Better nothing than stale law (R2).
+        A run for one tier looks only ``within`` its documents."""
+        stale = self._stale(written, within)
         for start in range(0, len(stale), _DELETE_DOCUMENTS):
             batch = stale[start:start + _DELETE_DOCUMENTS]
             delete_documents(self.client, self.collection, batch)
@@ -219,8 +226,10 @@ class Indexer:
         """Bring the collection up to date with every document that has vectors."""
         report = IndexReport(self.collection)
         new = self._ensure_collection()
-        pending = self._pending(self.registry.iter(tier=tier), report)[:limit]
-        self._withdraw(report, except_for={record.doc_id for record, _ in pending})
+        records = list(self.registry.iter(tier=tier))
+        pending = self._pending(records, report)[:limit]
+        self._withdraw(report, written={record.doc_id for record, _ in pending},
+                       within=None if tier is None else {record.doc_id for record in records})
         with _timed(report, "upsert"):
             self._upsert(pending, report, replace=not new)
         if report.seconds["upsert"]:

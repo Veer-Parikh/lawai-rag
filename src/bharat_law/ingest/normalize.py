@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import Executor, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -28,7 +29,7 @@ from bharat_law.core.config import Settings, get_settings
 from bharat_law.core.logging import configure_logging, get_logger
 from bharat_law.core.metrics import INGEST_DOCUMENTS
 from bharat_law.core.tracing import stage
-from bharat_law.ingest.citations import extract_cited_sections
+from bharat_law.ingest.citations import sections_cited_in_judgment
 from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry, ExtractionStatus, document_registry
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.sources.raw import RawStore, Tier
@@ -264,11 +265,11 @@ def cited_sections_for(record: DocumentRecord, text: NormalizedText) -> tuple[st
     """Statute sections a judgment cites (``act:IPC:s302``); empty for every other kind of document."""
     if record.tier not in ("t3", "t4"):
         return ()
-    return tuple(extract_cited_sections("\n".join(text.pages)))
+    return tuple(sections_cited_in_judgment("\n".join(text.pages), record.decision_date))
 
 
-def _stored_citations(path: Path) -> tuple[str, ...]:
-    return tuple(extract_cited_sections(path.read_bytes().decode("utf-8").replace("\f", "\n")))
+def _stored_citations(path: Path, decided: date | None) -> tuple[str, ...]:
+    return tuple(sections_cited_in_judgment(path.read_bytes().decode("utf-8").replace("\f", "\n"), decided))
 
 
 def refresh_citations(registry: DocumentRegistry, settings: Settings, *, tier: Tier, workers: int | None = None) -> dict[str, int]:
@@ -276,6 +277,7 @@ def refresh_citations(registry: DocumentRegistry, settings: Settings, *, tier: T
     its vectors are kept, because its text is the same."""
     records = [r for r in registry.iter(tier=tier) if r.text_path]
     paths = [settings.paths.normalized_dir / str(r.text_path) for r in records]
+    days = [r.decision_date for r in records]
     counts: Counter[str] = Counter()
     workers = workers or settings.ingest.normalize_workers
 
@@ -290,10 +292,10 @@ def refresh_citations(registry: DocumentRegistry, settings: Settings, *, tier: T
 
     with stage("ingest.refresh_citations", documents=len(records), workers=workers):
         if workers == 1:
-            store(map(_stored_citations, paths))
+            store(map(_stored_citations, paths, days))
         else:
             with ProcessPoolExecutor(workers) as pool:
-                store(pool.map(_stored_citations, paths, chunksize=64))
+                store(pool.map(_stored_citations, paths, days, chunksize=64))
     return dict(sorted(counts.items()))
 
 

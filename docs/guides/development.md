@@ -60,7 +60,8 @@ python -I -m bharat_law.ingest.report --markdown          # counts per tier for 
 
 ## Chunking and indexing (Phase 2)
 
-Needs the compose stack for `index` only. Every command resumes where it stopped; `--tier` and `--limit N` narrow it.
+Needs the compose stack for `index` only. Every command resumes where it stopped; `--tier` and `--limit N` narrow it. `index --tier` changes nothing in the
+other tiers. `index --limit` withdraws a document whose text has changed and that does not get its turn, until the next run (R2).
 
 ```powershell
 python -I -m bharat_law.ingest.chunk --tier t0 [--workers N]        # normalised text -> parents and chunks
@@ -68,7 +69,7 @@ python -I -m bharat_law.ingest.embed --tier t3 --max-minutes 60     # slow on a 
 python -I -m bharat_law.ingest.index [--no-publish]                 # upsert, build HNSW, verify, move the alias
 ```
 
-`bash scripts/embed_t3.sh [minutes per round] [GB free on C:]` alternates `embed` and `index` for the Supreme Court corpus (about 14 h);
+`bash scripts/embed_t3.sh [minutes per round] [GB free on D:]` alternates `embed` and `index` for the Supreme Court corpus (took 24 h);
 stop it with Ctrl-C at any time.
 
 `index` exits 1 and leaves the alias alone when verification fails; the problems are in the JSON it prints. Background:
@@ -103,6 +104,19 @@ python -I -m bharat_law.benchmarks.ann best                    # what reaches 0.
 Results are lines in `reports/ann/*.csv`. A command that was stopped goes on where it was when it is started again. Close the tables in Excel first: a run that cannot write
 them stops before it builds anything. Collections of the study start with `ann_` and are deleted after their last measurement. `dev.ps1 down` does not know the second Qdrant; remove it with
 `docker compose -f infra/docker-compose.yml --profile bench rm -sf qdrant-bench`.
+
+## Caching (Phase 6)
+
+```powershell
+python -I -m bharat_law.benchmarks.cache [--questions 30] [--repeat 5] [--out report.json]   # needs the compose stack; about a minute
+```
+
+It exits 1 when a question would get the answer of another one, when a stored result differs from the original, or when p95 of a hit is above 60 ms. Run it after a change in `cache/keys.py`,
+and add pairs to `cache_pairs.yaml` (never change one, R12). Every change of the code, the settings or the corpus makes the stored results unreachable, so there is nothing to clear by hand.
+`docker compose -f infra/docker-compose.yml restart redis` empties everything.
+
+Two things the API cannot notice, so do not do them while it is running: `chunk` or `index` from an older checkout on the same `data/state` (it does not raise the change counter), and replacing
+`data/chunks/*.sqlite3` by hand. If it happened, restart Redis.
 
 ## Everyday workflow
 

@@ -7,6 +7,7 @@ import uuid
 import numpy as np
 import pytest
 
+from bharat_law.cache.embedding import VectorCache
 from bharat_law.cache.semantic import SemanticIndex
 from bharat_law.cache.store import RedisStore
 from bharat_law.core.clients import close_clients, open_clients
@@ -53,6 +54,24 @@ async def test_the_store_works_with_the_stack_as_it_is_set_up(redis):
     assert await store.get(key) == b"\x00\xff"
     await asyncio.sleep(1.2)
     assert await store.get(key) is None
+
+
+async def test_many_vectors_are_stored_and_found_together(redis, monkeypatch):
+    spec = embedder.MODELS["bge-small-en-v1.5"]
+    monkeypatch.setitem(embedder.MODELS, spec.name, embedder.ModelSpec(**{**vars(spec), "revision": uuid.uuid4().hex}))  # keys of its own
+    settings = Settings(_env_file=None, cache={"vector_ttl_s": 1})
+    texts, runs = [f"example {n}" for n in range(58)], []
+
+    async def model(missing):
+        runs.append(len(missing))
+        return [unit(*np.random.default_rng(len(text)).random(384)) for text in missing]
+
+    first = await VectorCache(RedisStore(redis, pause_s=0), settings).get(texts, model)
+    again = await VectorCache(RedisStore(redis, pause_s=0), settings).get([*texts, "a new one"], model)
+    assert runs == [58, 1] and all(np.array_equal(a, b) for a, b in zip(first, again, strict=False))
+    await asyncio.sleep(1.2)  # they end
+    await VectorCache(RedisStore(redis, pause_s=0), settings).get(texts, model)
+    assert runs == [58, 1, 58]
 
 
 async def test_many_questions_at_once_wait_for_a_connection():

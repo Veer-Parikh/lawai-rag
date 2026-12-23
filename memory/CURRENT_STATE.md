@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-23 01:58 IST by Claude Opus 5.6_
+_Last updated: 2026-12-23 16:44 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0012). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0013). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -19,25 +19,25 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
     hash check, citation extraction for judgments, a dataset report, and the official-source change watch
     (`GET /changes`, `/admin/sources`);
   - **corpus on D:** T3 Supreme Court 1950–2026, 38,424 judgments (22.7 GB); T2 293 Law Commission reports, three
-    Standing Committee reports and the crosswalk primer (898 MB); T0 11 of 12 and T1 11 of 21 (since 2026-12-22). T4 High Courts are dry-run only (Bombay + Delhi, 2023–25: 35.4 GB).
+    Standing Committee reports and the crosswalk primer (898 MB); T0 11 of 12 and T1 11 of 21 (since 2026-12-22); T4 Delhi High Court 2023 to 2025, 49,730 documents (10.6 GB, since
+    2026-12-23, not normalised yet).
   - Audit: [`docs/audits/2026-12-21-phase-1.md`](../docs/audits/2026-12-21-phase-1.md); dataset cards in `docs/data/`.
 
-- **Phase 2 (chunking and indexing)** is built, reviewed and running for T0 to T2; the Supreme Court corpus is chunked, and
-  being embedded:
-  - 1.42M chunks from 38,568 documents (cap 3M) in `D:/bharat-law/data/chunks/v1.sqlite3`;
-  - Qdrant collection `chunks_v1` behind the alias `chunks`: all of T0, T1 and T2 with text, plus the first few hundred judgments;
-  - 2,363 of 2,365 sections of the six criminal Acts come first in BM25 for their own citation;
+- **Phase 2 (chunking and indexing)** is done and merged (`2b6c4c3`, together with Phase 4). The Supreme Court run ended on 2026-12-23 at 12:23 without problems:
+  - 1,418,535 chunks from 38,568 documents (cap 3M) in `D:/bharat-law/data/chunks/v1.sqlite3`, 1,387,139 of them from judgments;
+  - all of them are in the Qdrant collection `chunks_v1` behind the alias `chunks`;
+  - 2,364 of 2,365 sections of the six criminal Acts come first in BM25 for their own citation if only Acts are searched, 2,343 among everything;
   - Audit: [`docs/audits/2026-12-22-phase-2.md`](../docs/audits/2026-12-22-phase-2.md); learn notes `docs/learn/chunking.md`,
     `docs/learn/embeddings-and-indexing.md`.
 
-- **Phase 4 (hybrid retrieval)** is built and reviewed, before Phase 3 (ADR-0008):
+- **Phase 4 (hybrid retrieval)** is done and merged, before Phase 3 (ADR-0008):
   - `POST /search` returns up to five pieces of evidence with their legal status, and HIGH, MEDIUM or LOW. No LLM yet;
   - 46 of 51 smoke questions as expected;
-  - p95 is about 2.4 s against a budget of 250 ms, measured while the embedding run used the CPU; almost all of it is reranking.
+  - **too slow:** p50 0.9 s and p95 1.4 s against a budget of 250 ms (2026-12-23, mains power, other programs running; p95 2.7 s on battery). 0.8 s of it is reranking. Phase 9;
   - Audit: [`docs/audits/2026-12-22-phase-4.md`](../docs/audits/2026-12-22-phase-4.md); learn notes `docs/learn/hybrid-search.md`,
     `docs/learn/reranking.md`.
 
-- **Phase 5 (query understanding)** is complete on the branch **`phase-5`**, after three reviews (on top of `t4-delhi`; not merged yet):
+- **Phase 5 (query understanding)** is done and merged, after three reviews:
   - `POST /search` first decides what a question wants (nine intents) and takes one of four routes: `fast` (answered from our records in
     milliseconds, no search, no LLM), `search`, `clarify` (asks back) or `refuse`;
   - dates, courts and years in the question become filters; follow-ups in a session are rewritten by Gemini;
@@ -52,8 +52,17 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
     expected section (22 before); of the 24 set aside among them, 18 (11 before);
   - **every piece of evidence and every instant answer has numbered citations:** label, full reference, verbatim quote, PDF page, publisher, link;
   - **only the central text is the law** (ADR-0012, third review): State amendments and footnotes are not quoted, and the text decides the name of a clause;
-  - instant answers p95 31 to 78 ms, always on a busy machine (budget 50 ms);
+  - instant answers p95 31 to 96 ms, always on a busy machine (budget 50 ms);
   - Audit: [`docs/audits/2026-12-22-phase-5.md`](../docs/audits/2026-12-22-phase-5.md); learn note `docs/learn/query-understanding.md`.
+
+- **Phase 6 (caching)** is done and merged, after two reviews and a third round on the rule for equal questions:
+  - a question that was asked before is answered from Redis in 7 ms (p95) instead of about 1 s; one in slightly other words in 21 ms (budget 60 ms; on battery 57 ms);
+  - what counts as the same question is strict on purpose: 0 wrong answers on 187 labelled pairs, 10 of 66 right hits. The rule of the spec gives 115 wrong ones and 51 right ones;
+  - every key contains the state of the code, the settings, the corpus, the crosswalk and the day (ADR-0013). Nothing is deleted by hand;
+  - no text of a question is in Redis, and a Redis that writes to a disk is refused on every connection;
+  - without Redis every question is searched, as before;
+  - the reply says when a result was stored (`cache`), and `fresh: true` searches again. The flag `cache.exact` waits for the written answers of Phase 7;
+  - Audit: [`docs/audits/2026-12-23-phase-6.md`](../docs/audits/2026-12-23-phase-6.md); learn note `docs/learn/caching.md`.
 
 The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
 
@@ -61,7 +70,8 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 
 - `.venv` with Python 3.12, the package installed editable with dev extras.
 - Docker Desktop; the compose stack (Qdrant, Redis, Jaeger, Prometheus, Grafana) listens on `127.0.0.1` only.
-- **Disk:** C: about 73 GB free, D: about 98 GB. Docker's disk image (Qdrant's data) is in `D:/DockerDesktop` since
+- **After a restart of the laptop** nothing starts by itself: `docker desktop start`, and a long run if one was going (they continue where they stopped). The containers come up with Docker.
+- **Disk:** C: about 65 GB free, D: about 80 GB. Docker's disk image (Qdrant's data) is in `D:/DockerDesktop` since
   2026-12-22 (Docker Desktop setting "Disk image location"); the owner has no administrator rights to compact it. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
   stores stay in the repo's `data/state` (gitignored). Logs of the Phase 1 runs are in `D:/bharat-law/logs/`.
 - `.env` has `BL_AUTH__SECRET`, `BL_CORS_ORIGINS` and, since 2026-12-22, `BL_GEMINI__API_KEY`. **`BL_AUTH__ADMIN_PASSWORD` is not set.**
@@ -74,40 +84,30 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 - `phase-5` (2026-12-23): 1,341 unit, 41 integration, 31 infra and 4 network tests pass; `ruff` and `mypy` clean.
 - Fresh reviews of Phases 2, 4 and 5 found serious defects; all fixed test-first except the limitations listed in the audits. The last fixes of Phase 5,
   the choice of sections and the citations were reviewed on 2026-12-23: 4 critical and 4 important findings, all fixed. Those last fixes were checked with the reviewer's own scripts, not by another agent.
+- `phase-6` (2026-12-23): 1,801 unit, 44 integration, 37 infra and 4 network tests pass; `ruff` and `mypy` clean. Nobody but the author has reviewed its last changes: the final rule for equal questions
+  (stricter than the one that was attacked) and the joint lookup of vectors.
 
 ## Blockers
 
-1. **The Supreme Court embedding run is not finished** (started 2026-12-22 about 11:50 IST, 776,211 of 1,387,139 vectors on 2026-12-23 at 01:48. **Plugged in** 18 to 27 chunks/s, under 10 on battery: about 9 h more). Log:
-   `D:/bharat-law/logs/phase2-embed-t3-full.log`. If it stopped: `bash scripts/embed_t3.sh`. The index needs about 5 GB on D:
-   (98 GB free). The script's free-space check still looks at C:; point it at D: once the run has ended.
-2. **Owner spot check of the crosswalk:** tick the 20 rows in
+1. **Owner spot check of the crosswalk:** tick the 20 rows in
    [`docs/audits/2026-12-21-crosswalk-spot-check.md`](../docs/audits/2026-12-21-crosswalk-spot-check.md).
 
 ## Next
 
-1. When the T3 run says "all judgments are embedded": check the last `index` line has no `problems`, note the final counts in
-   the audit and `docs/data/t3.md`, then merge `revamp` (Phases 2 and 4) into `main`. Then time the search on the idle CPU:
-   `python -I -m bharat_law.benchmarks.smoke --repeat 3`.
-2. **Merge order after the run:** `t4-delhi` into `revamp` (step 3), then `phase-5`. Start the API once after that: the corrected crosswalk
-   replaces the old rows in `data/state/crosswalk.sqlite3` by itself.
-3. **High Courts (T4, ADR-0009):** Delhi 2023 to 2025, criminal cases only. The code is on the branch **`t4-delhi`**, together with the
-   fixed citation reader (Phase 4 audit, finding 16). **Do not merge it into `revamp` before the embedding run has ended:** the
-   hourly index step loads `ingest/legal_text.py`, and its new version writes every point again. After the run:
-   1. merge `t4-delhi` into `revamp`;
-   2. `python -I -m bharat_law.ingest.normalize --tier t3 --refresh-citations`, then `chunk --tier t3` and `index`. No vector is
-      computed again;
-   3. set `BL_SOURCES__T4_COURTS=["7_26"]` and `BL_SOURCES__T4_YEARS=[2023,2024,2025]` in `.env`;
-   4. `acquire --source t4` (10.6 GB), then `normalize`, `chunk` and `embed` with `--tier t4`, then `index`.
-4. **Phase 3** (Qdrant benchmarks: HNSW, quantization, filters): write its detailed plan from the roadmap. It needs a few hundred
-   thousand judgment vectors to be meaningful.
-5. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
-   (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
-6. **Right after `phase-5` is merged:** `chunk --tier t0`, `chunk --tier t1`, `embed` for both, `index`. The live store still has the old split: CrPC 156 and 357 hold a State's amendment, and CrPC
-   105-I and 265-I, IPC 171-I and Articles 239A and 371-I are hidden. Then ask for these sections. The statute mark `v3` applies to Acts only (`ingest/chunk.py::fingerprint`), so no judgment is chunked again.
-   Later: read the "As on" day the official copies print (`text_as_of` is the download day today).
-7. After the merge, ask the 134 questions again (`benchmarks.smoke`, `--set concept-dev`, `--set concept-held-out`): the choice of sections depends on the judgments in the index.
+1. **Chunk the Acts again:** `chunk --tier t0`, `chunk --tier t1`, `embed` for both, `index`. The live store still has the old split: CrPC 156 and 357 hold a State's amendment, and CrPC
+   105-I and 265-I, IPC 171-I and Articles 239A and 371-I are hidden. Then ask for these sections. The statute mark `v3` applies to Acts only (`ingest/chunk.py::fingerprint`), so no judgment is
+   chunked again by that. Later: read the "As on" day the official copies print (`text_as_of` is the download day today).
+2. **Judgments with the corrected citation reader** (Phase 4 audit, finding 16): `normalize --tier t3 --refresh-citations`, `chunk --tier t3`, `index`. No vector is computed again.
+3. **High Court (T4, ADR-0009):** the archives are on D: ([`docs/data/t4.md`](../docs/data/t4.md)). Set `BL_SOURCES__T4_COURTS=["7_26"]` and `BL_SOURCES__T4_YEARS=[2023,2024,2025]` in `.env`, then
+   `normalize`, `chunk` and `embed` with `--tier t4` (some 250,000 chunks, about 4 hours), then `index`.
+4. Ask the 134 questions again (`benchmarks.smoke`, `--set concept-dev`, `--set concept-held-out`): the choice of sections depends on the judgments in the index.
    Never change code because of a held-out question.
-8. Phase 7: decide on multi-query. It found 22 of the 24 held-out questions instead of 19 (measured before the third review), for one Gemini call and 4 to 10 s per question.
+5. **Three other sessions** work in worktrees under `.claude/worktrees/`, on branches that start at `0eac521` (Phase 6, before its last fixes): `phase-3-ann-study` (Qdrant benchmarks),
+   `phase-7-input-guardrails` and `phase-8-frontend-upgrade`. Merge `main` into them before they are merged.
+6. From now on never run `chunk` or `index` from a checkout older than Phase 6: it would not tell the caches.
+7. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
+   (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
+8. Phase 7: store finished answers under the plan key plus a hash of the question as typed, the prompt version and the model (flag `cache.exact`; why the typed text: ADR-0013, decision 6). Decide on multi-query. It found 22 of the 24 held-out questions instead of 19 (measured before the third review), for one Gemini call and 4 to 10 s per question.
 9. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
 10. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
 

@@ -93,7 +93,7 @@ should be `UP`).
 | File | Role |
 | --- | --- |
 | [`core/tracing.py`](../../src/bharat_law/core/tracing.py) | `setup_tracing()` (OTLP exporter to Jaeger) and `stage()` |
-| [`core/metrics.py`](../../src/bharat_law/core/metrics.py) | Prometheus registry, `bl_stage_seconds`, `bl_stage_errors_total`, `render_metrics()` |
+| [`core/metrics.py`](../../src/bharat_law/core/metrics.py) | Prometheus registry, `bl_stage_seconds`, `bl_stage_errors_total`, the cache metrics, `render_metrics()` |
 | [`core/logging.py`](../../src/bharat_law/core/logging.py) | JSON log formatter with `trace_id` / `span_id` |
 | [`api/app.py`](../../src/bharat_law/api/app.py) | FastAPI instrumentation (every route becomes a root span; `/metrics` is excluded) |
 | [`infra/`](../../infra/) | Jaeger, Prometheus scrape config, Grafana datasources |

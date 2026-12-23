@@ -400,6 +400,18 @@ async def test_texts_can_be_embedded_for_the_planner(make):
     assert [len(v) for v in await retriever.embed_queries(["murder", "theft"])] == [384, 384]
 
 
+async def test_many_texts_are_looked_up_together(make):
+    """The first question that no rule can sort needs the vectors of 58 examples, and the wordings of multi-query are several texts too."""
+    retriever, _ = make(dense=[(IPC302, .9)], bm25=[(IPC302, 9.0)])
+    retriever._embedder.embed_query = lambda text: np.full(384, len(text), dtype=np.float32)
+    lookups, get = [], retriever._vectors.get
+    retriever._vectors.get = lambda texts, compute: lookups.append(list(texts)) or get(texts, compute)
+    vectors = await retriever.embed_queries(["one", "three", "eleven"])
+    assert [int(v[0]) for v in vectors] == [3, 5, 6]  # in the order of the texts
+    await retriever.retrieve(replace(plan_from_text("murder"), variants=("killing", "homicide")))
+    assert lookups == [["one", "three", "eleven"], ["murder", "killing", "homicide"]]
+
+
 async def test_a_question_about_the_law_shows_more_of_it_than_one_about_judgments(make, library):
     for n in range(2, 8):
         library.add(f"sc:{n}", f"sc:{n}:p1", f"murder judgment {n}", {"tier": "t3", "authority": "judgment"})

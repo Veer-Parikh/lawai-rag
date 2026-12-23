@@ -2,12 +2,15 @@ import io
 import json
 import re
 import tarfile
+from datetime import date
 
 import pytest
 
 from bharat_law.core.config import Settings
 from bharat_law.ingest import normalize as normalize_module
 from bharat_law.ingest.normalize import (
+    NormalizedText,
+    cited_sections_for,
     doc_filename,
     html_to_text,
     normalize_all,
@@ -275,6 +278,21 @@ def test_refreshing_citations_reads_the_stored_text(settings_no_ocr, registry):
     assert refresh_citations(registry, settings_no_ocr, tier="t3", workers=1) == {"changed": 1, "unchanged": 1}
     record = registry.get("sc:a")
     assert record.cited_sections == ("act:BNS:s103",) and record.page_count == 2 and record.extraction_status == "ok"
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_the_day_of_a_judgment_decides_which_code_it_cites(settings_no_ocr, registry, workers):
+    for name, decided in (("old", date(1965, 3, 4)), ("new", date(1998, 3, 4))):
+        registry.upsert(make_record(f"sc:{name}", tier="t3", authority="judgment", doc_type="judgment", decision_date=decided))
+        path = settings_no_ocr.paths.normalized_dir / f"t3/{name}.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Section 342 Cr.P.C. and Section 302 IPC", encoding="utf-8", newline="")
+        registry.set_normalized(f"sc:{name}", text_path=f"t3/{name}.txt", status="ok", page_count=1)
+    refresh_citations(registry, settings_no_ocr, tier="t3", workers=workers)
+    assert registry.get("sc:old").cited_sections == ("act:IPC:s302",)
+    assert registry.get("sc:new").cited_sections == ("act:CrPC:s342", "act:IPC:s302")
+    text = NormalizedText(pages=["Section 342 Cr.P.C."], status="ok", empty_pages=[])
+    assert cited_sections_for(registry.get("sc:old"), text) == () and cited_sections_for(registry.get("sc:new"), text) == ("act:CrPC:s342",)
 
 
 def test_refreshing_citations_fails_loudly_when_a_text_is_gone(settings_no_ocr, registry):

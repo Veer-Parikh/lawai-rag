@@ -54,6 +54,9 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_QUERY__MODEL` / `__LLM_TIMEOUT_S` / `__REWRITES` | Gemini's / `15` / `3` | Model and time limit for rewriting; wordings per multi-query |
 | `BL_QUERY__INTENT_LEAD` / `__SCOPE_LEAD` | `0.03` / `0.05` | How clearly an intent, or a refusal, must lead |
 | `BL_QUERY__SESSION_TURNS` / `__SESSION_TTL_S` / `__MAX_SESSIONS` | `3` / `1800` / `1000` | Earlier questions kept in memory |
+| `BL_REDIS__TIMEOUT_S` | `0.5` | Longest wait for Redis |
+| `BL_CACHE__TTL_S` / `__VECTOR_TTL_S` / `__PAUSE_S` | `86400` / `604800` / `10` | How long results and vectors are kept; how long Redis is left alone after an outage |
+| `BL_FLAGS__CACHE__SEMANTIC_THRESHOLD` / `__SEMANTIC_GUARD` | `0.95` / `wording` | When a similar question counts as the same one; `entities` is the weaker guard of the spec |
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
@@ -67,7 +70,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Workspace | `state_dir/workspace.sqlite3` | `workspace/matters.py` | Matters and saved answers per subject |
 | LLM prompt cache | `BL_GEMINI__CACHE_PATH` | `generation/llm_cache.py` | Batch-job responses keyed by a hash of model + prompt |
 | Document registry | `state_dir/documents.sqlite3` | `ingest/documents.py` | One `DocumentRecord` per document (below) plus every version seen (`document_versions`: doc_id, sha256, raw_path, retrieved_at) |
-| Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
+| Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. `stage_changes` counts the changes per stage, for the cache. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
 | Change log | `state_dir/change_log.sqlite3` | `sources/watch.py` | One row per source check (`new`, `changed`, `unchanged`, `failed`) |
 | Raw sources | `data_dir/raw/<tier>/...` | `sources/raw.py` | Downloads byte for byte, never overwritten (`name@<sha12>.ext` for new content); manual imports in `raw/<tier>/manual/<slug>.pdf`; the crosswalk PDF in `raw/t0/crosswalk/` |
 | Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets |
@@ -77,7 +80,21 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Models | `data_dir/models/` | `ingest/embedder.py` | ONNX model and tokenizer files at a pinned revision |
 | Index study | `data_dir/ann/` | `benchmarks/ann/corpus.py`, `sample.py` | A copy of the vectors in the order of the index, chunk ids, filter masks and queries (Phase 3). Can be deleted; `prepare` makes it again |
 | Qdrant | Docker volume `qdrant_storage` | `retrieval/qdrant_store.py`, `ingest/index.py` | Vectors and payloads, no text (below) |
-| Redis | in memory, no persistence | (Phase 6) | Caches |
+| Redis | in memory, no persistence (the API checks that on every new connection), at most 256 MB | `cache/` | Caches (below) |
+
+### Redis keys
+
+| Key | Value | Time to live |
+| --- | --- | --- |
+| `bl:result:<plan key>` | `RetrievalResult` with the time it was stored, JSON, zlib | 24 h |
+| `bl:similar:<model>:<plan key>` | hash: `guard`, `vector` (384 × float32), `result` (a plan key); indexed by `bl:similar:<model>` | 24 h |
+| `bl:vector:<hash of model and text>` | float32 vector of a question | 7 days |
+
+All names are SHA-256 hashes. The plan key covers the epoch (code, settings, corpus, crosswalk, day) and all of the `QueryPlan` except `keys.NOT_IN_KEY`. **No text of a question is
+stored,** also not in a result: reasons that quote the question are taken out before storing. New fields of the plan are part of the key by themselves.
+
+`bl_cache_requests_total{layer, result}`: `layer` is `embedding`, `retrieval` or `semantic`; `result` is `hit`, `miss`, `error` (Redis could not be used) or `not_stored` (it refused a write, or
+was gone by then). The embedding layer counts texts, not calls. `bl_cache_hit_seconds{layer}` is the time from the question to a stored answer.
 
 `/data` is gitignored (anchored), so `src/bharat_law/legal/data/` is tracked.
 
@@ -92,7 +109,8 @@ Every acquired document has one `DocumentRecord` (frozen, validated on creation)
   document's own bytes, `raw_path` (relative to `raw/`) and `raw_member` (the member name inside a tar).
 - Legal time: `publication_date`, `enactment_date`, `decision_date`, `consolidated_as_of` (India Code; set only from the manifest, never inferred).
 - Judgments: `court`, `case_id` (neutral citation when known), `citation`, `cited_sections`
-  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only).
+  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only). `act:CrPC` is the Code of 1973: sections of the Code of 1898 are left out
+  ([ADR-0014](../decisions/0014-code-of-1898.md)), so a judgment decided before 1 April 1974 never has one.
 - Normalisation: `text_path`, `extraction_status` (`pending`, `ok`, `ocr`, `needs_ocr`, `partial`, `failed`),
   `page_count`.
 - `extra`: a whitelist (`ALLOWED_EXTRA_KEYS`) such as `attribution`, `report_number`, `item_uuid`, `cnr`,
@@ -148,7 +166,7 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `inserted_later` | none | `true` for a lettered T0 section (`65B`): added by an amendment of unknown date, so no `effective_from`. A date filter must treat it as "unknown", never as "in force" |
 | `not_in_force` | none | `true` for an enacted provision that was never commenced; it then has no effective dates |
 | `text_as_of` | none | Consolidated copies: the date of the copy. Not a statement that the text is in force |
-| `court`, `cited_sections` | keyword | Judgments; `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
+| `court`, `cited_sections` | keyword | Judgments; from the record, so without sections of the Code of 1898. `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
 | `year` | integer | Year of the decision (judgments) or publication (reports, when known) |
 | `decision_date` | none | Judgments |
 | `kind` | keyword | As above |
