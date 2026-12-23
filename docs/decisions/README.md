@@ -41,5 +41,6 @@ Two decision records exist:
 | [0011](0011-law-places-and-citations.md) | Accepted | Which sections of Acts are shown, and a citation for every piece of evidence (replaces point 11 of 0010) |
 | [0012](0012-central-text-and-clause-names.md) | Accepted | Only the central text counts as the law; the text decides the name of a clause (amends points 1 and 5 of 0011) |
 | [0013](0013-caching.md) | Accepted | Cached results: a strict guard for similar questions, an epoch in every key, no question text in Redis |
+| [0014](0014-code-of-1898.md) | Accepted | A judgment on the Code of Criminal Procedure of 1898 does not cite the Code of 1973; only certain readings of a citation count |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

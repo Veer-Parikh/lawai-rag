@@ -108,7 +108,8 @@ Every acquired document has one `DocumentRecord` (frozen, validated on creation)
   document's own bytes, `raw_path` (relative to `raw/`) and `raw_member` (the member name inside a tar).
 - Legal time: `publication_date`, `enactment_date`, `decision_date`, `consolidated_as_of` (India Code; set only from the manifest, never inferred).
 - Judgments: `court`, `case_id` (neutral citation when known), `citation`, `cited_sections`
-  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only).
+  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only). `act:CrPC` is the Code of 1973: sections of the Code of 1898 are left out
+  ([ADR-0014](../decisions/0014-code-of-1898.md)), so a judgment decided before 1 April 1974 never has one.
 - Normalisation: `text_path`, `extraction_status` (`pending`, `ok`, `ocr`, `needs_ocr`, `partial`, `failed`),
   `page_count`.
 - `extra`: a whitelist (`ALLOWED_EXTRA_KEYS`) such as `attribution`, `report_number`, `item_uuid`, `cnr`,
@@ -164,7 +165,7 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `inserted_later` | none | `true` for a lettered T0 section (`65B`): added by an amendment of unknown date, so no `effective_from`. A date filter must treat it as "unknown", never as "in force" |
 | `not_in_force` | none | `true` for an enacted provision that was never commenced; it then has no effective dates |
 | `text_as_of` | none | Consolidated copies: the date of the copy. Not a statement that the text is in force |
-| `court`, `cited_sections` | keyword | Judgments; `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
+| `court`, `cited_sections` | keyword | Judgments; from the record, so without sections of the Code of 1898. `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
 | `year` | integer | Year of the decision (judgments) or publication (reports, when known) |
 | `decision_date` | none | Judgments |
 | `kind` | keyword | As above |
