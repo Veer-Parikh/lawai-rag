@@ -116,7 +116,7 @@ function Opened({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
     <>
       <Header matter={matter} onChange={onChange} />
       <section className={`plane ${styles.notes}`} aria-label="Notes on the matter">
-        <NoteField label="Notes on the matter" rows={3} value={matter.notes} save={async (notes) => onChange(await updateMatter(matter.id, { notes }))} />
+        <NoteField of={matter.id} label="Notes on the matter" rows={3} value={matter.notes} save={async (notes) => onChange(await updateMatter(matter.id, { notes }))} />
       </section>
       <section className={`plane ${styles.results}`} aria-labelledby="results-title">
         <div className="section-head">

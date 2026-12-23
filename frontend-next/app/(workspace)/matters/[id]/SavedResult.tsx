@@ -147,7 +147,7 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
               <button type="button" className="link" onClick={() => setDeleting(true)}>Delete</button>
             </div>
           </div>
-          <NoteField label="Your note" rows={2} value={entry.note} save={saveNote} />
+          <NoteField of={entry.id} label="Your note" rows={2} value={entry.note} save={saveNote} />
           {entry.answer.found ? <Kept found={entry.answer.found} asOf={entry.as_of} scope={`r${number}`} /> : <OldResult answer={entry.answer} />}
         </div>
       )}

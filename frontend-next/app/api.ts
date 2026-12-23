@@ -1,7 +1,7 @@
 // Typed client for the FastAPI service. The types mirror src/bharat_law/api (routers/ and schemas/) and are kept in step
 // by hand. Only routes that the service serves are called here; what is missing is listed in _lib/unserved.ts.
 
-import { anySignal, randomId } from "./_lib/compat";
+import { anySignal, randomId } from "./_lib/compat.ts";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
@@ -23,7 +23,7 @@ export type Session = {
 
 const listeners = new Set<() => void>();
 let stored: { raw: string | null; session: Session | null } = { raw: null, session: null };
-/** Used when the browser refuses storage: the session then lasts as long as the page. */
+/** Only when the browser refuses storage: the session then lasts as long as the page. Else storage decides, so that signing out in one tab does so in all. */
 let unsaved: Session | null = null;
 
 /** The session of this browser. Returns the same object until it changes, so React can subscribe to it. */
@@ -41,17 +41,17 @@ export function readSession(): Session | null {
       stored = { raw, session: null };
     }
   }
-  const session = stored.session ?? unsaved;
+  const session = unsaved ?? stored.session;
   return session && session.expires_at * 1000 > Date.now() ? session : null;
 }
 
 export function storeSession(session: Session | null) {
-  unsaved = session;
+  unsaved = null;
   try {
     if (session) window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     else window.localStorage.removeItem(SESSION_KEY);
   } catch {
-    // Storage is unavailable (private mode).
+    unsaved = session;
   }
   listeners.forEach((listener) => listener());
 }
@@ -94,45 +94,60 @@ export class ApiError extends Error {
 
 export const isStatus = (error: unknown, ...statuses: number[]) => error instanceof ApiError && statuses.includes(error.status);
 
+/** An answer that has arrived as a whole. */
+type Reply = { status: number; body: string };
+
 /** What went wrong, from any of the service's error bodies: `detail` as text or as a list, or `error` alone. */
-async function problem(response: Response): Promise<string> {
-  if (response.status === 429) return "The service allows 30 requests a minute, and this page has used them up. Wait a moment, then try again.";
+function problem({ status, body: text }: Reply): string {
+  if (status === 429) {
+    // The limit differs from route to route: "Rate limit exceeded: 5 per 1 minute".
+    const allowed = /(\d+) per 1 minute/.exec(text)?.[1];
+    return `${allowed ? `The service allows ${allowed} requests of this kind a minute, and they are used up.` : "Too many requests at once."} Wait a moment, then try again.`;
+  }
   try {
-    const body = await response.json();
+    const body = JSON.parse(text);
     if (typeof body.detail === "string") return body.detail;
     if (Array.isArray(body.detail) && body.detail[0]?.msg) return String(body.detail[0].msg).replace(/^Value error, /, "");
     if (typeof body.error === "string") return body.error;
   } catch {
     // The body is not JSON; the status has to do.
   }
-  return `The service answered with an error (${response.status}).`;
+  return `The service answered with an error (${status}).`;
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
+async function send(path: string, init: RequestInit = {}): Promise<Reply> {
   const session = readSession();
   const headers = new Headers(init.headers);
   if (session) headers.set("Authorization", `Bearer ${session.token}`);
   if (init.body) headers.set("Content-Type", "application/json");
 
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  let response: Response;
+  let ok: boolean;
+  let reply: Reply;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: init.signal ? anySignal([init.signal, timeout]) : timeout });
+    const response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: init.signal ? anySignal([init.signal, timeout]) : timeout });
+    ok = response.ok;
+    // The connection can still break, or the time run out, while the body arrives.
+    reply = { status: response.status, body: await response.text() };
   } catch (error) {
     if (init.signal?.aborted) throw error;
     if (timeout.aborted) throw new ApiError(0, "The service took longer than a minute to answer. Try again.");
     throw new ApiError(0, `The research service at ${API_URL} cannot be reached. Start the API, then try again.`);
   }
-  if (response.ok) return response;
-  const error = new ApiError(response.status, await problem(response));
+  if (ok) return reply;
   // The token has expired, or the service was restarted with another signing secret.
-  if (response.status === 401 && session && !path.startsWith("/auth/admin")) storeSession(null);
-  throw error;
+  if (reply.status === 401 && session && !path.startsWith("/auth/admin")) storeSession(null);
+  throw new ApiError(reply.status, problem(reply));
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await send(path, init);
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  const { status, body } = await send(path, init);
+  if (status === 204) return undefined as T;
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    throw new ApiError(status, "The service sent an answer that this page cannot read.");
+  }
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
@@ -461,7 +476,7 @@ export const saveEntry = (matterId: string, body: { question: string; as_of: str
 export const updateEntryNote = (matterId: string, entryId: string, note: string) =>
   request<MatterEntry>(matterPath(matterId, entryId), json("PATCH", { note }));
 export const deleteEntry = (matterId: string, entryId: string) => request<void>(matterPath(matterId, entryId), { method: "DELETE" });
-export const fetchMemo = async (matterId: string) => (await send(`${matterPath(matterId)}/memo.md`)).text();
+export const fetchMemo = async (matterId: string) => (await send(`${matterPath(matterId)}/memo.md`)).body;
 
 // ── Administration ───────────────────────────────────────────────────────────
 
