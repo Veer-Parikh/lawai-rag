@@ -1,6 +1,7 @@
 """The per-stage ledger that makes every ingestion step resumable and their failures visible."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,12 +22,14 @@ CREATE TABLE IF NOT EXISTS stage_ledger (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (key, stage)
 );
+CREATE TABLE IF NOT EXISTS stage_changes (stage TEXT PRIMARY KEY, changes INTEGER NOT NULL);
 """
 
 
 class StageLedger:
-    def __init__(self, path: Path) -> None:
-        self.path = path
+    def __init__(self, path: Path, *, wait_s: float = 60) -> None:
+        """``wait_s``: how long to wait for another process that is writing. Several stages may run at once."""
+        self.path, self._wait_s = path, wait_s
         path.parent.mkdir(parents=True, exist_ok=True)
         connection = self._connect()
         try:
@@ -35,7 +38,7 @@ class StageLedger:
             connection.close()
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.path), timeout=60)  # several stages may run at once
+        return sqlite3.connect(str(self.path), timeout=self._wait_s)
 
     def mark(self, key: str, stage: Stage, status: StageStatus, *, sha256: str | None = None, detail: str = "") -> None:
         connection = self._connect()
@@ -47,6 +50,7 @@ class StageLedger:
                     "detail = excluded.detail, updated_at = excluded.updated_at",
                     (key, stage, status, sha256, detail, datetime.now(UTC).isoformat()),
                 )
+                self._changed(connection, stage)
         finally:
             connection.close()
 
@@ -79,6 +83,19 @@ class StageLedger:
             connection.close()
         return {key: sha for key, sha in rows}
 
+    def _changed(self, connection: sqlite3.Connection, stage: Stage) -> None:
+        connection.execute("INSERT INTO stage_changes VALUES (?, 1) ON CONFLICT(stage) DO UPDATE SET changes = changes + 1", (stage,))
+
+    def state(self) -> str:
+        """Changes whenever the chunks or points of a document were written or removed. The cache asks for it with every question, so it is a
+        counter: to count tens of thousands of rows takes 30 ms."""
+        connection = self._connect()
+        try:
+            rows = connection.execute("SELECT stage, changes FROM stage_changes WHERE stage IN ('chunk', 'upsert') ORDER BY stage").fetchall()
+        finally:
+            connection.close()
+        return json.dumps(rows)
+
     def forget(self, stage: Stage, key_suffix: str) -> None:
         """Drop a stage's rows whose key ends with ``key_suffix`` (e.g. those of a deleted collection)."""
         connection = self._connect()
@@ -86,6 +103,7 @@ class StageLedger:
             with connection:
                 connection.execute("DELETE FROM stage_ledger WHERE stage = ? AND substr(key, -length(?)) = ?",
                                    (stage, key_suffix, key_suffix))
+                self._changed(connection, stage)
         finally:
             connection.close()
 
@@ -100,5 +118,5 @@ class StageLedger:
         return [(key, detail) for key, detail in rows]
 
 
-def stage_ledger(settings: Settings) -> StageLedger:
-    return StageLedger(settings.paths.state_dir / "ingest_ledger.sqlite3")
+def stage_ledger(settings: Settings, *, wait_s: float = 60) -> StageLedger:
+    return StageLedger(settings.paths.state_dir / "ingest_ledger.sqlite3", wait_s=wait_s)

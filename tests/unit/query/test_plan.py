@@ -45,6 +45,12 @@ def planner(*replies, looks_like: str = "conceptual", embeds=None, **flags) -> t
     return Planner(settings, embed=embed, make_llm=lambda: llm, today=lambda: TODAY), llm
 
 
+def widened(made, question):
+    async def both():
+        return await made.widen(await made.plan(question))
+    return asyncio.run(both())
+
+
 def plan(question, *, filters=None, **options):
     made, _ = planner(**options)
     return asyncio.run(made.plan(question, filters=filters))
@@ -82,6 +88,14 @@ def test_references_need_no_model():
     for question in ("Section 302 IPC", "IPC 302 vs BNS 103", "should I plead guilty"):
         asyncio.run(made.plan(question))
     assert embeds == []
+
+
+async def test_a_question_needs_one_vector_only():
+    """The same text decides the intent and is searched, so the model runs once. As typed, "I.P.C." would be another text than "IPC"."""
+    embeds = []
+    made, _ = planner(embeds=embeds)
+    plan = await made.plan("What must be proved for cheating under the I.P.C.?")
+    assert plan.decided_by == "model" and embeds[-1] == plan.text == "What must be proved for cheating under the IPC?"
 
 
 def test_the_model_can_be_switched_off():
@@ -238,27 +252,35 @@ def test_questions_that_were_not_answered_are_not_remembered():
 
 def test_multi_query_and_hyde_are_off_by_default():
     made, llm = planner()
-    asyncio.run(made.plan("when can police arrest"))
+    widened(made, "when can police arrest")
     assert llm.requests == []
 
 
 def test_other_wordings_and_an_invented_passage():
     made, _ = planner({"questions": ["arrest without warrant", "powers of arrest", "being arrested"]}, {"passage": "Any police officer may arrest."},
                       multi_query=True, hyde=True)
-    found = asyncio.run(made.plan("when can police arrest"))
-    assert len(found.variants) == 3 and found.passage.startswith("Any police officer")
+    found = widened(made, "when can police arrest")
+    assert len(found.variants) == 3 and found.passage.startswith("Any police officer") and not found.partial
     assert {s.name for s in found.steps} == {"multi_query", "hyde"}
 
 
 def test_a_failed_extra_is_a_warning_not_an_error():
     made, _ = planner(LLMUnavailable("quota"), multi_query=True)
-    found = asyncio.run(made.plan("when can police arrest"))
+    found = widened(made, "when can police arrest")
     assert found.route == "search" and found.variants == () and "not available" in " ".join(found.warnings)
+    assert found.partial  # the next one may work: this result must not be kept for a day
+
+
+def test_a_plan_alone_asks_for_no_extras():
+    """A stored result needs none, so they come after the cache."""
+    made, llm = planner(multi_query=True, hyde=True)
+    asyncio.run(made.plan("when can police arrest"))
+    assert llm.requests == []
 
 
 def test_lookups_get_no_extras():
     made, llm = planner(multi_query=True, hyde=True)
-    asyncio.run(made.plan("Section 302 IPC"))
+    assert widened(made, "Section 302 IPC").route == "fast"
     assert llm.requests == []
 
 

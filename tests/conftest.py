@@ -44,7 +44,7 @@ def settings(tmp_path):
         gemini={"api_key": None},
         tracing={"enabled": False},
         qdrant={"url": "http://127.0.0.1:1", "grpc_port": 2, "prefer_grpc": False, "timeout_s": 1},
-        redis={"url": "redis://127.0.0.1:1/0"},
+        redis={"url": "redis://127.0.0.1:1/0", "timeout_s": 0.05},
     )
 
 

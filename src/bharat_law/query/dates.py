@@ -37,6 +37,8 @@ _DAYS = {"on", "before", "prior to", "after", "since", "until", "till", "upto", 
 # "enacted in 2023", "changed in 2018": when something happened, not the day whose law is asked about
 _EVENT = re.compile(r"\b(?:enacted|passed|introduced|published|notified|assented|amend(?:ed|ments?)|inserted|added|substituted|changed?|replaced|"
                     r"modified|repealed|decided|delivered|came\s+into\s+(?:force|effect))\b(?:\s+\w+){0,3}?\s*$", re.IGNORECASE)
+# A day of birth is not a day whose law is asked about either, and it must not hide the day of the offence
+_BIRTH = re.compile(r"\b(?:born|birth|d\.?o\.?b)\b[\s.:,-]*(?:(?:is|was)\s+)?$", re.IGNORECASE)
 _COMMENCED = re.compile(r"\s+(?:(?:came|comes?|coming|went|was\s+brought)\s+in(?:to)?\s+(?:force|effect)|(?:was|were)\s+(?:enforced|enacted|notified)|"
                         r"commenced|started|took\s+effect)\b", re.IGNORECASE)
 _BEFORE = re.compile(r"\b(?:before|prior\s+to)\s+(?:the\s+)?$", re.IGNORECASE)
@@ -122,7 +124,7 @@ def read_dates(text: str, today: date) -> Dates:
     phrases: list[str] = []
     periods: dict[tuple[date | None, date | None], str] = {}
     leads: list[str] = []
-    event = False
+    event = born = False
     bounds: list[tuple[int, int]] = []  # Acts that only stand for a date
     for match in _DATE.finditer(text):
         lead = " ".join((match["lead"] or "").lower().split())
@@ -131,6 +133,9 @@ def read_dates(text: str, today: date) -> Dates:
         if match["partial"] and lead not in _DAYS:
             continue  # "34/9", or "section 1 may apply"
         spans.append(match.span())
+        if _BIRTH.search(text[max(0, match.start() - 60):match.start()]):
+            born = True
+            continue
         phrases.append(match[0].strip())
         event = event or lead not in _BACK and bool(_EVENT.search(text[max(0, match.start() - 60):match.start()]))
         if match["short"] and 2000 + int(match["short"][-2:]) > today.year:
@@ -168,7 +173,7 @@ def read_dates(text: str, today: date) -> Dates:
     rest = _cut(text, [*spans, *bounds])
     topic = re.sub(r"\s+([?.,;:!])", r"\1", " ".join(rest.split())).lstrip(" ,;:")
     if not periods:
-        return Dates(rest=rest, topic=topic)
+        return Dates(rest=rest, topic=topic, event=born)
     if len(periods) == 1:
         start_day, end_day = next(iter(periods))
         return Dates(start_day, end_day, tuple(phrases) or tuple(periods.values()), event=event, rest=rest, topic=topic)

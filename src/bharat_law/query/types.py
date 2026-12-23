@@ -44,6 +44,7 @@ class QueryPlan:
     warnings: tuple[str, ...] = field(default=(), repr=False)
     doubts: tuple[str, ...] = field(default=(), repr=False)  # what was not taken into account: the verdict cannot be HIGH
     reason: str | None = field(default=None, repr=False)  # why nothing is searched ("clarify" and "refuse")
+    partial: bool = False  # something that was asked for failed this time (an LLM call): do not keep the result
 
 
 def question_hash(text: str) -> str:

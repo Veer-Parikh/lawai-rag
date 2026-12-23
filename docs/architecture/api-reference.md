@@ -13,7 +13,7 @@ checks and Prometheus scrapes never use up a client's budget.
 | Method | Path | Auth | Router | Purpose |
 | --- | --- | --- | --- | --- |
 | GET | `/health` | public | health | `{status, version, config_hash, dependencies: {qdrant, redis, gemini}}`. Always 200 while the process is up. |
-| GET | `/metrics` | public (hidden from schema) | metrics | Prometheus text (`bl_stage_seconds`, `bl_stage_errors_total`) |
+| GET | `/metrics` | public (hidden from schema) | metrics | Prometheus text (`bl_stage_seconds`, `bl_stage_errors_total`, `bl_cache_requests_total`, `bl_cache_hit_seconds`) |
 | POST | `/auth/demo` | public | auth | One-click researcher session (403 if `BL_AUTH__DEMO_LOGIN_ENABLED=false`) |
 | POST | `/auth/admin` | public | auth | Admin session from `BL_AUTH__ADMIN_PASSWORD` (503 if unset, 401 if wrong) |
 | GET | `/auth/me` | signed in | auth | Current session |
@@ -40,7 +40,8 @@ checks and Prometheus scrapes never use up a client's budget.
 
 `POST`, so that no question ends up in a URL (rule R5). Body: `query`; `filters` (all optional: `tiers`, `authorities`, `doc_types`,
 `domains`, `act_codes`, `sections`, `courts`, `cited_sections`, `year_from`, `year_to`, `as_of`); `session_id` (optional, 16 to 64 letters,
-digits, `-` or `_`; a new random UUID for each conversation, needed for follow-ups); `debug` (adds `lists`: what each search returned).
+digits, `-` or `_`; a new random UUID for each conversation, needed for follow-ups); `debug` (adds `lists`: what each search returned);
+`fresh` (search again instead of using a stored result, and replace it).
 
 ```json
 {"query": "punishment for murder", "filters": {"as_of": "2020-01-01"}}
@@ -55,6 +56,7 @@ digits, `-` or `_`; a new random UUID for each conversation, needed for follow-u
 | `evidence` | 5 items as a rule. The section that replaced a repealed one is added, so it can be 8 or more. Each has: `anchor`, `title`, `text`, `doc_id`, `authority`, `status`, `score` (null if no search found it), `tokens`, `matched`, `notes`, `relation` (`successor` or null), `successor_of`, `wording_known`, `court_note`, `also_in`, `trimmed`, `cited_by` (found documents that name the section), `citation` (a number) |
 | `citations` | The numbered sources, first those of the evidence; if the question names several clauses of a section, the further ones have a citation of their own: `number`, `kind`, `label`, `text`, `anchor`, `quote`, `page`, `source`, `url`, `file`, `issued_on`, `retrieved_on`, `licence`; see [data contracts](data-contracts.md) |
 | `candidates` | The 8 best chunks after reranking: `anchor`, `doc_id`, `score`, `stage` |
+| `cache` | Null if this question was searched. Else `layer` (`retrieval`: read the same way; `semantic`: the same question in slightly other words), `age_s`, `similarity` (only `semantic`). `timings_ms` then has only `total` |
 | `reranked`, `warnings`, `timings_ms`, `config_hash`, `corpus_version` | How the result was made. Show `warnings`: something was left out (a section for which there was no room, a source without a record, a page that could not be read) |
 
 `status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `struck_down`, `consolidated_text`,

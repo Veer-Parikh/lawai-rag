@@ -1,0 +1,2 @@
+# Bash cannot read a script with CRLF line ends, and core.autocrlf would add them on Windows
+*.sh text eol=lf

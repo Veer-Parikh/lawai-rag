@@ -92,6 +92,52 @@ def test_a_letter_that_may_be_a_word_is_unsure():
     assert read_citations("ipc 498 a punishment").unsure and not read_citations("ipc 498a punishment").unsure
 
 
+@pytest.mark.parametrize(("question", "section"), [
+    ("section 304 a is bailable or not", "304"), ("is 304 a bailable", "304"), ("is section 304 a bailable or not", "304"), ("bail in 498 a case", "498"),
+    ("498 a me bail kaise milegi", "498"), ("dhara 304 a me jamanat", "304"), ("\u0927\u093e\u0930\u093e 498 a \u092e\u0947\u0902 \u091c\u092e\u093e\u0928\u0924", "498"),
+    ("fir under 304 a and 279", "304"), ("306 and 498 a acquittal", "498"), ("what is section 498 a punishment", "498"), ("section 41 a notice", "41"),
+    ("what is ipc 498 a punishment", "498"), ("Section 304 A is bailable or not", "304"),
+    ("is section 498 a in force", "498"), ("a fine of 500 a day in a 304 a case", "304")])
+def test_a_letter_after_a_section_is_doubted_also_without_an_act(question, section):
+    """304A is bailable, 304 is not."""
+    read = read_citations(question)
+    assert read.unsure and f"It is not clear whether section {section} or {section}A is meant." in read.notes
+
+
+@pytest.mark.parametrize("question", [
+    "is section 302 a bailable offence", "is 302 a non-bailable offence", "why is IPC 302 a grave offence", "a fine of 500 a day", "can 100 a month be ordered as maintenance",
+    "convicted under IPC 302 a year ago", "arrested under section 379 a week before the trial", "Rs 200 a head", "in FIR no. 304 a witness turned hostile", "is 18 a minor", "under 18 a girl cannot consent",
+    "section 304a bail", "is theft a bailable offence"])
+def test_a_word_after_a_number_is_not_doubted(question):
+    assert not any("is meant" in note for note in read_citations(question).notes)
+
+
+def test_an_apostrophe_does_not_start_a_section():
+    for question in ("he's 17, can he be tried as an adult", "my client's 498A case"):
+        assert question.split("'s ")[1].split()[0].rstrip(",") in read_citations(question).numbers  # a number like any other
+    assert read_citations("she's 16, is it rape under the BNS").anchors == ()
+    assert read_citations("what does 's 302 IPC' mean").anchors == ("act:IPC:s302",)
+
+
+@pytest.mark.parametrize(("question", "anchors"), [("ipc act 420", ["act:IPC:s420"]), ("CrPC Act, 1973 section 125", ["act:CrPC:s125"]), ("bns act 103 and 105", ["act:BNS:s103", "act:BNS:s105"]),
+                                                   ("the IPC (Act 45 of 1860)", [])])
+def test_act_after_the_short_name(question, anchors):
+    assert list(read_citations(question).anchors) == anchors
+
+
+@pytest.mark.parametrize(("question", "number"), [("bribe of 5 cr pc act punishment", "5"), ("fraud of 10 cr. pc act, which court", "10"), ("125 cr pc act maintenance", "125")])
+def test_crores_and_the_code_are_not_confused(question, number):
+    """PC Act is the usual short name of the Prevention of Corruption Act."""
+    read = read_citations(question)
+    assert read.unsure and f"It is not clear whether {number} crore or section {number} of the CrPC is meant." in read.notes
+
+
+@pytest.mark.parametrize("question", ["section 125 cr pc act", "u/s 125 cr. p. c. act", "125 cr.p.c.", "125 cr.p.c. act", "125 crpc act", "125 cr pc", "cr pc act 125"])
+def test_the_code_in_other_spellings_is_sure(question):
+    read = read_citations(question)
+    assert read.anchors == ("act:CrPC:s125",) and not read.unsure
+
+
 def test_long_texts_are_read_in_reasonable_time():
     started = time.perf_counter()
     read_citations("1(1)" * 1000)

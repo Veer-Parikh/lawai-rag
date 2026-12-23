@@ -18,7 +18,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
    /changes       (legal/)               compare)            SQLite)                              /admin/sources[/check]
       │
       ├─► Qdrant :6333/:6334 (vector store; alias `chunks`)                ┐
-      ├─► Redis :6379 (caches; used from Phase 6)                           │ infra/docker-compose.yml
+      ├─► Redis :6379 (caches: results, similar questions, vectors)         │ infra/docker-compose.yml
       ├─► Jaeger :4317 OTLP / :16686 UI (traces)                            │
       └─◄ Prometheus :9090 scrapes /metrics → Grafana :3001                 ┘
 ```
@@ -34,7 +34,8 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `ingest/` | `documents.py` (`DocumentRecord`, versioned `DocumentRegistry`), `ledger.py` (resumable stages), `acquire.py` (runner CLI), `inbox.py` (imports the owner's manual downloads), `normalize.py` (pypdfium2/HTML → page-mapped text, boilerplate stripping, OCR flagging), `citations.py` (cited sections and case citations), `report.py` (counts, provenance check). Phase 2: `chunking/` (one strategy per kind of text), `chunk.py`, `embed.py`, `index.py` (the three stages), `parent_store.py`, `vector_store.py`, `embedder.py` (ONNX), `legal_text.py` (normalisation for BM25). |
 | `query/` | `plan.py` (`Planner.plan`) turns a question into a `QueryPlan`: `normalize.py`, `citations.py`, `dates.py`, `entities.py` read it, `intent.py` classifies it, `transforms.py` rewrites follow-ups with Gemini, `sessions.py` holds earlier questions in memory. `fastpath.py` answers lookups from the records; `textdiff.py` compares two sections. |
 | `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `law_places.py`, `evidence.py`, `trim.py`, `gate.py` and `references.py` (citations); `filters.py` holds the legal-date conditions. |
-| `benchmarks/` | `smoke.py` and `smoke_queries.yaml`: 86 questions against the live index; `concept_queries.yaml`: 48 in everyday words, half of them held out. |
+| `cache/` | `search.py` (`CachedSearch.find`: plan, look for a stored result, search, store) on top of `results.py`, `semantic.py` (vector index of Redis), `embedding.py` (vectors of questions) and `store.py` (the only code that talks to Redis); `keys.py` says what must be the same for a hit. |
+| `benchmarks/` | `cache.py` and `cache_pairs.yaml`: hit times and wrong hits. `smoke.py` and `smoke_queries.yaml`: 86 questions against the live index; `concept_queries.yaml`: 48 in everyday words, half of them held out. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 
@@ -107,9 +108,20 @@ threads. `cite` gives every piece of evidence a numbered source with a quote, a 
 [ADR-0008](../decisions/0008-retrieval-pipeline.md), [ADR-0011](../decisions/0011-law-places-and-citations.md),
 [ADR-0012](../decisions/0012-central-text-and-clause-names.md) (`clauses.py`: which clause some words belong to, without State amendments and footnotes). Background: [hybrid search](../learn/hybrid-search.md), [reranking](../learn/reranking.md).
 
+## Caching (Phase 6)
+
+```text
+question ─► epoch ─► plan ─► same plan stored? ─► similar question with the same guard? ─► widen ─► search ─► store
+             └ code, settings, corpus, crosswalk, day: part of every key, so old entries are never found
+```
+
+Only results, hashes and vectors are stored, never the text of a question. Decisions: [ADR-0013](../decisions/0013-caching.md). Background:
+[caching](../learn/caching.md).
+
 ## Failure behaviour
 
-The API starts and serves the legal catalog with Qdrant, Redis or the Gemini key missing; `/search` then answers 503. `/health`
+The API starts and serves the legal catalog with Qdrant, Redis or the Gemini key missing. Without Qdrant `/search` answers 503; without Redis it searches every
+time, and `bl_cache_requests_total{result="error"}` goes up. `/health`
 always answers 200 and reports each dependency as `up`/`down` (or `configured`/`missing` for Gemini).
 Admin login without `BL_AUTH__ADMIN_PASSWORD` is a 503 that names the variable.
 
@@ -123,8 +135,8 @@ until Phase 7–8. Visual rules: [`design-system/lawai/MASTER.md`](../../design-
 ## Target pipeline (Phases 1–9)
 
 ```text
-query → guardrails (injection, scope) → exact cache → query understanding (fast path for
-"section 302 IPC", follow-up rewrite, pre-filters) → semantic cache → embed (cached) →
+query → guardrails (injection, scope) → query understanding (fast path for "section 302 IPC",
+follow-up rewrite, pre-filters) → caches (answer, result, similar question) → embed (cached) →
 Qdrant dense + BM25 sparse in parallel, pre-filtered → RRF fusion → rerank (by policy) →
 small-to-big expansion → evidence gate (LOW never calls the LLM) → streamed Gemini answer →
 citation audit → answer cache

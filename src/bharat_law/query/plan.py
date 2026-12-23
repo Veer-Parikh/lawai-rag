@@ -1,6 +1,7 @@
 """From a question to a plan: clean it, read what it names, decide what it wants and which way to go.
 
-    clean -> entities -> intent (rules, then the nearest centroid) -> follow-up rewrite -> filters -> route -> extra searches
+    clean -> entities -> intent (rules, then the nearest centroid) -> follow-up rewrite -> filters -> route
+    widen: other wordings and an invented passage to search for as well; only for questions that no cache can answer
 
 Most questions need rules only. The embedding model is asked about wording, the LLM about follow-ups in a session.
 """
@@ -9,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import numpy as np
@@ -80,7 +81,7 @@ class Planner:
                 intent, reason = await self._complete(draft, given, history)
             decided_by = "rules"
             if intent is None:
-                intent, decided_by = await self._by_wording(draft.text)
+                intent, decided_by = await self._by_wording(standard(draft.text))  # the text that is searched, so the model runs once
             if reason is None and intent == "exact_lookup" and draft.entities.bare_section:
                 reason = _WHICH_ACT
             if reason is None and draft.entities.either:
@@ -102,14 +103,13 @@ class Planner:
             dated = any(s.name in ("date", "years") for s in draft.steps)
             if dated and draft.entities.words and not draft.entities.cases:  # the filter has the date; as words it only misleads the ranking
                 wording = standard(draft.entities.dates.topic)
-            variants, passage = await self._extras(draft, wording) if route == "search" else ((), None)
             if session and not reason:
                 self.sessions.add(session, standard(draft.text))
             for key, value in {"intent": intent, "route": route, "decided_by": decided_by}.items():
                 span.set_attribute(key, value)
         return QueryPlan(raw_hash=question_hash(question), text=wording, cited=draft.entities.provisions, unknown_act=draft.entities.unknown_act,
                          filters=law, search_filters=judgments, intent=intent, decided_by=decided_by, route=route, entities=draft.entities,
-                         variants=variants, passage=passage, steps=tuple(draft.steps), warnings=tuple(draft.warnings), doubts=tuple(draft.doubts), reason=reason)
+                         steps=tuple(draft.steps), warnings=tuple(draft.warnings), doubts=tuple(draft.doubts), reason=reason)
 
     async def _complete(self, draft: _Draft, filters: SearchFilters, history: Sequence[str]) -> tuple[Intent | None, str | None]:
         """Make a follow-up complete. Returns its intent, and a reason when the user has to do it."""
@@ -198,24 +198,31 @@ class Planner:
         draft.steps.append(Step("date", spell(day)))
         return given.model_copy(update={"as_of": day}), None
 
-    async def _extras(self, draft: _Draft, wording: str) -> tuple[tuple[str, ...], str | None]:
+    async def widen(self, plan: QueryPlan) -> QueryPlan:
+        """Add what multi-query and HyDE find to search for. This costs LLM calls, so it comes after the caches."""
+        if plan.route != "search" or not (self._flags.multi_query or self._flags.hyde):
+            return plan
+        steps, warnings = list(plan.steps), list(plan.warnings)
+
         async def attempt(name: str, wanted: bool, call: Callable[[], Awaitable[tuple[str, ...]]]) -> tuple[str, ...]:
             if not wanted:
                 return ()
             try:
                 found = await call()
             except TransformFailed as exc:
-                draft.warnings.append(f"Searched without the extra wording: {exc}")
+                warnings.append(f"Searched without the extra wording: {exc}")
                 return ()
-            draft.steps += [Step(name, text) for text in found]
+            steps.extend(Step(name, text) for text in found)
             return found
 
         async def passage() -> tuple[str, ...]:
-            return (await self._transforms.invented_passage(wording),)
+            return (await self._transforms.invented_passage(plan.text),)
 
-        variants, invented = await asyncio.gather(
-            attempt("multi_query", self._flags.multi_query, lambda: self._transforms.other_wordings(wording, self._limits.rewrites)),
-            attempt("hyde", self._flags.hyde, passage))
-        return variants, invented[0] if invented else None
+        with stage("query.widen"):
+            variants, invented = await asyncio.gather(
+                attempt("multi_query", self._flags.multi_query, lambda: self._transforms.other_wordings(plan.text, self._limits.rewrites)),
+                attempt("hyde", self._flags.hyde, passage))
+        return replace(plan, variants=variants, passage=invented[0] if invented else None, steps=tuple(steps), warnings=tuple(warnings),
+                       partial=len(warnings) > len(plan.warnings))
 
 

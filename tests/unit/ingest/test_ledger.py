@@ -1,3 +1,8 @@
+import sqlite3
+import time
+
+import pytest
+
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
 
 
@@ -31,3 +36,32 @@ def test_done_keys_and_forget(ledger):
     assert ledger.done_keys("upsert") == {"a@chunks_v1": "1", "a@chunks_v2": "2"}
     ledger.forget("upsert", "@chunks_v1")
     assert ledger.done_keys("upsert") == {"a@chunks_v2": "2"} and ledger.done_keys("embed") == {"a@chunks_v1": "3"}
+
+
+def test_the_state_changes_with_chunks_and_points_and_nothing_else(ledger):
+    states = [ledger.state()]
+    for stage in ("chunk", "upsert"):
+        for _ in range(2):  # done again: the text may be another
+            ledger.mark("a", stage, "ok", sha256="1")
+            states.append(ledger.state())
+    ledger.forget("upsert", "a")
+    states.append(ledger.state())
+    assert len(set(states)) == len(states)
+    for stage in ("fetch", "normalize", "embed"):  # these change nothing that a search reads
+        ledger.mark("a", stage, "ok")
+    assert ledger.state() == states[-1] == StageLedger(ledger.path).state()
+
+
+def test_a_question_does_not_wait_for_a_job_that_holds_the_ledger(tmp_path):
+    """Jobs wait a minute for each other. The cache asks for the state with every question, and can do without it."""
+    path = tmp_path / "ledger.sqlite3"
+    StageLedger(path).mark("a@v1", "chunk", "ok")
+    reader, job = StageLedger(path, wait_s=.1), sqlite3.connect(path, isolation_level=None)
+    job.execute("BEGIN EXCLUSIVE")
+    started = time.perf_counter()
+    with pytest.raises(sqlite3.OperationalError):
+        reader.state()
+    assert time.perf_counter() - started < 5
+    job.execute("ROLLBACK")
+    job.close()
+    assert reader.state()

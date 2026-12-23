@@ -48,7 +48,8 @@ Markers: `infra` (needs the compose stack), `network` (needs the internet), `slo
 | Auth | `unit/test_auth`, `integration/test_auth_admin` |
 | API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api`, `test_rate_limit`, `test_privacy` (no query text in spans, access logs or error logs) |
 | Docs and infra config | `unit/test_readme` (README commands and links exist; no retired setup), `unit/test_compose` (ports bound to 127.0.0.1; default URLs use IPv4 loopback) |
-| Infra (`-m infra`) | `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis) |
+| Caching | `unit/cache/test_keys` (labelled pairs: what may share an answer), `test_store` (outages; with a small server behind a real socket: a silent Redis, one that writes to disk, one that takes the place of another), `test_embedding`, `test_results`, `test_semantic`, `test_search` (when a stored result is used) |
+| Infra (`-m infra`) | `integration/test_cache_infra` (the vector index, expiry, a lost index, more questions than connections), `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis) |
 
 ## Known state (2026-12-21, end of Phase 0, after the final-review fixes)
 

@@ -9,10 +9,11 @@ import asyncio
 import math
 from collections.abc import Awaitable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import redis.asyncio as aioredis
 from qdrant_client import AsyncQdrantClient
+from redis.exceptions import RedisError, ResponseError
 
 from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
@@ -28,6 +29,23 @@ class Clients:
     redis: aioredis.Redis
 
 
+class WritesToDisk(RedisError):
+    """This Redis would put on a disk what it is given, or does not say whether it does. It gets nothing: what we keep there comes from questions (rule R5)."""
+
+
+async def _only_in_memory(connection: Any) -> None:
+    """Runs on every new connection, so a Redis that takes the place of another one is checked too, also when nobody noticed the change."""
+    await connection.on_connect()
+    await connection.send_command("CONFIG", "GET", "save", "appendonly")
+    try:
+        reply = await connection.read_response()
+    except ResponseError as exc:
+        raise WritesToDisk("Redis does not say whether it writes to a disk") from exc
+    pairs = reply.items() if isinstance(reply, dict) else zip(reply[::2], reply[1::2], strict=True)  # depends on the version of the protocol
+    if {bytes(name): bytes(value) for name, value in pairs} != {b"save": b"", b"appendonly": b"no"}:
+        raise WritesToDisk("Redis is set up to write to a disk (save, appendonly)")
+
+
 async def open_clients(settings: Settings) -> Clients:
     qdrant = AsyncQdrantClient(
         url=settings.qdrant.url,
@@ -37,8 +55,11 @@ async def open_clients(settings: Settings) -> Clients:
         check_compatibility=False,  # the version check is a network call; keep construction offline
         cloud_inference=True,  # Qdrant itself turns BM25 texts into vectors (see retrieval/qdrant_store.py)
     )
-    redis = aioredis.Redis.from_url(settings.redis.url, max_connections=settings.redis.max_connections)
-    return Clients(qdrant=qdrant, redis=redis)
+    # When all connections are in use, this pool waits for one (up to 20 s). The default pool raises an error, and that looks like an outage.
+    pool = aioredis.BlockingConnectionPool.from_url(
+        settings.redis.url, max_connections=settings.redis.max_connections, redis_connect_func=_only_in_memory,
+        socket_timeout=settings.redis.timeout_s, socket_connect_timeout=settings.redis.timeout_s)
+    return Clients(qdrant=qdrant, redis=aioredis.Redis.from_pool(pool))
 
 
 async def close_clients(clients: Clients) -> None:

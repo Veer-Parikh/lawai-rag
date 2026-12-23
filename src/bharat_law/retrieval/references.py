@@ -57,6 +57,7 @@ class Cited:
     answer: Answer | None
     citations: tuple[Citation, ...]
     warnings: tuple[str, ...]
+    partial: bool = False  # a text could not be read; it may be there next time
 
 
 def _letters(text: str) -> str:
@@ -271,7 +272,7 @@ class Citer:
         warnings = [f"No source record for {'; '.join(missing)}: publisher and link are not shown."] if missing else []
         if unread:
             warnings.append(f"The text of {'; '.join(unread)} could not be read again: its page is not shown.")
-        return Cited([replace(e, citation=n) for n, e in enumerate(evidence, start=1)], answer, tuple(citations), tuple(warnings))
+        return Cited([replace(e, citation=n) for n, e in enumerate(evidence, start=1)], answer, tuple(citations), tuple(warnings), partial=bool(unread))
 
     def _of(self, item: Evidence, number: int, record: DocumentRecord | None, wanted: set[str], clauses: Sequence[str]) -> tuple[Citation, bool]:
         """The citation, and whether the document's text could be read to find the page."""

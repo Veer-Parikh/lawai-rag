@@ -106,7 +106,7 @@ def _show(query: SmokeQuery, plan: QueryPlan, result: RetrievalResult, problems:
 async def run(settings: Settings, queries: Sequence[SmokeQuery], *, repeat: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     crosswalk = CrosswalkStore(settings.paths.state_dir / "crosswalk.sqlite3")
     clients = await open_clients(settings)
-    retriever = Retriever(clients.qdrant, settings, crosswalk=crosswalk.all)
+    retriever = Retriever(clients.qdrant, settings, crosswalk=crosswalk.all, crosswalk_state=crosswalk.state)
     planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: make_llm(settings, purpose="api"))
     rows: list[dict[str, Any]] = []
     timings: dict[str, list[float]] = {}
@@ -119,6 +119,7 @@ async def run(settings: Settings, queries: Sequence[SmokeQuery], *, repeat: int)
             for turn in range(repeat):
                 started = time.perf_counter()
                 plan = await planner.plan(query.query, filters=query.filters, session=session if query.after else None)
+                plan = await planner.widen(plan)
                 planned = (time.perf_counter() - started) * 1000
                 result = await retriever.retrieve(plan)
                 spent = {"plan (LLM)" if query.after else "plan": planned, **result.timings_ms}

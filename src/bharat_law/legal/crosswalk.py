@@ -207,6 +207,13 @@ class CrosswalkStore:
     def all(self) -> list[CrosswalkRow]:
         return self._rows()
 
+    def state(self) -> str:
+        """Changes with every change of a row; much cheaper than reading them."""
+        if self._memory is not None:
+            return str(self._memory.total_changes)
+        stat = self.path.stat()
+        return f"{stat.st_mtime_ns}-{stat.st_size}"
+
     def get(self, identifier: str) -> CrosswalkRow:
         rows = self._rows("WHERE id = ?", (identifier,))
         if not rows:

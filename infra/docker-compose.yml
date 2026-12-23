@@ -17,7 +17,8 @@ services:
   redis:
     image: redis:8.8.6
     # Caches only: no RDB snapshots and no append-only file, so nothing query-derived reaches disk.
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # The API checks that, and uses no cache otherwise. When the memory is full, the entries that were not used for longest go first.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "127.0.0.1:6379:6379"
     restart: unless-stopped

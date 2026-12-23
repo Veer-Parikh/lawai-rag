@@ -72,7 +72,7 @@ _YEAR_BEFORE_RE = re.compile(r"(?<!\d)((?:18|19|20)\d\d)\s+$")  # "the 1898 CrPC
 _YEARS = {"IPC": {1860}, "CrPC": {1973, 1974}, "IEA": {1872}, "BNS": {2023}, "BNSS": {2023}, "BSA": {2023}, "COI": {1949, 1950}}
 _CODES = [(re.compile(pattern, re.IGNORECASE), code) for pattern, code in _NAMES]
 
-_SECTION = r"(?:u/ss?\.?|sections?|secs?\.?|ss?\.|ss?(?=\s?\d)|§+)\s*(?:nos?\.?\s*|numbers?\s*)?"
+_SECTION = r"(?:u/ss?\.?|sections?|secs?\.?|(?<!\w')ss?(?:\.|(?=\s?\d))|§+)\s*(?:nos?\.?\s*|numbers?\s*)?"  # "she's 16" is no section
 _ARTICLE = r"(?:articles?|arts?\.?)\s*(?:nos?\.?\s*)?"
 _YEAR = r"(?:18|19|20)\d\d(?!\d)"
 _CLAUSE = r"(?:\s?\((?:\d{1,3}[a-z]?|[a-z]|[ivxl]{2,6})\))"
@@ -93,7 +93,7 @@ _RANGE_RE = re.compile(rf"{_RANGE}(?:{_SECTION}|{_ARTICLE})?", re.IGNORECASE)
 _NOT_A_SUFFIX = {"st", "nd", "rd", "th", "am", "pm", "kg", "km", "cr", "yr", "rs", "mg", "gm"}
 
 _TO_ACT_RE = re.compile(r"\s*,?\s*\(?(?:(?:of|in|under)\s+)?(?:the\s+)?", re.IGNORECASE)
-_FROM_ACT_RE = re.compile(rf"[\s,:()-]*(?:{_YEAR}[\s,:()-]*)?(?:nos?\.?\s*|numbers?\s*|#\s*)?", re.IGNORECASE)
+_FROM_ACT_RE = re.compile(rf"[\s,:()-]*(?:act\b[\s,:()-]*)?(?:{_YEAR}[\s,:()-]*)?(?:nos?\.?\s*|numbers?\s*|#\s*)?", re.IGNORECASE)
 _OWN_NUMBER_RE = re.compile(rf"[\s,:()-]*(?:{_YEAR}[\s,:()-]*)?(?:{_SECTION})?(?!{_YEAR})\d", re.IGNORECASE)  # "302 IPC 103 BNS"
 _TOWARDS_RE = re.compile(r"\b(?:in|under|by|to|into)\s+(?:the\s+)?$", re.IGNORECASE)
 _LABEL_BEFORE_RE = re.compile(
@@ -144,8 +144,15 @@ def _close_up(question: str) -> str:
     return _clauses_in_words(question)
 
 
-_UNSURE_RE = re.compile(rf"{_ACT}\s*(?:{_SECTION})?(\d{{1,3}}) a\s+(\w+)", re.IGNORECASE)
-_ARTICLE_A_RE = re.compile(r"\b(?:is|was|as)\b", re.IGNORECASE)  # "is IPC 302 a bailable offence?"
+# A lone "a" after a section: its letter, as many people type it, or an article. Without an Act or "section", only a number of three digits counts.
+_LONE_A_RE = re.compile(rf"(?:{_ACT}\s*(?:{_SECTION})?|(?<!\w){_SECTION}|(?P<bare>(?<![\w./₹-])(?=\d{{3}}\b)))(?P<number>\d{{1,3}}) a\b(?:\s+(?P<next>\w+))?",
+                        re.IGNORECASE)
+# "bribe of 5 cr pc act": five crore rupees and the Prevention of Corruption Act, or section 5 of the CrPC?
+_CRORE_RE = re.compile(rf"(?P<section>(?<!\w){_SECTION})?(?<![\w.])(?P<number>\d{{1,3}}) cr\.? p\.? ?c\.? act\b", re.IGNORECASE)
+_ARTICLE_A_RE = re.compile(r"(?<!\bwhat )\b(?:is|was|as)\b", re.IGNORECASE)  # "is IPC 302 a bailable offence?", but not "what is IPC 498 a"
+_NO_NOUN_RE = re.compile(r"\s+(?:non-?\s?)?\w+able\b(?!\s+(?:offen[cs]e|crime|section|case|one)\b)", re.IGNORECASE)  # "is 304 a bailable?": an article needs a noun
+_NEEDS_NO_ARTICLE = {"in", "of", "under", "for", "on"}
+_NEEDS_ARTICLE = {"day", "week", "month", "year", "hour", "night", "while", "few", "long", "person", "head", "piece", "kg", "kilo", "gram"}  # "500 a day", "a year ago"
 
 
 @dataclass(frozen=True)
@@ -286,10 +293,17 @@ def read_citations(text: str, *, adjacent_only: bool = False) -> Citations:
         unsure = unsure or read.unsure
         notes += [read.note] if read.note else []
         cut.append(group.span())
-    if letter := _UNSURE_RE.search(text):
+    for letter in _LONE_A_RE.finditer(text):
+        word, number = (letter["next"] or "").lower(), letter["number"]
+        if word in _NEEDS_ARTICLE or letter["bare"] is not None and _LABEL_BEFORE_RE.search(text[max(0, letter.start() - _LABEL_WINDOW):letter.start()]):
+            continue
         unsure = True
-        if letter[2].lower() in ("in", "of", "under", "for", "on") or not _ARTICLE_A_RE.search(text, 0, letter.start()):
-            notes.append(f"It is not clear whether section {letter[1]} or {letter[1]}A is meant.")
+        if word in _NEEDS_NO_ARTICLE or _NO_NOUN_RE.match(text, letter.end("number") + len(" a")) or not _ARTICLE_A_RE.search(text, 0, letter.start()):
+            notes.append(f"It is not clear whether section {number} or {number}A is meant.")
+    for amount in _CRORE_RE.finditer(text):
+        if not amount["section"]:
+            unsure = True
+            notes.append(f"It is not clear whether {amount['number']} crore or section {amount['number']} of the CrPC is meant.")
     rest = _without(text, cut)
     left = list(re.finditer(r"\w*\d\w*", rest))
     stray = tuple(m[0] for m in left if not _LABEL_BEFORE_RE.search(rest[max(0, m.start() - _LABEL_WINDOW):m.start()])

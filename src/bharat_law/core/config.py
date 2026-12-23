@@ -186,6 +186,15 @@ class QdrantSettings(BaseModel):
 class RedisSettings(BaseModel):
     url: str = "redis://127.0.0.1:6379/0"
     max_connections: int = 20
+    timeout_s: float = Field(default=0.5, gt=0)  # a cache that takes longer than this does not help
+
+
+class CacheSettings(BaseModel):
+    """How long answers are kept (Phase 6). Which layers run is a flag: ``Flags.cache``."""
+
+    ttl_s: int = Field(default=86_400, ge=1)  # results, and the questions that lead to them
+    vector_ttl_s: int = Field(default=604_800, ge=1)  # vectors of questions depend on the model only
+    pause_s: float = Field(default=10.0, ge=0)  # after an outage Redis is left alone for so long
 
 
 class TracingSettings(BaseModel):
@@ -227,6 +236,7 @@ class Settings(BaseSettings):
     index: IndexSettings = IndexSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
     query: QuerySettings = QuerySettings()
+    cache: CacheSettings = CacheSettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()
 

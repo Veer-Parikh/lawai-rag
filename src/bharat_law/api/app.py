@@ -26,6 +26,7 @@ from bharat_law.api.routers import (
     metrics,
     search,
 )
+from bharat_law.cache.search import Caches
 from bharat_law.core.clients import close_clients, open_clients
 from bharat_law.core.config import Settings, config_hash, get_settings
 from bharat_law.core.logging import configure_logging, get_logger
@@ -45,8 +46,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         configure_logging()
         setup_tracing(settings)
         app.state.clients = await open_clients(settings)
-        retriever = app.state.retriever = Retriever(app.state.clients.qdrant, settings,
-                                                    crosswalk=lambda: crosswalk_store(settings).all())
+        caches = app.state.caches = Caches(app.state.clients.redis, settings)
+        retriever = app.state.retriever = Retriever(app.state.clients.qdrant, settings, vectors=caches.vectors,
+                                                    crosswalk=lambda: crosswalk_store(settings).all(),
+                                                    crosswalk_state=lambda: crosswalk_store(settings).state())
         app.state.planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: make_llm(settings, purpose="api"))
         watch = (asyncio.create_task(changes.periodic_watch(settings))
                  if settings.sources.watch_interval_hours > 0 else None)
