@@ -1,4 +1,5 @@
 import json
+import time
 from datetime import date
 from pathlib import Path
 
@@ -97,7 +98,7 @@ def test_letters_after_a_section_number(text, expected):
     ("s. 65 B(4) of the Evidence Act", ["act:IEA:s65B(4)"]), ("Section 357-\nA Cr.P.C.", ["act:CrPC:s357A"]),
     ("u/s 364- \nA/384 IPC", ["act:IPC:s364A", "act:IPC:s384"]),  # the hyphen ends the line
     ("Section 376 \nAB, IPC", ["act:IPC:s376AB"]), ("s. 171 A(b) of the Indian Penal Code", ["act:IPC:s171A(b)"]),
-    ("Section 376 D (2) IPC", ["act:IPC:s376"]),  # not 376(2)
+    ("Section 376 D (2) IPC", ["act:IPC:s376"]), ("Section 376 \nH(2) IPC", ["act:IPC:s376"]),  # not 376(2)
     ("u/s 304 \nB (part-II) IPC", ["act:IPC:s304"]), ("Section 304 B (Part II) IPC", ["act:IPC:s304"]),  # B is from the margin: 304B has no parts
     ("Sections 302 and 307 \nB read with 149 of the Indian Penal Code", ["act:IPC:s302", "act:IPC:s307", "act:IPC:s149"]),
     ("Section 498Aof IPC", ["act:IPC:s498A"]), ("u/s. 120BIPC", ["act:IPC:s120B"]), ("Section 302 \nDIPC", ["act:IPC:s302"]),  # a lost space
@@ -210,12 +211,30 @@ def test_a_recent_judgment_that_mentions_the_code_of_1898_means_the_code_of_1973
     ("Penal \nCode, 1860: ss. 302, 34\nEvidence Act, 1872: s. 27", ["act:IPC:s302", "act:IPC:s34", "act:IEA:s27"]),
     ("Negotiable Instruments Act, 1881: s.138 - Code of Criminal Procedure, 1973: s.482", ["act:CrPC:s482"]),
     ("Evidence Act, 1872, Section 71 of IPC", ["act:IPC:s71"]), ("the Arms Act, 1959, Section 302 IPC", ["act:IPC:s302"]),
-    ("By the Constitution (102nd Amendment) Act, 2018, Article 340 of it", ["act:COI:a340"]), ("Limitation Act, 1963: Article 113 - Constitution", []),
+    ("By the Constitution (102nd Amendment) Act, 2018, Article 340 was changed", ["act:COI:a340"]), ("Limitation Act, 1963: Article 113 - Constitution", []),
     ("Penal Code, 1860, Section 25 of the Arms Act", []), ("Evidence Act, 1872. Section 315 Cr.P.C.", ["act:CrPC:s315"]),
     ("He was charged under the Penal Code, 1860. Section 25 was added later.", []),  # a new sentence
+    # words right after the section that name an Act are stronger than the Act before it
+    ("Penal Code, 1860, Section 313, Cr.P.C.", ["act:CrPC:s313"]), ("Penal Code, 1860, Section 482 Cr.P.C., 1973 is invoked", ["act:CrPC:s482"]),
+    ("the Indian Penal Code, 1860, Section 438 (2) Cr.P.C.", ["act:CrPC:s438"]), ("Evidence Act, 1872, Section 302 IPC, 1860", ["act:IPC:s302"]),
+    ("Penal Code, 1860, Section 25 Arms Act", []), ("Penal Code, 1860, Sections 20, 29 NDPS", []), ("Penal Code, 1860, section 5 of the said Act", []),
+    # two Acts for one list
+    ("Terrorist and Disruptive Activities Act, 1987-Sec. 24(4)(b) read with Section 167(2) Cr.P.C.", []),
+    ("Penal Code, 1860: Section 302 read with Section 34 IPC", ["act:IPC:s302", "act:IPC:s34"]),
 ])
 def test_an_act_with_its_year_stands_before_its_sections(text, expected):
     assert extract_cited_sections(text) == expected
+
+
+def test_the_first_letter_of_fir_is_not_a_letter_of_the_section():
+    assert extract_cited_sections("Criminal Procedure Code, 1973: Section 154-F.I.R.-Delay") == ["act:CrPC:s154"]
+    assert extract_cited_sections("Penal Code, 1860: Section 304-A. The driver") == ["act:IPC:s304A"]
+
+
+def test_blank_space_does_not_slow_the_reader_down():
+    started = time.perf_counter()
+    assert extract_cited_sections("Penal Code, 1860: Section 302" + " \n" * 50_000) == ["act:IPC:s302"]
+    assert time.perf_counter() - started < 5  # it took minutes
 
 
 def test_which_judgments_cite_a_criminal_act():

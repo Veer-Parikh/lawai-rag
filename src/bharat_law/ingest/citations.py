@@ -82,7 +82,10 @@ _OTHER_NAME_RE = re.compile(r"(?!(?:Act|Code|Constitution|Sanhita|Adhiniyam|Ordi
 _BOUNDARY_RE = re.compile(r";|\.\s+(?!(?:Act|Code)\b)(?=[A-Z][a-z])|\n\s*\n")
 # Headnotes name the Act first: "Penal Code, 1860 – s.302", "Penal Code, 1860: Section 302", "Penal Code, 1860, Section 302"
 _HEADNOTE_RE = re.compile(r"(?:(?:,?\s*\(?\d{4}\)?)?\s*[–—-]|,?\s*\(?\d{4}\)?\s*[:,])\s*$")
-_WITH_YEAR_RE = re.compile(r",?\s*\(?\d{4}")
+# "Evidence Act, 1872" begins the next headnote, "IPC, 1860" does not: headnotes write the name in full
+_FULL_NAME_RE = re.compile(r"[A-Za-z]{5}")
+_YEAR_RE = re.compile(r",?\s*\(?\d{4}")
+_GAP_RE = re.compile(r"(?:\s?\(\w{1,4}\))*[\s,]*")
 
 # "498 A IPC", "120 B read with", but not "304 A person" or "302 I.P.C."; nor "304 B (Part II)": section 304 has two parts, 304B has none
 _SPACED_LETTER = (r"\s{0,2}-?\s{0,2}(?-i:[A-H]{1,2})(?=\s*(?:$|[,/&);]|\((?!part)|(?:of|and|or|read)\b|r/w|"
@@ -90,7 +93,7 @@ _SPACED_LETTER = (r"\s{0,2}-?\s{0,2}(?-i:[A-H]{1,2})(?=\s*(?:$|[,/&);]|\((?!part
 # "364-" at the end of a line and "A" on the next: 364A. One letter alone on the next line comes from the margin, and " - A" is a dash.
 _WRAPPED_RE = re.compile(r"\d-\s*\n")
 _NOT_ITS_LETTER_RE = re.compile(r"\d(?:[^\S\n]*\n\s*|\s+-\s+)[A-H]$")
-_NUM = r"\d{1,8}(?!\d)(?:-?(?-i:[A-Z]{1,2}|[a-e])(?![A-Za-z])|" + _SPACED_LETTER + r")?(?:\(\d{1,3}[A-Za-z]?\))*(?:\([a-z]{1,4}\))*"
+_NUM = r"\d{1,8}(?!\d)(?:-?(?-i:(?!F\.\w[.,])[A-Z]{1,2}|[a-e])(?![A-Za-z])|" + _SPACED_LETTER + r")?(?:\(\d{1,3}[A-Za-z]?\))*(?:\([a-z]{1,4}\))*"
 _SEC_KEYWORD = r"(?:u/ss?\.?|sections?|secs?\.?|ss\.|s\.)"
 _JOIN = r"\s*(?:/|,|&|\band\b|\bor\b|\bread\s+with\b|\br/w\b)\s*(?:" + _SEC_KEYWORD + r"\s*)?"
 _SECTION_GROUP_RE = re.compile(r"(?<![A-Za-z])" + _SEC_KEYWORD + r"\s*" + _NUM + r"(?:" + _JOIN + _NUM + r")*",
@@ -101,6 +104,7 @@ _ARTICLE_GROUP_RE = re.compile(
     re.IGNORECASE,
 )
 _NUM_RE = re.compile(_NUM)
+_SEC_KEYWORD_RE = re.compile(r"(?<![A-Za-z])" + _SEC_KEYWORD, re.IGNORECASE)
 # "302134" is 302/34 and "3021149" is 302/149. But "302149" has lost its slash altogether, and is not 302/49.
 _LOST_SLASH_RE = re.compile(r"(\d{3})1(34|[1-9]\d{2,3}[A-Z]{0,2})")
 # The Code of Criminal Procedure with a year: "Cr.P.C., 1973", "Code of Criminal Procedure (Act V of 1898)"
@@ -167,18 +171,27 @@ def _act_of_headnote(text: str, start: int) -> str | None:
 
 
 def _named_right_after(text: str, end: int) -> bool:
-    """Whether an Act follows directly: "section 302 IPC", "section 71 of the Evidence Act". An Act with its year begins the next headnote."""
-    of_phrase = _OF_PHRASE_RE.match(text, end)
-    if of_phrase:
-        return bool(_ALIAS_RE.match(text, of_phrase.end()) or _OTHER_NAME_RE.match(text, of_phrase.end()))
-    alias = _ALIAS_RE.search(text, end, end + _AFTER_WINDOW)
-    return alias is not None and not text[end:alias.start()].strip() and not _WITH_YEAR_RE.match(text, alias.end())
+    """Whether the next words say whose section it is: "section 302 IPC", "section 71 of the Evidence Act", "section 5 of the said Act".
+    A full name with its year begins the next headnote instead."""
+    window = text[end:end + _AFTER_WINDOW]
+    if _OF_PHRASE_RE.match(window):
+        return True
+    gap = _GAP_RE.match(window)
+    at = gap.end() if gap else 0
+    name = _ALIAS_RE.match(window, at) or _GENERIC_ACT_RE.match(window, at) or _OTHER_SHORT_NAME_RE.match(window, at)
+    if name is None:
+        return False
+    return not (_FULL_NAME_RE.search(name[0]) and _YEAR_RE.match(window, name.end()))
 
 
 def _act_for(text: str, start: int, end: int) -> str | None:
     headnote = _act_of_headnote(text, start)
-    if headnote is not None and not _named_right_after(text, end):
-        return headnote or None
+    if headnote is not None:
+        if not _named_right_after(text, end):
+            return headnote or None
+        after = _code_after(text, end)
+        one_list = len(_SEC_KEYWORD_RE.findall(text, start, end)) < 2  # not "Arms Act, 1959 – s.25 read with s.302 IPC"
+        return after or None if one_list or after == headnote else None
     after = _code_after(text, end)
     if after is not None:
         return after or None
@@ -213,9 +226,9 @@ def _sections(code: str, group: str) -> list[str]:
     for label in _NUM_RE.findall(group):
         spelled, bracket, clauses = label.partition("(")
         number = re.sub(r"[\s-]", "", spelled).upper()
-        if re.search(r"\s", spelled) and not bracket and not _WRAPPED_RE.search(spelled) and (
-                number not in _SPACED_SECTIONS.get(code, ()) or _NOT_ITS_LETTER_RE.search(spelled)):
-            number = number.rstrip(ascii_uppercase)
+        listed = number in _SPACED_SECTIONS.get(code, ()) or bracket or _WRAPPED_RE.search(spelled)
+        if re.search(r"\s", spelled) and (not listed or _NOT_ITS_LETTER_RE.search(spelled)):
+            number, bracket, clauses = number.rstrip(ascii_uppercase), "", ""  # the clause is one of the section with the letter
         joined = _LOST_SLASH_RE.fullmatch(number)
         parts = joined.groups() if joined else (number,)
         sections = [section for part in parts if (section := _section(code, part))]
