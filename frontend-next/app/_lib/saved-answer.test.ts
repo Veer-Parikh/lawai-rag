@@ -62,8 +62,8 @@ test("a whole schedule does not outgrow what the service accepts", () => {
   assert.equal(saved.found?.evidence[0].trimmed, true);
 });
 
-test("an unknown status keeps its own name and is not coloured as a known one", () => {
-  assert.deepEqual(statusLabel("on_hold"), { label: "On hold", tone: "muted" });
+test("an unknown status keeps its own name and does not look like a known one", () => {
+  assert.deepEqual(statusLabel("on_hold"), { label: "On hold", sign: "asking" });
   assert.equal(statusLabel(null).label, "Status not known");
   assert.equal(isWithdrawn("repealed"), true);
   assert.equal(isWithdrawn("undated"), false);

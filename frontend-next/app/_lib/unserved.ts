@@ -12,8 +12,8 @@ export type Unserved = {
 
 export const UNSERVED = {
   answers: {
-    title: "Written answers are not available yet",
-    what: "Research finds the law, quotes it and says how far it supports your question. It does not write an answer in prose.",
+    title: "Answers in prose are not available yet",
+    what: "Ask finds the law, quotes it word for word and says how far it supports your question. It does not write an answer of its own.",
     routes: ["POST /chat"],
     meanwhile: { text: "Section lookups, comparisons and dates are answered in full from the records." },
   },
@@ -39,8 +39,8 @@ export const UNSERVED = {
     routes: ["GET /admin/review", "PATCH /admin/review/{id}", "POST /admin/review/{id}/promote"],
     meanwhile: {
       text: "The correspondences between the old and the new law can be checked now, row by row.",
-      href: "/crosswalk",
-      link: "Check the crosswalk",
+      href: "/codes",
+      link: "Check them in Codes",
     },
   },
   analytics: {

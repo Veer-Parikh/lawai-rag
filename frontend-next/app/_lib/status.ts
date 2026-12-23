@@ -1,43 +1,47 @@
-// How a status is named and which signal colour stands beside the name. The status itself always comes from the API.
+// How a status is named and which sign stands beside the name (_components/Sign.tsx). The status itself always comes from
+// the API.
 
 import type { LegalStatus, Relation, SearchResponse } from "../api.ts";
 
-export type Tone = "ok" | "warn" | "bad" | "ink" | "muted";
-type Label = { label: string; tone: Tone };
+export type Sign =
+  | "full" | "half" | "open" | "dashed" | "barred" | "crossed" | "asking" // a state
+  | "square" | "frame" // a kind of source; also a section that was reworded, or kept
+  | "added" | "gone"; // a section that is new, or was dropped
+type Label = { label: string; sign: Sign };
 
 const STATUS: Record<LegalStatus, Label> = {
-  in_force: { label: "In force", tone: "ok" },
-  partly_in_force: { label: "Partly in force", tone: "warn" },
-  not_in_force: { label: "Not brought into force", tone: "warn" },
-  not_yet_in_force: { label: "Not yet in force", tone: "warn" },
-  repealed: { label: "Repealed", tone: "bad" },
-  struck_down: { label: "Struck down", tone: "bad" },
-  undated: { label: "Dates not recorded", tone: "warn" },
-  superseded: { label: "Superseded", tone: "warn" },
-  notified: { label: "Notified", tone: "ink" },
-  enacted: { label: "Enacted", tone: "ink" },
-  consolidated_text: { label: "Consolidated text, no dated versions", tone: "muted" },
-  notification: { label: "Gazette notification", tone: "ink" },
-  judgment: { label: "Judgment", tone: "ink" },
-  explanatory: { label: "Explanatory, not the law", tone: "muted" },
+  in_force: { label: "In force", sign: "full" },
+  partly_in_force: { label: "Partly in force", sign: "half" },
+  not_in_force: { label: "Not brought into force", sign: "dashed" },
+  not_yet_in_force: { label: "Not yet in force", sign: "dashed" },
+  repealed: { label: "Repealed", sign: "barred" },
+  struck_down: { label: "Struck down", sign: "crossed" },
+  undated: { label: "Dates not recorded", sign: "asking" },
+  superseded: { label: "Superseded", sign: "barred" },
+  notified: { label: "Notified", sign: "open" },
+  enacted: { label: "Enacted", sign: "open" },
+  consolidated_text: { label: "Consolidated text, no dated versions", sign: "frame" },
+  notification: { label: "Gazette notification", sign: "square" },
+  judgment: { label: "Judgment", sign: "square" },
+  explanatory: { label: "Explanatory, not the law", sign: "frame" },
 };
 
 /** A status this page does not know is shown by its own name, never as one it does know. */
 export function statusLabel(status: string | null | undefined): Label {
-  if (!status) return { label: "Status not known", tone: "muted" };
-  return STATUS[status as LegalStatus] ?? { label: status.replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase()), tone: "muted" };
+  if (!status) return { label: "Status not known", sign: "asking" };
+  return STATUS[status as LegalStatus] ?? { label: status.replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase()), sign: "asking" };
 }
 
 const WITHDRAWN = new Set(["repealed", "struck_down", "not_in_force", "not_yet_in_force"]);
 
-/** Law that does not apply on the date asked is printed on grey paper. */
+/** Law that does not apply on the date asked is printed on concrete. */
 export const isWithdrawn = (status: string | null | undefined) => !!status && WITHDRAWN.has(status);
 
 export const RELATION: Record<Relation, Label> = {
-  equivalent: { label: "Equivalent", tone: "ink" },
-  modified: { label: "Modified", tone: "warn" },
-  omitted: { label: "Not carried over", tone: "bad" },
-  new: { label: "New", tone: "ok" },
+  equivalent: { label: "Equivalent", sign: "frame" },
+  modified: { label: "Modified", sign: "square" },
+  omitted: { label: "Not carried over", sign: "gone" },
+  new: { label: "New", sign: "added" },
 };
 
 const AUTHORITY: Record<string, string> = {
@@ -57,28 +61,28 @@ export type Verdict = {
   state: "supported" | "incomplete" | "abstained" | "clarify" | "refused";
   title: string;
   detail: string;
-  tone: Tone;
+  sign: Sign;
 };
 
 /** Shown above every result (rule R3). It speaks of the evidence that was found, never of legal certainty (rule R4). */
 export function verdict({ route, gate, evidence, answer }: Pick<SearchResponse, "route" | "gate" | "evidence" | "answer">): Verdict {
-  if (route === "clarify") return { state: "clarify", title: "One detail is missing", detail: "", tone: "warn" };
-  if (route === "refuse") return { state: "refused", title: "Outside what this tool covers", detail: "", tone: "muted" };
+  if (route === "clarify") return { state: "clarify", title: "One detail is missing", detail: "", sign: "asking" };
+  if (route === "refuse") return { state: "refused", title: "Outside what this tool covers", detail: "", sign: "crossed" };
   if (gate.tier === "LOW" || (evidence.length === 0 && !answer)) {
     return {
       state: "abstained",
       title: "Not enough evidence to answer",
-      detail: evidence.length ? "What was found is kept below so you can judge it. Do not rely on it for this question." : "",
-      tone: "muted",
+      detail: evidence.length ? "What was found is among the sources, so that you can judge it. Do not rely on it for this question." : "",
+      sign: "open",
     };
   }
   if (gate.tier === "HIGH") {
     return {
       state: "supported",
-      title: "Supported by the sources below",
+      title: "Supported by its sources",
       detail: answer ? "" : "These passages match the question well. Read them before you rely on them.",
-      tone: "ok",
+      sign: "full",
     };
   }
-  return { state: "incomplete", title: "Supported, with points to check", detail: "", tone: "warn" };
+  return { state: "incomplete", title: "Supported, with points to check", detail: "", sign: "half" };
 }

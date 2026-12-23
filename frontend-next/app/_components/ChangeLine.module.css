@@ -1,12 +1,13 @@
-.line { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 24px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
-.title { font-weight: 600; overflow-wrap: anywhere; }
-.detail { margin-top: 2px; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
-.line time { color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+.line { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 24px; padding: 13px 0; border-top: 1px solid var(--rule); }
+.line:first-child { border-top: 0; }
+.title { font-size: 17px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.detail { margin-top: 2px; color: var(--ink-2); font-size: 15px; overflow-wrap: anywhere; }
+.line time { color: var(--ink-2); font-size: 15px; white-space: nowrap; }
+.proof { margin-top: 6px; font-size: 15px; }
+.proof summary { width: fit-content; color: var(--ink-2); }
+.proof p { margin-top: 4px; }
 
 @media (max-width: 720px) {
   .line { grid-template-columns: minmax(0, 1fr) auto; }
   .line > div { grid-column: 1 / -1; grid-row: 2; }
 }
-.proof { margin-top: 6px; font-size: 14px; }
-.proof summary { width: fit-content; cursor: pointer; color: var(--ink-2); }
-.proof p { margin-top: 4px; }

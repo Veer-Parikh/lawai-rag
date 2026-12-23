@@ -8,9 +8,8 @@ export type NavItem = {
 };
 
 export const MAIN: NavItem[] = [
-  { href: "/research", label: "Research" },
-  { href: "/crosswalk", label: "Crosswalk", also: ["/compare"] },
-  { href: "/timeline", label: "Timeline" },
+  { href: "/ask", label: "Ask" },
+  { href: "/codes", label: "Codes", also: ["/law"] },
   { href: "/changes", label: "Changes" },
   { href: "/matters", label: "Matters" },
 ];

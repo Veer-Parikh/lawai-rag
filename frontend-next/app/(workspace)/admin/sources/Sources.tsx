@@ -5,21 +5,21 @@ import { mutate as refresh } from "swr";
 import { type ChangeEvent, startSourceCheck } from "../../../api";
 import { KEYS, useSources } from "../../../_lib/data";
 import { dateAndTime } from "../../../_lib/dates";
-import { authorityName, type Tone } from "../../../_lib/status";
+import { authorityName, type Sign } from "../../../_lib/status";
 import { BusyButton, Loading, Problem, Tag } from "../../../_components/basics";
 import { StackTable } from "../../../_components/StackTable";
 import styles from "../admin.module.css";
 import { JobState } from "../JobState";
 
-const LAST: Record<ChangeEvent["outcome"], [string, Tone]> = {
-  new: ["Seen for the first time", "ok"], added: ["Added", "ok"], changed: ["Changed", "warn"], unchanged: ["Unchanged", "muted"], failed: ["Could not be read", "bad"],
+const LAST: Record<ChangeEvent["outcome"], [string, Sign]> = {
+  new: ["Seen for the first time", "full"], added: ["Added", "added"], changed: ["Changed", "square"], unchanged: ["Unchanged", "open"], failed: ["Could not be read", "crossed"],
 };
 const COUNTED: [string, string][] = [["new", "seen for the first time"], ["changed", "changed"], ["unchanged", "unchanged"], ["failed", "could not be read"]];
 
 function Outcome({ event }: { event: ChangeEvent | null }) {
   if (!event) return <span className="muted">Never</span>;
-  const [label, tone] = LAST[event.outcome] ?? [event.outcome, "muted" as const];
-  return <><Tag tone={tone}>{label}</Tag><small>{dateAndTime(event.checked_at)}</small>{event.error && <small className={styles.reason}>{event.error}</small>}</>;
+  const [label, sign] = LAST[event.outcome] ?? [event.outcome, "asking" as const];
+  return <><Tag sign={sign}>{label}</Tag><small>{dateAndTime(event.checked_at)}</small>{event.error && <small className={styles.reason}>{event.error}</small>}</>;
 }
 
 export function Sources() {
@@ -46,11 +46,11 @@ export function Sources() {
     setBusy(false);
   };
 
-  if (!data) return error ? <Problem error={error} retry={() => mutate()} /> : <Loading label="Loading the sources" />;
+  if (!data) return <div className="plane">{error ? <Problem error={error} retry={() => mutate()} /> : <Loading label="Loading the sources" />}</div>;
   const { sources, not_watched: notWatched, interval_hours: hours, job } = data;
   return (
     <>
-      <section aria-labelledby="watched-title">
+      <section className="plane" aria-labelledby="watched-title">
         <div className={styles.sectionHead}>
           <h2 id="watched-title">Watched for changes</h2>
           <BusyButton className="btn btn-small" busy={busy || running} disabled={sources.length === 0} onClick={() => check()}>Check all now</BusyButton>
@@ -77,7 +77,7 @@ export function Sources() {
         />
       </section>
       {notWatched.length > 0 && (
-        <section aria-labelledby="unwatched-title">
+        <section className="plane" aria-labelledby="unwatched-title">
           <h2 id="unwatched-title">Not watched</h2>
           <div className="table-wrap">
             <table className="table">

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CrosswalkRow } from "../api";
 import { ACT } from "../_lib/acts";
 import { shortDate } from "../_lib/dates";
-import { baseSection, type Counterparts, type Mapping, newSide, oldSide, rangeText, refText, sectionHref, type SectionRef } from "../_lib/sections";
+import { baseSection, codesHref, type Counterparts, type Mapping, newSide, oldSide, rangeText, refText, sectionHref, type SectionRef } from "../_lib/sections";
 import { RelationTag, Tag } from "./basics";
 import styles from "./Correspondence.module.css";
 
@@ -15,16 +15,16 @@ export function rowNote({ note }: Pick<Mapping, "note">): string {
 }
 
 export function CheckedTag({ row }: { row: Pick<CrosswalkRow, "verified" | "verified_by" | "verified_at"> }) {
-  if (!row.verified) return <Tag tone="muted">Not checked against the Gazette</Tag>;
-  return <Tag tone="ok">Checked{row.verified_by && ` by ${row.verified_by}`}{row.verified_at && ` on ${shortDate(row.verified_at)}`}</Tag>;
+  if (!row.verified) return <Tag sign="open">Not checked against the Gazette</Tag>;
+  return <Tag sign="full">Checked{row.verified_by && ` by ${row.verified_by}`}{row.verified_at && ` on ${shortDate(row.verified_at)}`}</Tag>;
 }
 
 /** Where a section went, or where it came from: the answer itself, then how far it has been checked. */
-export function Correspondence({ of, match, path = "/compare" }: { of: SectionRef; match: Counterparts | null; path?: string }) {
+export function Correspondence({ of, match }: { of: SectionRef; match: Counterparts | null }) {
   if (!match) {
     return (
       <div className={styles.answer}>
-        <p className={styles.line}><strong>Not in the crosswalk.</strong></p>
+        <p className={styles.line}><strong>Not in the table.</strong></p>
         <p className={styles.note}>
           The table behind it does not name {refText(of)}, so it cannot say what corresponds to it. That does not mean that the section was dropped.
         </p>
@@ -66,7 +66,7 @@ export function Correspondence({ of, match, path = "/compare" }: { of: SectionRe
           return (
             <li key={row.id} className={styles.row}>
               <p className={styles.line}>
-                <Link href={sectionHref(path, ref)}><strong>{refText(ref)}</strong></Link> {heading}
+                {match.era === "old" ? "Became" : "Came from"} <Link href={sectionHref(ref)}><strong>{refText(ref)}</strong></Link>{heading && `, ${heading}`}
               </p>
               <p className={styles.tags}>
                 <RelationTag relation={row.relation} />
@@ -84,7 +84,7 @@ export function Correspondence({ of, match, path = "/compare" }: { of: SectionRe
       </ul>
       {linked.length > SHOWN && (
         <p className={styles.note}>
-          And {linked.length - SHOWN} more rows. <Link className="link" href={sectionHref("/crosswalk", of)}>See all of them in the crosswalk</Link>
+          And {linked.length - SHOWN} more rows. <Link className="link" href={codesHref(of)}>See all of them in Codes</Link>
         </p>
       )}
       {unlinked.map((row) => (

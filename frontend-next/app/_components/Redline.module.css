@@ -1,12 +1,8 @@
-.redline { display: grid; grid-template-columns: minmax(0, 1fr) 252px; gap: 24px 40px; }
-.text { display: grid; gap: 0.7em; max-width: 72ch; font: 400 19px/1.7 var(--serif); overflow-wrap: break-word; }
+.redline { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.text { display: grid; gap: 0.7em; max-width: 72ch; font: 400 19px/1.75 var(--serif); overflow-wrap: break-word; }
 .redline ins { text-decoration: none; }
-.redline del { color: var(--bad); text-decoration-thickness: 1px; }
-.key { position: sticky; top: calc(var(--bar) + 24px); display: grid; gap: 8px; align-self: start; color: var(--ink-2); font-size: 14px; }
+.redline del { color: var(--ink-2); text-decoration-thickness: 2px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 24px; order: -1; color: var(--ink-2); font-size: 15px; }
 .key a { color: var(--ink); }
 
-@media (max-width: 860px) {
-  .redline { grid-template-columns: minmax(0, 1fr); }
-  .text { font-size: 17px; }
-  .key { position: static; order: -1; }
-}
+@media (max-width: 720px) { .text { font-size: 17.5px; } }

@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-23 16:44 IST by Claude Opus 5.6_
+_Last updated: 2026-12-23 22:59 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0013). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0014). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). Nothing is pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -64,7 +64,14 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - the reply says when a result was stored (`cache`), and `fresh: true` searches again. The flag `cache.exact` waits for the written answers of Phase 7;
   - Audit: [`docs/audits/2026-12-23-phase-6.md`](../docs/audits/2026-12-23-phase-6.md); learn note `docs/learn/caching.md`.
 
-The old code is in `legacy/` for reference until Phase 7. The Next.js app still calls legacy endpoints.
+- **Phase 8 (web app)** is ahead of its turn on the branch `phase-8-frontend-upgrade` (contains `main` up to `c93aefd`; not merged, not pushed):
+  - Next.js 16.5.3, a typed client for the served API, and a new design, "Chandigarh" (ADR-0014, owner's request);
+  - `/ask` is a conversation on `POST /search` with numbered sources, follow-ups and saving to a matter. Written answers wait for `/chat`;
+  - every section of the six codes has a page of its own; Crosswalk, Timeline and Compare are gone, their addresses are redirected;
+  - feedback, corpus, review, usage figures and evaluations say "not available yet";
+  - tried in the browser only against an API with its own state folder.
+
+The old code is in `legacy/` for reference until Phase 7.
 
 ## Local environment (this machine)
 
@@ -103,7 +110,9 @@ The old code is in `legacy/` for reference until Phase 7. The Next.js app still 
 4. Ask the 134 questions again (`benchmarks.smoke`, `--set concept-dev`, `--set concept-held-out`): the choice of sections depends on the judgments in the index.
    Never change code because of a held-out question.
 5. **Three other sessions** work in worktrees under `.claude/worktrees/`, on branches that start at `0eac521` (Phase 6, before its last fixes): `phase-3-ann-study` (Qdrant benchmarks),
-   `phase-7-input-guardrails` and `phase-8-frontend-upgrade`. Merge `main` into them before they are merged.
+   `phase-7-input-guardrails` and `phase-8-frontend-upgrade` (finished, has Phase 6). Merge `main` into them before they are merged.
+   **Before the web app shows texts of the Acts:** `data/state/catalog.sqlite3` of the live store is empty; run `python -I -m bharat_law.legal.catalog_builder` (some 20 s).
+   The button for it in the web app skips every Act, because `POST /admin/catalog/build` does not pass the documents to `build_catalog`.
 6. From now on never run `chunk` or `index` from a checkout older than Phase 6: it would not tell the caches.
 7. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.

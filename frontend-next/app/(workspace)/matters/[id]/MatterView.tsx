@@ -79,7 +79,7 @@ function Header({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
     void refreshMatters();
   };
   return (
-    <header className={styles.head}>
+    <header className={`plane ${styles.head}`}>
       <Link className="link no-print" href="/matters">All matters</Link>
       <h1>{matter.title}</h1>
       {matter.reference && <p className={styles.reference}>{matter.reference}</p>}
@@ -103,7 +103,7 @@ function Header({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
 function Opened({ matter, onChange }: { matter: Matter; onChange: (matter: Matter) => Promise<unknown> }) {
   const printing = usePrinting();
   const { entries } = matter;
-  // A link from Research names the result that was just saved.
+  // A link from an answer names the result that was just saved.
   const [linked] = useState(() => window.location.hash.slice(1));
   // A deleted result takes the focus with it. It goes to the heading, which says how many are left.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -115,16 +115,16 @@ function Opened({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
   return (
     <>
       <Header matter={matter} onChange={onChange} />
-      <section className={styles.notes} aria-label="Notes on the matter">
+      <section className={`plane ${styles.notes}`} aria-label="Notes on the matter">
         <NoteField label="Notes on the matter" rows={3} value={matter.notes} save={async (notes) => onChange(await updateMatter(matter.id, { notes }))} />
       </section>
-      <section className={styles.results} aria-labelledby="results-title">
+      <section className={`plane ${styles.results}`} aria-labelledby="results-title">
         <div className="section-head">
           <h2 id="results-title" ref={heading} tabIndex={-1}>{savedResults(entries.length)}</h2>
           <p className="muted">Opened on {shortDate(matter.created_at)}</p>
         </div>
         {entries.length === 0 ? (
-          <Empty title="Ask a question, then save its result here" action={<Link className="btn btn-primary" href="/research">Go to Research</Link>}>
+          <Empty title="Ask a question, then save its result here" action={<Link className="btn btn-primary" href="/ask">Ask a question</Link>}>
             Each saved result keeps its sources and their status as they are on the day you save it.
           </Empty>
         ) : (
@@ -143,15 +143,15 @@ function Loaded({ id }: { id: string }) {
   const { data, error, mutate } = useMatter(id);
   if (isStatus(error, 404)) {
     return (
-      <>
+      <div className="plane">
         <h1 className="title">Matter not found</h1>
         <Empty title="It is not among your matters" action={<Link className="btn btn-primary" href="/matters">See your matters</Link>}>
           It was deleted, or it was opened in another browser. Matters belong to the browser and the sign-in that opened them.
         </Empty>
-      </>
+      </div>
     );
   }
-  if (!data) return error ? <Problem error={error} retry={() => mutate()} /> : <Loading label="Loading the matter" />;
+  if (!data) return <div className="plane">{error ? <Problem error={error} retry={() => mutate()} /> : <Loading label="Loading the matter" />}</div>;
   const change = async (matter: Matter) => {
     await mutate(matter, { revalidate: false });
     void refreshMatters();
@@ -161,8 +161,10 @@ function Loaded({ id }: { id: string }) {
 
 export function MatterView({ id }: { id: string }) {
   return (
-    <Gate need="researcher" title="Sign in to open this matter" heading="h1">
-      <Loaded id={id} />
-    </Gate>
+    <div className="page">
+      <Gate need="researcher" title="Sign in to open this matter" heading="h1" className="plane">
+        <Loaded id={id} />
+      </Gate>
+    </div>
   );
 }

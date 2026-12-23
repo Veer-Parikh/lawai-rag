@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import type { ActSummary, Provision } from "../api";
-import { ACT, type Code } from "../_lib/acts";
+import { ACT, type Code, domainOf } from "../_lib/acts";
 import { centralLength, type Mark, type Range } from "../_lib/bare-act";
 import { type SectionText, useActs, useCrosswalk, useProvisions } from "../_lib/data";
 import { longDate } from "../_lib/dates";
@@ -133,11 +133,11 @@ export function StatusLine({ provision, act }: { provision: Pick<Provision, "sta
 }
 
 /** Sections as links, "415, 417 and 418". */
-export function SectionLinks({ refs, path }: { refs: readonly SectionRef[]; path: string }) {
+function SectionLinks({ refs }: { refs: readonly SectionRef[] }) {
   return refs.map((ref, index) => (
     <Fragment key={refText(ref)}>
       {index > 0 && (index === refs.length - 1 ? " and " : ", ")}
-      <Link href={sectionHref(path, ref)}>{ref.section}</Link>
+      <Link href={sectionHref(ref)}>{ref.section}</Link>
     </Fragment>
   ));
 }
@@ -177,7 +177,7 @@ function Page({ era, code, leaves, limit, children }: PageProps) {
 }
 
 /** The old law on the left page, the new law on the right, and the words that differ marked the way a lawyer would. */
-export function Spread({ of, data, limit }: { of: SectionRef; data: SpreadData; limit?: number }) {
+export function Spread({ of, data, limit, alone = false }: { of: SectionRef; data: SpreadData; limit?: number; /** Leave out the page that would only say that nothing is on it. */ alone?: boolean }) {
   const { match, company, old, fresh, tooMany, loading, error, retry } = data;
   const [turned, setTurned] = useState<"old" | "new" | null>(null);
   const isOld = ACT[of.code].era === "old";
@@ -194,7 +194,7 @@ export function Spread({ of, data, limit }: { of: SectionRef; data: SpreadData; 
       return (
         <p className={styles.company}>
           {match.grouped ? "The table lists this section together with " : `${ACT[match.sections[0].code].spoken} ${rangeText(match.sections)} also took in `}
-          {ACT[of.code].spoken} <SectionLinks refs={company} path="/compare" />.
+          {ACT[of.code].spoken} <SectionLinks refs={company} />.
           {match.grouped && " It does not say which became which."} Words that come from {company.length === 1 ? "it" : "them"} are not marked.
         </p>
       );
@@ -204,27 +204,27 @@ export function Spread({ of, data, limit }: { of: SectionRef; data: SpreadData; 
         <div className={styles.missing}>
           <p>{refText(of)} corresponds to {match.sections.length} sections of the {ACT[match.sections[0].code].spoken}. Open one to compare it.</p>
           <ul className={styles.many}>
-            {match.sections.map((ref) => <li key={ref.section}><Link href={sectionHref("/compare", ref)}>{ref.section}</Link></li>)}
+            {match.sections.map((ref) => <li key={ref.section}><Link href={sectionHref(ref)}>{ref.section}</Link></li>)}
           </ul>
         </div>
       );
     }
     if (match?.alone) return <p className={styles.missing}>{explainAlone(match)}</p>;
-    if (!match) return <p className={styles.missing}>The crosswalk does not name {refText(of)}, so its counterpart is not known here.</p>;
+    if (!match) return <p className={styles.missing}>The table does not name {refText(of)}, so its counterpart is not known here.</p>;
     return null;
   };
 
   return (
-    <div className={styles.spread} data-open={open}>
-      <div className={`${styles.turn} choices`} role="group" aria-label="Page">
+    <div className={styles.spread} data-open={open} data-alone={alone || undefined} data-domain={domainOf(of.code)}>
+      {!alone && <div className={`${styles.turn} choices`} role="group" aria-label="Page">
         {(["old", "new"] as const).map((era) => (
           <button key={era} type="button" aria-pressed={open === era} onClick={() => setTurned(era)}>
             {era === "old" ? `Old law, ${ACT[oldCode].spoken}` : `New law, ${ACT[newCode].spoken}`}
           </button>
         ))}
-      </div>
-      <Page era="old" code={oldCode} leaves={old} limit={limit}>{besides("old")}</Page>
-      <Page era="new" code={newCode} leaves={fresh} limit={limit}>{besides("new")}</Page>
+      </div>}
+      {!(alone && !isOld) && <Page era="old" code={oldCode} leaves={old} limit={limit}>{besides("old")}</Page>}
+      {!(alone && isOld) && <Page era="new" code={newCode} leaves={fresh} limit={limit}>{besides("new")}</Page>}
     </div>
   );
 }

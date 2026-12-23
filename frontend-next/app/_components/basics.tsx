@@ -1,27 +1,28 @@
-// The small shared pieces: status, messages, loading, and what is not available yet.
+// The small shared pieces: signs with their words, messages, loading, and what is not available yet.
 
 import { CircleNotch, Info, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import type { Relation } from "../api";
 import { errorText } from "../_lib/data";
-import { RELATION, statusLabel, type Tone } from "../_lib/status";
+import { RELATION, type Sign as SignName, statusLabel } from "../_lib/status";
 import { UNSERVED, type UnservedKey } from "../_lib/unserved";
 import styles from "./basics.module.css";
+import { Sign } from "./Sign";
 
-/** A status is never colour alone: the square repeats what the words say. */
-export function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className={`tag tone-${tone}`}>{children}</span>;
+/** The sign repeats what the words say; it never stands alone. */
+export function Tag({ sign, children }: { sign: SignName; children: ReactNode }) {
+  return <span className="tag"><Sign name={sign} /><span>{children}</span></span>;
 }
 
 export function StatusTag({ status, children }: { status: string | null | undefined; children?: ReactNode }) {
-  const { label, tone } = statusLabel(status);
-  return <Tag tone={tone}>{children ?? label}</Tag>;
+  const { label, sign } = statusLabel(status);
+  return <Tag sign={sign}>{children ?? label}</Tag>;
 }
 
 export function RelationTag({ relation }: { relation: Relation }) {
-  const { label, tone } = RELATION[relation];
-  return <Tag tone={tone}>{label}</Tag>;
+  const { label, sign } = RELATION[relation];
+  return <Tag sign={sign}>{label}</Tag>;
 }
 
 export function Loading({ label }: { label: string }) {
@@ -51,8 +52,8 @@ export function BusyButton({ busy, spinner = true, type = "button", onClick, chi
 export function Problem({ error, retry, children }: { error: unknown; retry?: () => void; children?: ReactNode }) {
   if (!error) return null;
   return (
-    <div className="note tone-bad" role="alert">
-      <WarningOctagon size={18} aria-hidden="true" />
+    <div className="note note-problem" role="alert">
+      <WarningOctagon size={20} aria-hidden="true" />
       <p>{typeof error === "string" ? error : errorText(error)}</p>
       {(retry || children) && (
         <div className="actions">
@@ -64,10 +65,10 @@ export function Problem({ error, retry, children }: { error: unknown; retry?: ()
   );
 }
 
-export function Note({ tone = "ink", children }: { tone?: Tone; children: ReactNode }) {
+export function Note({ children }: { children: ReactNode }) {
   return (
-    <div className={`note tone-${tone}`}>
-      <Info size={18} aria-hidden="true" />
+    <div className="note">
+      <Info size={20} aria-hidden="true" />
       <div>{children}</div>
     </div>
   );
@@ -76,7 +77,7 @@ export function Note({ tone = "ink", children }: { tone?: Tone; children: ReactN
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className={styles.empty}>
-      <h2>{title}</h2>
+      <h2 className="heading">{title}</h2>
       {children && <p>{children}</p>}
       {action && <div className="actions">{action}</div>}
     </div>
@@ -84,16 +85,16 @@ export function Empty({ title, children, action }: { title: string; children?: R
 }
 
 /** For everything the design has and the service does not serve yet. `routes` names them, for administrators. */
-export function NotAvailable({ feature, routes = false, heading: Heading = "h2" }: { feature: UnservedKey; routes?: boolean; heading?: "h1" | "h2" | "h3" }) {
+export function NotAvailable({ feature, routes = false }: { feature: UnservedKey; routes?: boolean }) {
   const { title, what, meanwhile, routes: missing } = UNSERVED[feature];
   return (
     <section className={styles.unavailable} aria-label={title}>
-      <Heading>{title}</Heading>
+      <h2>{title}</h2>
       <div>
         <p>{what}</p>
         <p>
           {meanwhile.text}
-          {"href" in meanwhile && <> <Link href={meanwhile.href}>{meanwhile.link}</Link>.</>}
+          {"href" in meanwhile && <> <Link className="link" href={meanwhile.href}>{meanwhile.link}</Link></>}
         </p>
         {routes && (
           <p className={styles.routes}>

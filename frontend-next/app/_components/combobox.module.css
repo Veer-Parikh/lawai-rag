@@ -1,13 +1,17 @@
 .list { display: block; overflow-y: auto; }
-.option { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: baseline; gap: 4px 14px; min-height: 40px; padding: 9px 14px; font-size: 15px; font-weight: 400; letter-spacing: 0; line-height: 1.4; cursor: pointer; }
-.option[aria-selected="true"] { background: var(--mark); color: var(--on-mark); }
-.ref { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.option { display: grid; grid-template-columns: 6px 96px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; min-height: 46px; padding: 0 24px 0 0; font-size: 16px; font-weight: 400; letter-spacing: 0; line-height: 1.35; cursor: pointer; }
+.option::before { content: ""; align-self: stretch; background: var(--plane); opacity: 0.55; }
+.option[aria-selected="true"] { background: var(--tint); }
+.option[aria-selected="true"]::before { opacity: 1; }
+.ref { padding-left: 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.other { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.option[aria-selected="true"] .other { color: var(--on-mark); }
+.other { color: var(--ink-2); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @media (max-width: 560px) {
-  .option { grid-template-columns: 82px minmax(0, 1fr); min-height: 48px; }
-  .other { grid-column: 2; }
+  .option { grid-template-columns: 6px 84px minmax(0, 1fr); gap: 0 10px; min-height: 56px; padding-right: 12px; }
+  .option::before { grid-row: 1 / span 2; }
+  .ref { align-self: end; }
+  .heading { align-self: end; }
+  .other { grid-column: 3; align-self: start; }
   .other:empty { display: none; }
 }

@@ -73,12 +73,12 @@ export function AdminSignIn({ onDone }: { onDone?: () => void }) {
 }
 
 /** Pages that need a session ask for it in place, and show themselves as soon as it is there. */
-export function Gate({ need, title, heading: Heading = "h2", children }: { need: Role; title: string; heading?: "h1" | "h2"; children: ReactNode }) {
+export function Gate({ need, title, heading: Heading = "h2", className = "", children }: { need: Role; title: string; heading?: "h1" | "h2"; /** Where the page has no wall of its own around it. */ className?: string; children: ReactNode }) {
   const { session, ready } = useSession();
-  if (!ready) return <Loading label="Checking the sign-in" />;
+  if (!ready) return <div className={className}><Loading label="Checking the sign-in" /></div>;
   if (session && (need === "researcher" || session.role === need)) return children;
   return (
-    <section className={styles.gate} aria-label="Sign in">
+    <section className={`${styles.gate} ${className}`} aria-label="Sign in">
       <Heading>{title}</Heading>
       {need === "admin" ? (
         <>

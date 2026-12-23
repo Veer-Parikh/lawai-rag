@@ -1,7 +1,7 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ACT } from "../_lib/acts";
+import { ACT, domainOf } from "../_lib/acts";
 import { useCrosswalk, useSectionIndex } from "../_lib/data";
 import { counterparts, listSections, parseSection, refText, type SectionEntry, suggest } from "../_lib/sections";
 import styles from "./combobox.module.css";
@@ -90,6 +90,7 @@ export function SectionOptions({ box, className = "" }: { box: Combobox; classNa
             role="option"
             aria-selected={position === box.active}
             className={styles.option}
+            data-domain={domainOf(entry.code)}
             onPointerMove={() => box.active !== position && box.setActive(position)}
             onPointerDown={(event) => event.preventDefault()} // keeps the focus in the field
             onClick={() => box.choose(entry)}

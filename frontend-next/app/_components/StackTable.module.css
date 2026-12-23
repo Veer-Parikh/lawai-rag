@@ -3,7 +3,7 @@
 @media (max-width: 720px) {
   .stack, .stack tbody, .stack tr, .stack tbody th { display: block; }
   .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .stack tbody { border-top: 1px solid var(--ink); }
+  .stack tbody { border-top: 2px solid var(--ink); }
   .stack tbody tr { padding: 14px 0; border-bottom: 1px solid var(--rule); }
   .stack tbody th, .stack tbody td { padding: 0; border: 0; }
   .stack tbody td:global(.end) { text-align: left; }

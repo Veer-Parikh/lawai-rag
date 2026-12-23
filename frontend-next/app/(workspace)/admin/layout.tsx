@@ -5,11 +5,11 @@ import styles from "./admin.module.css";
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <Gate need="admin" heading="h1" title="Sign in as administrator">
-      <div className={styles.admin}>
+    <div className={`page ${styles.admin}`}>
+      <Gate need="admin" heading="h1" title="Sign in as administrator" className="plane">
         <AdminNav />
         {children}
-      </div>
-    </Gate>
+      </Gate>
+    </div>
   );
 }

@@ -22,7 +22,7 @@ export function JobState({ job, doing, trouble = false, children }: Props) {
   if (job.status === "failed") return <Problem error={`The last run failed (${by}). ${job.error ?? ""}`} />;
   return (
     <div className={styles.job} role="status">
-      <p><Tag tone={trouble ? "warn" : "ok"}>{trouble ? "Finished with problems" : "Finished"}</Tag> <span className="muted">{by}</span></p>
+      <p><Tag sign={trouble ? "half" : "full"}>{trouble ? "Finished with problems" : "Finished"}</Tag> <span className="muted">{by}</span></p>
       {children}
     </div>
   );

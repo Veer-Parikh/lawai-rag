@@ -1,25 +1,25 @@
 import type { ChangeEvent } from "../api";
 import { dateAndTime, shortDate } from "../_lib/dates";
-import { authorityName, type Tone } from "../_lib/status";
+import { authorityName, type Sign } from "../_lib/status";
 import { Tag } from "./basics";
 import styles from "./ChangeLine.module.css";
 
-export const OUTCOME: Record<ChangeEvent["outcome"], { label: string; tone: Tone }> = {
-  changed: { label: "Text changed", tone: "warn" },
-  added: { label: "New document", tone: "ok" },
-  new: { label: "First check", tone: "ink" },
-  failed: { label: "Check failed", tone: "bad" },
-  unchanged: { label: "No change", tone: "muted" },
+export const OUTCOME: Record<ChangeEvent["outcome"], { label: string; sign: Sign }> = {
+  changed: { label: "Text changed", sign: "square" },
+  added: { label: "New document", sign: "added" },
+  new: { label: "First check", sign: "full" },
+  failed: { label: "Check failed", sign: "crossed" },
+  unchanged: { label: "No change", sign: "open" },
 };
 
 const time = (value: string) => dateAndTime(value).split(", ").at(-1);
 
 /** One entry of the change watch: what was seen at an official source, and when. */
 export function ChangeLine({ event, proof = false }: { event: ChangeEvent; /** Under a heading with the day, with the fingerprints. */ proof?: boolean }) {
-  const { label, tone } = OUTCOME[event.outcome] ?? { label: event.outcome, tone: "muted" };
+  const { label, sign } = OUTCOME[event.outcome] ?? { label: event.outcome, sign: "asking" };
   return (
     <li className={styles.line}>
-      <Tag tone={tone}>{label}</Tag>
+      <Tag sign={sign}>{label}</Tag>
       <div>
         {event.url ? <a href={event.url} target="_blank" rel="noreferrer" className={styles.title}>{event.title}</a> : <span className={styles.title}>{event.title}</span>}
         <p className={styles.detail}>{[authorityName(event.authority), event.error ?? event.detail].filter(Boolean).join(". ")}</p>

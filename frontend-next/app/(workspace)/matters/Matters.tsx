@@ -39,9 +39,9 @@ function List({ onNew }: { onNew: () => void }) {
       {data?.length === 0 && (
         <Empty
           title="Open the first matter"
-          action={<><button type="button" className="btn btn-primary" onClick={onNew}>New matter</button><Link className="link" href="/research">Start with a question instead</Link></>}
+          action={<><button type="button" className="btn btn-primary" onClick={onNew}>New matter</button><Link className="link" href="/ask">Start with a question instead</Link></>}
         >
-          A matter keeps the results you save from Research, your notes on them, and prints them as one memo.
+          A matter keeps the answers you save, with your notes on them, and prints them as one memo.
         </Empty>
       )}
       {data && data.length > 0 && <ul className={styles.docket}>{data.map((matter) => <Row key={matter.id} matter={matter} />)}</ul>}
@@ -59,15 +59,15 @@ export function Matters() {
     router.push(`/matters/${matter.id}`);
   };
   return (
-    <>
-      <div className={styles.top}>
+    <div className="page">
+      <header className={styles.top}>
         <div>
           <h1 className="title">Matters</h1>
           <p className="lede">Results you saved, with every source as it stood on that day.</p>
         </div>
         {ready && session && !!data?.length && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>New matter</button>}
-      </div>
-      <div className={styles.list}>
+      </header>
+      <div className="plane">
         <Gate need="researcher" title="Sign in to keep matters">
           <List onNew={() => setAdding(true)} />
         </Gate>
@@ -75,6 +75,6 @@ export function Matters() {
       <Dialog title="New matter" open={adding} onClose={() => setAdding(false)}>
         <MatterForm action="Open the matter" onSave={create} onCancel={() => setAdding(false)} />
       </Dialog>
-    </>
+    </div>
   );
 }

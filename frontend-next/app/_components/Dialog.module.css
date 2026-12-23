@@ -1,18 +1,18 @@
 /* It hangs from the same height as the finder: a dialog that gets another field grows downwards instead of jumping. */
 .dialog {
   --top: min(12vh, 120px);
-  width: min(560px, calc(100vw - 2 * var(--gutter))); max-width: none; max-height: calc(100dvh - var(--top) - 24px); margin: var(--top) auto 0; padding: 0; overflow: auto;
-  background: var(--paper); color: var(--ink); border: 0; border-top: 4px solid var(--ink); box-shadow: var(--float);
+  width: min(580px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - var(--top) - 24px); margin: var(--top) auto 0; padding: 0; overflow: auto;
+  background: var(--surface); color: var(--ink); border: 0; box-shadow: var(--float);
 }
 .dialog::backdrop { background: var(--veil); }
-.panel { display: grid; gap: 18px; padding: 20px 24px 24px; }
+.panel { display: grid; gap: 20px; padding: 24px 28px 28px; }
 .head { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
-.head h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
-.close { display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -10px 0 0; border-radius: var(--radius); }
+.head h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.close { display: grid; place-items: center; width: 42px; height: 42px; margin: -7px -12px 0 0; border-radius: 99px; }
 .close:hover { background: var(--ground); }
 
 @media (max-width: 720px) {
   .dialog { width: 100vw; margin: auto 0 0; max-height: 92dvh; }
-  .panel { padding: 16px var(--gutter) 28px; }
-  .close { width: 44px; height: 44px; }
+  .panel { padding: 18px 18px 28px; }
+  .close { width: 46px; height: 46px; }
 }

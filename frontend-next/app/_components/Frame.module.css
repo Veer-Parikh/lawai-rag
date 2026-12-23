@@ -1,0 +1,62 @@
+.frame { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100dvh; }
+.main { min-width: 0; }
+.main:focus { outline: none; }
+
+.side { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 24px; height: 100dvh; padding: 22px 20px 20px 24px; overflow-y: auto; }
+.bar, .menu { display: none; }
+
+.wordmark { display: inline-flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 700; font-stretch: 112%; letter-spacing: -0.015em; line-height: 1; text-decoration: none; }
+.pillars { display: inline-flex; gap: 3px; height: 26px; }
+.pillars i { width: 7px; background: var(--plane); }
+
+.first { display: grid; gap: 8px; }
+.new, .find { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 99px; font-weight: 600; }
+.new { background: var(--ink); color: var(--surface); transition: background-color var(--fast); }
+.new:hover { background: var(--blue); color: var(--on-blue); }
+.find { justify-content: space-between; border: 1.5px solid var(--control); color: var(--ink-2); }
+.find:hover { border-color: var(--ink); color: var(--ink); }
+.find kbd { font: inherit; font-weight: 400; color: var(--muted); }
+
+.nav { display: grid; gap: 1px; margin: 0 -12px; }
+.nav a { padding: 6px 12px; border-radius: 99px; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.4; text-decoration: none; }
+.nav a:hover { background: var(--ground-2); }
+.nav a[aria-current="page"] { background: var(--surface); font-weight: 700; }
+
+.visit { min-height: 0; font-size: 15px; }
+.visit h2 { margin-bottom: 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.visit li { position: relative; display: flex; margin: 0 -12px; border-radius: 99px; }
+.visit li:hover, .visit li:focus-within { background: var(--ground-2); }
+.visit li > button:first-child { flex: 1; min-width: 0; padding: 6px 34px 6px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 99px; }
+.visit li > button[aria-current] { font-weight: 700; }
+.forget { position: absolute; inset: 0 4px 0 auto; display: grid; place-items: center; width: 28px; border-radius: 99px; color: var(--ink-2); opacity: 0; }
+.visit li:hover .forget, .visit li:focus-within .forget { opacity: 1; }
+.forget:hover { color: var(--ink); }
+.visit p { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+
+.foot { display: grid; gap: 12px; margin-top: auto; padding-top: 12px; font-size: 15px; }
+.foot :global(.tag) { font-size: 14.5px; font-weight: 500; }
+.account { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.name { font-weight: 600; }
+.appearance { display: flex; gap: 2px; width: fit-content; margin-left: -9px; }
+.appearance label { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 99px; color: var(--muted); cursor: pointer; }
+.appearance label:hover { color: var(--ink); }
+.appearance label:has(:checked) { background: var(--surface); color: var(--ink); }
+.appearance label:has(:focus-visible) { outline: 3px solid var(--blue); }
+.appearance input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+@media (max-width: 960px) {
+  .frame { display: block; }
+  .side { display: none; }
+  .bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; height: var(--bar); padding: 0 6px 0 16px; background: var(--ground); }
+  .icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 99px; }
+  .menu[open] { display: block; width: min(360px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; background: var(--ground); color: var(--ink); border: 0; box-shadow: var(--float); }
+  .menu::backdrop { background: var(--veil); }
+  .menuInner { display: flex; flex-direction: column; gap: 24px; min-height: 100%; padding: 5px 20px 24px; }
+  .menuHead { display: flex; align-items: center; justify-content: space-between; margin-right: -14px; }
+  .nav a { padding: 9px 14px; font-size: 22px; }
+  .find kbd { display: none; }
+  .visit li > button:first-child { padding-block: 11px; }
+  .forget { width: 44px; opacity: 1; }
+  .appearance label { width: 44px; height: 44px; }
+}
+@media print { .frame { display: block; } }

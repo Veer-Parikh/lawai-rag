@@ -20,11 +20,11 @@ export function Changes() {
   const { session } = useSession();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
-  if (error && !data) return <div className={styles.space}><Problem error={error} retry={() => mutate()} /></div>;
-  if (!data) return <div className={styles.space}><Loading label="Loading the changes" /></div>;
+  if (error && !data) return <div><Problem error={error} retry={() => mutate()} /></div>;
+  if (!data) return <div><Loading label="Loading the changes" /></div>;
 
   const { events } = data;
-  const sources = session?.role === "admin" ? <Link className="btn" href="/admin/sources">Check the sources now</Link> : <Link className="btn" href="/">Look up a section</Link>;
+  const sources = session?.role === "admin" ? <Link className="btn" href="/admin/sources">Check the sources now</Link> : <Link className="btn" href="/codes">Look at the codes</Link>;
   if (events.length === 0) {
     return (
       <Empty title="Nothing has been recorded yet" action={sources}>

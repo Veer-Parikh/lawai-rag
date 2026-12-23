@@ -1,7 +1,8 @@
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px; margin-top: 44px; }
-.ways > section { padding-top: 16px; border-top: 2px solid var(--ink); }
-.ways h2 { margin-bottom: 10px; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
-.signedIn { display: grid; gap: 10px; justify-items: start; margin-top: 44px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.head { padding: 26px 0 14px var(--rib); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rib); }
+.ways h2 { margin-bottom: 12px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.signedIn { display: grid; gap: 10px; justify-items: start; }
 .signedIn > :global(.actions) { margin-top: 10px; }
 
-@media (max-width: 860px) { .ways { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) { .head { padding: 12px 12px 14px; } }
+@media (max-width: 720px) { .ways { grid-template-columns: minmax(0, 1fr); } }

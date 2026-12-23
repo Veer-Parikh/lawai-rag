@@ -74,8 +74,11 @@ export const refText = ({ code, section }: SectionRef) => `${code} ${section}`;
 export const refKey = ({ code, section }: SectionRef) => `${code}:${baseSection(section)}`;
 export const sameSection = (a: SectionRef | null, b: SectionRef | null) => !!a && !!b && refKey(a) === refKey(b);
 
-/** The address of a page about one section. Sections may stand in an address; the words of a question may not (rule R5). */
-export const sectionHref = (path: string, { code, section }: SectionRef) => `${path}?${new URLSearchParams({ code, section: baseSection(section) })}`;
+/** The page of a section. Sections may stand in an address; the words of a question may not (rule R5). */
+export const sectionHref = ({ code, section }: SectionRef, on?: string | null) => `/law/${code}/${baseSection(section)}${on ? `?on=${on}` : ""}`;
+
+/** The same section among all the others of its Act. */
+export const codesHref = ({ code, section }: SectionRef) => `/codes?${new URLSearchParams({ code, section: baseSection(section) })}`;
 
 /** "85, 86 and 2 more" */
 export function listSections(sections: string[], limit = 4): string {

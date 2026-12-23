@@ -1,0 +1,24 @@
+// The plate of a source: the two or three signs by which a lawyer calls it, "103 BNS" or "2011 SC".
+
+import { type Domain, domainOf } from "./acts.ts";
+import type { Authority } from "./evidence.ts";
+import { isWithdrawn } from "./status.ts";
+
+export type PlateText = { big: string; small: string; domain: Domain; withdrawn: boolean; /** Only explains the law. */ quiet: boolean };
+
+const year = (text: string) => /\b(1[89]|20)\d{2}\b/.exec(text)?.[0] ?? "";
+
+/** "POCSO ACT 2012, s. 6(1)" is known as "POCSO", the Dowry Prohibition Act as "Dowry". */
+const shortAct = (name: string) => name.replace(/^the\s+/i, "").split(/[\s,]+/)[0] ?? "Act";
+
+export function plateOf({ kind, section, from, title, reference, ref, item, citation }: Authority): PlateText {
+  const base = { domain: domainOf(ref?.code), withdrawn: isWithdrawn(item?.status), quiet: false };
+  if (ref) return { ...base, big: ref.section, small: ref.code };
+  if (kind === "statute") return { ...base, big: section || "Act", small: shortAct(from) };
+  if (kind === "judgment" || citation?.kind === "judgment") {
+    return { ...base, big: year(citation?.issued_on ?? "") || year(reference) || "Case", small: /high court/i.test(from || reference) ? "High Ct" : "SC" };
+  }
+  if (kind === "notification" || citation?.kind === "instrument") return { ...base, big: year(citation?.issued_on ?? "") || year(title) || "S.O.", small: "Gazette" };
+  const number = /Report No\. (\d+)|\b(\d+)(?:st|nd|rd|th) Report/.exec(title);
+  return { ...base, quiet: true, big: number?.[1] ?? number?.[2] ?? "Table", small: number ? "Report" : "Old, new" };
+}

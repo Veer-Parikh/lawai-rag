@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { deleteEntry, type MatterEntry, type SavedAnswer, updateEntryNote } from "../../../api";
 import { longDate, shortDate } from "../../../_lib/dates";
-import { authorities } from "../../../_lib/evidence";
-import { research } from "../../../_lib/research";
+import { authorities, type Found } from "../../../_lib/evidence";
+import { talk, useAsk } from "../../../_lib/conversation";
 import { say } from "../../../_lib/say";
-import { statusLabel, type Tone, type Verdict, verdict } from "../../../_lib/status";
+import { type Sign, statusLabel, type Verdict, verdict } from "../../../_lib/status";
 import { Tag } from "../../../_components/basics";
 import { Confirm } from "../../../_components/Dialog";
-import { Findings } from "../../../_components/Findings";
+import { Answer } from "../../../_components/Answer";
 import { NoteField } from "../../../_components/NoteField";
+import { Sources, useAuthorities } from "../../../_components/Sources";
 import styles from "../matters.module.css";
 
 const SHORT: Record<Verdict["state"], string> = {
@@ -24,23 +25,23 @@ const SHORT: Record<Verdict["state"], string> = {
 };
 
 /** The old workspace kept its verdict as a tier, and no evidence. */
-const TIER: Record<SavedAnswer["confidence_tier"], [string, Tone]> = {
-  HIGH: [SHORT.supported, "ok"],
-  MEDIUM: [SHORT.incomplete, "warn"],
-  LOW: [SHORT.abstained, "muted"],
+const TIER: Record<SavedAnswer["confidence_tier"], [string, Sign]> = {
+  HIGH: [SHORT.supported, "full"],
+  MEDIUM: [SHORT.incomplete, "half"],
+  LOW: [SHORT.abstained, "open"],
 };
 
 const oldName = (source: SavedAnswer["sources"][number]) => source.act_name ?? source.case_name ?? source.source_file ?? "Source without a name";
 
-function summary({ found, confidence_tier: tier, sources }: SavedAnswer): { label: string; tone: Tone; names: string[] } {
+function summary({ found, confidence_tier: tier, sources }: SavedAnswer): { label: string; sign: Sign; names: string[] } {
   if (!found) {
-    const [label, tone] = TIER[tier];
-    return { label, tone, names: sources.map((source) => `${oldName(source)}${source.section ? `, ${/^\d/.test(source.section) ? "s. " : ""}${source.section}` : ""}`) };
+    const [label, sign] = TIER[tier];
+    return { label, sign, names: sources.map((source) => `${oldName(source)}${source.section ? `, ${/^\d/.test(source.section) ? "s. " : ""}${source.section}` : ""}`) };
   }
-  const { state, tone } = verdict(found);
+  const { state, sign } = verdict(found);
   // Nothing rests on what was found for a question that could not be answered, so it is not named here.
   const relied = state === "supported" || state === "incomplete";
-  return { label: SHORT[state], tone, names: relied ? authorities(found).filter(({ item }) => item).map(({ label }) => label) : [] };
+  return { label: SHORT[state], sign, names: relied ? authorities(found).filter(({ item }) => item).map(({ label }) => label) : [] };
 }
 
 /** Results of the old workspace: its answer as it was written, and the names of its sources. */
@@ -49,7 +50,7 @@ function OldResult({ answer }: { answer: SavedAnswer }) {
   return (
     <div className={styles.old}>
       <p className={styles.oldText}>{plain}</p>
-      {answer.citation_warnings.map((warning) => <p key={warning}><Tag tone="warn">{warning}</Tag></p>)}
+      {answer.citation_warnings.map((warning) => <p key={warning}><Tag sign="half">{warning}</Tag></p>)}
       {answer.sources.length > 0 && (
         <div className="table-wrap">
           <table className="table">
@@ -70,6 +71,17 @@ function OldResult({ answer }: { answer: SavedAnswer }) {
   );
 }
 
+/** An answer as it was saved, with all its sources open: this is what gets printed. */
+function Kept({ found, asOf, scope }: { found: Found; asOf: string | null; scope: string }) {
+  const list = useAuthorities(found);
+  return (
+    <>
+      <Answer found={found} list={list} scope={scope} />
+      {list.length > 0 && <Sources list={list} asOf={asOf} scope={scope} open="all" />}
+    </>
+  );
+}
+
 type Props = {
   number: number;
   entry: MatterEntry;
@@ -82,8 +94,9 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
   const [opened, setOpened] = useState(startOpen);
   const [deleting, setDeleting] = useState(false);
   const router = useRouter();
+  const ask = useAsk();
   const place = useRef<HTMLLIElement>(null);
-  const { label, tone, names } = useMemo(() => summary(entry.answer), [entry.answer]);
+  const { label, sign, names } = useMemo(() => summary(entry.answer), [entry.answer]);
   const open = opened || printing;
   const panel = `result-${entry.id}`;
 
@@ -101,8 +114,9 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
     await onChange((entries) => entries.filter((other) => other.id !== entry.id));
   };
   const askAgain = () => {
-    router.push("/research");
-    void research.ask({ question: entry.question, scope: "all", asOf: entry.as_of }, true);
+    talk.begin();
+    ask({ question: entry.question, scope: "all", asOf: entry.as_of }, true);
+    router.push("/ask");
   };
 
   return (
@@ -111,7 +125,7 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
         <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={open ? panel : undefined} onClick={() => setOpened(!opened)}>
           <span className={styles.number}>{number}</span>
           <span className={styles.question}>{entry.question}</span>
-          {!open && <span className={styles.state}><Tag tone={tone}>{label}</Tag></span>}
+          {!open && <span className={styles.state}><Tag sign={sign}>{label}</Tag></span>}
           {!open && <span className={styles.saved}>{shortDate(entry.created_at)}</span>}
           <CaretDown size={18} aria-hidden="true" />
         </button>
@@ -134,7 +148,7 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
             </div>
           </div>
           <NoteField label="Your note" rows={2} value={entry.note} save={saveNote} />
-          {entry.answer.found ? <Findings found={entry.answer.found} asOf={entry.as_of} scope={`r${number}`} /> : <OldResult answer={entry.answer} />}
+          {entry.answer.found ? <Kept found={entry.answer.found} asOf={entry.as_of} scope={`r${number}`} /> : <OldResult answer={entry.answer} />}
         </div>
       )}
       <Confirm title="Delete this result?" open={deleting} onClose={() => setDeleting(false)} action="Delete the result" onConfirm={remove}>

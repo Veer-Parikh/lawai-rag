@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Python | 3.12 (`.python-version`) | venv at `.venv`; the package is installed editable from `src/` |
 | Docker Desktop | 29+ with Compose v2 | Runs Qdrant, Redis, Jaeger, Prometheus, Grafana (`infra/docker-compose.yml`) |
-| Node.js / npm | 22+ / 10+ | `frontend-next/` |
+| Node.js / npm | 22.18+ / 10+ | `frontend-next/` |
 | Tesseract | optional | OCR of scanned PDFs: `pip install -e ".[ocr]"` plus the binary on PATH; without it scanned pages are marked `needs_ocr`/`partial` and retried on a later run |
 
 The embedding model (about 34 MB, pinned revision) is downloaded from Hugging Face into `data_dir/models` on the first
@@ -35,7 +35,7 @@ The frontend reads `NEXT_PUBLIC_API_URL` from `frontend-next/.env.local`.
 ```powershell
 .\scripts\dev.ps1 up       # infra: Qdrant :6333, Redis :6379, Jaeger :16686, Prometheus :9090, Grafana :3001
 .\scripts\dev.ps1 api      # uvicorn bharat_law.api.app:app --reload --port 8000 → /docs
-cd frontend-next; npm run dev   # web app at http://localhost:3000 (legacy pages fail until Phase 8)
+cd frontend-next; npm run dev   # web app at http://localhost:3000
 .\scripts\dev.ps1 down     # stop infra (the Qdrant volume is kept)
 ```
 

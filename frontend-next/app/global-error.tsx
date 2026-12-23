@@ -4,11 +4,11 @@
 export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
   return (
     <html lang="en-IN">
-      <body style={{ margin: 0, padding: "12vh 6vw", font: "16px/1.5 system-ui, sans-serif" }}>
+      <body style={{ margin: 0, padding: "12vh 6vw", minHeight: "100dvh", boxSizing: "border-box", background: "#dcdedb", color: "#17191a", font: "17px/1.5 system-ui, sans-serif" }}>
         <title>Bharat Law</title>
         <h1 style={{ margin: 0, fontSize: 40, letterSpacing: "-0.03em" }}>Bharat Law stopped working</h1>
         <p>The fault is in the page, not in what you did. What you saved in a matter is safe.</p>
-        <button type="button" onClick={() => retry()} style={{ padding: "10px 16px", border: 0, background: "#000", color: "#fff", font: "inherit", fontWeight: 600, cursor: "pointer" }}>Try again</button>
+        <button type="button" onClick={() => retry()} style={{ padding: "11px 20px", border: 0, borderRadius: 99, background: "#17191a", color: "#fff", font: "inherit", fontWeight: 600, cursor: "pointer" }}>Try again</button>
       </body>
     </html>
   );

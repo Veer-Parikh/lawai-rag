@@ -1,0 +1,34 @@
+.composer { padding: 14px 10px 10px 22px; border: 2px solid var(--ink); border-radius: 30px; background: var(--surface); cursor: text; }
+.composer:focus-within { outline: 3px solid var(--blue); outline-offset: -2px; border-color: transparent; }
+
+/* The hidden copy of the text gives the field its height. */
+.text { display: grid; max-height: 38dvh; overflow-y: auto; font-size: 20px; line-height: 1.4; }
+.text::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text > textarea, .text::after { grid-area: 1 / 1; min-width: 0; padding: 2px 14px 2px 0; }
+.text > textarea { width: 100%; overflow: hidden; resize: none; background: none; border: 0; }
+.text > textarea::placeholder { color: var(--muted); opacity: 1; }
+.text > textarea:focus-visible { outline: none; }
+
+.row { display: flex; align-items: center; gap: 6px; margin: 12px 0 0 -12px; }
+.pick { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 99px; color: var(--ink-2); font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.pick:hover { background: var(--ground); color: var(--ink); }
+.pick:focus-within { outline: 3px solid var(--blue); outline-offset: -2px; }
+.pick[data-set] { background: var(--blue-tint); color: var(--ink); font-weight: 600; }
+.pick select { height: 36px; margin: 0 -13px; padding: 0 13px; background: none; border: 0; font-weight: 500; cursor: pointer; }
+.pick select option { background: var(--surface); color: var(--ink); }
+.pick select:focus-visible, .pick input:focus-visible { outline: none; }
+/* The date field lies over its label: what is seen is a sentence, what is used is the control of the browser. */
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.left { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+
+.send { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border-radius: 50%; background: var(--blue); color: var(--on-blue); transition: background-color var(--fast); }
+.send:hover:not([aria-disabled="true"]) { background: var(--ink); color: var(--surface); }
+.send[aria-disabled="true"] { background: var(--ground-2); color: var(--ink-2); }
+
+@media (max-width: 720px) {
+  .composer { padding: 12px 8px 8px 18px; border-radius: 26px; }
+  .text { font-size: 18px; }
+  .row { margin-left: -8px; gap: 0; }
+  .pick { min-height: 44px; padding: 0 10px; }
+  .pick select { height: 44px; margin: 0 -10px; padding: 0 10px; }
+}
