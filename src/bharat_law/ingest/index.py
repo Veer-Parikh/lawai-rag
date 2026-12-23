@@ -194,10 +194,12 @@ class Indexer:
                 logger.info("%s: %d points from %d of %d documents", self.collection, report.points, position, len(pending))
                 group, chunks = [], []
 
-    def _withdraw(self, report: IndexReport, *, except_for: set[str]) -> None:
-        """Remove points whose document changed, or has no readable text any more. Better nothing than stale law (R2)."""
+    def _withdraw(self, report: IndexReport, *, except_for: set[str], within: set[str] | None) -> None:
+        """Remove points whose document changed, or has no readable text any more. Better nothing than stale law (R2).
+        A run for one tier looks only ``within`` its documents."""
         wanted = self._wanted()
-        stale = [d for d, mark in self._upserted().items() if wanted.get(d) != mark and d not in except_for]
+        stale = [d for d, mark in self._upserted().items()
+                 if wanted.get(d) != mark and d not in except_for and (within is None or d in within)]
         for start in range(0, len(stale), _DELETE_DOCUMENTS):
             batch = stale[start:start + _DELETE_DOCUMENTS]
             delete_documents(self.client, self.collection, batch)
@@ -219,10 +221,12 @@ class Indexer:
         """Bring the collection up to date with every document that has vectors."""
         report = IndexReport(self.collection)
         new = self._ensure_collection()
-        pending = self._pending(self.registry.iter(tier=tier), report)[:limit]
-        self._withdraw(report, except_for={record.doc_id for record, _ in pending})
+        records = list(self.registry.iter(tier=tier))
+        pending = self._pending(records, report)
+        self._withdraw(report, except_for={record.doc_id for record, _ in pending},  # also those that a ``limit`` leaves for the next run
+                       within=None if tier is None else {record.doc_id for record in records})
         with _timed(report, "upsert"):
-            self._upsert(pending, report, replace=not new)
+            self._upsert(pending[:limit], report, replace=not new)
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
         with _timed(report, "hnsw"):
