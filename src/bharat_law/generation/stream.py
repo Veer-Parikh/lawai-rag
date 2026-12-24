@@ -1,6 +1,6 @@
 """From a question to an answer, as events: ``Meta``, tokens, and then exactly one ``Final`` or one ``Failed``.
 
-    input guardrail + search -> nothing found, or an answer from our records? -> stored answer? -> language model -> output guardrail
+    input guardrail + search -> nothing found, or all of it in our records? -> stored answer? -> language model -> output guardrail
 
 ``Meta`` comes as soon as the search is done, so the sources can be read while the answer is written. Tokens are a draft: the output guardrail reads the
 whole text, and only ``Final`` is the answer (rule R4). The model is asked only when the evidence gate allows it (rule R3). Whatever fails after ``Meta`` is
@@ -41,6 +41,7 @@ from bharat_law.generation.llm import (
 from bharat_law.generation.prompts import NO_ANSWER, PROMPTS, build_prompt
 from bharat_law.guardrails.injection import is_instruction
 from bharat_law.guardrails.output import DISCLAIMER, Flag, check_output, declines, status_notes
+from bharat_law.query.fastpath import asks_for_more
 from bharat_law.retrieval.types import Answer, SearchFilters
 
 logger = get_logger(__name__)
@@ -174,7 +175,7 @@ class Answerer:
     async def _answer(self, asked: Prepared) -> AsyncGenerator[Token | Final]:
         result = asked.found.result
         tier = result.gate.tier
-        if result.answer is not None:
+        if result.answer is not None and (tier == "LOW" or not asks_for_more(asked.found.plan, result.answer)):
             yield _from_records(result.answer, tier)
             return
         if tier == "LOW":

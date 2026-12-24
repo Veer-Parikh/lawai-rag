@@ -23,6 +23,7 @@ from bharat_law.generation.prompts import NO_ANSWER
 from bharat_law.generation.stream import Answerer, Failed, Final, Meta, Token
 from bharat_law.guardrails.input import InputCheck
 from bharat_law.guardrails.output import DISCLAIMER
+from bharat_law.query.entities import Entities
 from bharat_law.query.types import QueryPlan, QuestionError, Step
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable
 from bharat_law.retrieval.types import Answer, Gate, RetrievalResult, SearchFilters, Statement
@@ -163,6 +164,19 @@ async def test_an_answer_from_the_records_needs_no_model(make):
     _, final = await ask(answerer)
     assert not llm.requests and (final.state, final.source, final.cited) == ("answered", "records", (2, 1))
     assert final.text == "IPC s. 302 corresponds to BNS s. 103(1) [2][1].\nThe mapping was verified." and final.disclaimer == DISCLAIMER
+
+
+async def test_a_question_about_the_words_of_a_section_is_for_the_model(make):
+    """The records say "IPC s. 302 is repealed". Whoever asks for the punishment has no answer with that."""
+    answer = Answer("exact_lookup", (Statement("IPC s. 302 was repealed on 1 July 2024.", ("x",), (2,)),))
+    fast = replace(RESULT, route="fast", answer=answer)
+    for words, source in ((("murder",), "llm"), ((), "records")):
+        answerer, llm = make(Search(fast, route="fast", intent="exact_lookup", check=InputCheck("302 ipc", (), None, False), entities=Entities(words=words)))
+        *_, final = await ask(answerer)
+        assert (final.state, final.source, len(llm.requests)) == ("answered", source, int(source == "llm"))
+    answerer, llm = make(Search(replace(fast, gate=Gate("LOW", ("Not certain.",), None)), route="fast", intent="exact_lookup", entities=Entities(words=("murder",))))
+    *_, final = await ask(answerer)
+    assert final.source == "records" and not llm.requests  # rule R3
 
 
 @pytest.mark.parametrize("pieces", [
