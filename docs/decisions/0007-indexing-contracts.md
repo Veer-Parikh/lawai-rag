@@ -57,7 +57,7 @@ match exactly, and BM25 has to treat documents and queries alike. The spec left 
 - Phase 3 can rebuild collections with other settings from the stored vectors in minutes instead of hours.
 - Changing chunking code after a run needs a new version constant (`VERSION`, `PROSE_VERSION`), or finished documents are
   skipped. Changing the embedding model needs a new `corpus_version`.
-  - Exception, used once on 2026-12-24: the rule for the end of a headnote changed the chunks of 1,031 of 70,444 judgments. The new and the old rule were compared on every text, and
+  - Exception, used once on 2026-12-24: the rule for the end of a headnote changed the chunks of 1,090 of 70,444 judgments. The new and the old rule were compared on every text, and
     only those judgments were done again, by removing their rows for `chunk`, `embed` and `upsert` from the ledger. A new version would have written all 1.7 million points again.
     This is safe only with such a full comparison; the marks in the ledger do not show which rule was used.
 - After re-chunking, run `embed` before `index`: `index` withdraws points whose chunks changed and have no vectors yet.

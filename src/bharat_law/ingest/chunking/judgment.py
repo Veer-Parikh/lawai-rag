@@ -25,6 +25,8 @@ _NOISE = re.compile(
 _BODY_START = re.compile(r"\b[A-Z]+\s+(?-i:JURISDICTION)\s*:|\b(?!(?-i:[a-z]+\s))[A-Z]+\s+(?!(?-i:[Jj]urisdiction))JURISDICTION\s*:"
                          r"|\b(?:APPELLATE|ORIGINAL|INHERENT)\s+(?-i:J)URISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
 _BEFORE_CASE_NUMBER = re.compile(r"(?<!\S)\S{7,40}(?=\s.{0,80}?\b(?:N[o0]s?|Appeals?|Petitions?)\b)", re.DOTALL)  # the last word of a heading
+# "The following Judgments were delivered", "The Judgment of SHELAT and DUA, JJ. was delivered by", "The Judgment of the Cou~t was delivered by"
+_DELIVERED = re.compile(r"\b(?:Court|Judge?ments?|Orders?|JJ?\.?,?)\s.{0,25}?\b(?:was|were)\s+delivered\b", re.IGNORECASE | re.DOTALL)
 _NEXT_CASE = 0.9  # a mark in the last tenth of the text is the heading of the next case in the report, or a quotation
 _PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")
 _NUMBERED_LINE = re.compile(_PARAGRAPH.pattern, re.MULTILINE)
@@ -74,7 +76,9 @@ def body_start(pages: list[str], *, reported: bool = True) -> int:
     marked = _BODY_START.search(text)
     if marked and marked.start() < end:
         return marked.start()
-    return next((word.start() for word in _BEFORE_CASE_NUMBER.finditer(text) if word.start() < end and _is_spoilt_heading(word[0])), 0)
+    spoilt = next((word.start() for word in _BEFORE_CASE_NUMBER.finditer(text) if word.start() < end and _is_spoilt_heading(word[0])), 0)
+    delivered = None if spoilt else _DELIVERED.search(text, 0, len(text) // 2)
+    return delivered.start() if delivered else spoilt
 
 
 def _begins(number: int, paragraph: int) -> bool:

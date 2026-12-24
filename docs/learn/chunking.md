@@ -73,7 +73,12 @@ copies are never searched for one.
 
 In one report of forty the scan has spoilt the heading: "JuR1so1cnoN", "WRISDICTION". If nothing clean is found, a second look takes the first word in capitals that
 resembles JURISDICTION (more than 60 % of its letters, `difflib`) and stands before a case number. A mark in the last tenth of a text does not count: it is the heading of the next case
-on the same page. 146 of 38,421 judgments still have no mark. Their headnote, if they have one, counts as the words of the Court.
+on the same page. The last resort is the sentence "The Judgment of X and Y, JJ. was delivered by" in the first half of the text. 87 of 38,421 judgments
+still have no mark. Their headnote, if they have one, counts as the words of the Court.
+
+About sixty PDFs of the collection hold two judgments, and the second would have been cited under the name of the first. Which pages belong to a case is
+written down by hand in [`sc_corrections.yaml`](../../src/bharat_law/sources/manifests/sc_corrections.yaml), with wrong citations and second copies;
+`normalize` empties the other pages, so page numbers stay right.
 
 ## The contextual header
 

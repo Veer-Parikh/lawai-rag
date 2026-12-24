@@ -3,7 +3,7 @@
     python -I -m bharat_law.ingest.chunk [--tier t0] [--limit N] [--workers N]
 
 High Court cases that are not criminal or cite no criminal Act are left out (``sources.t4_criminal_only``): mostly one-paragraph
-orders such as "dismissed as withdrawn". A document is done for its current record, text and chunking configuration; changing any of them chunks it again and
+orders such as "dismissed as withdrawn". So is the second copy of a judgment (``sources/corrections.py``). A document is done for its current record, text and chunking configuration; changing any of them chunks it again and
 replaces its rows.
 """
 from __future__ import annotations
@@ -33,6 +33,7 @@ from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.ingest.models import Chunked
 from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.acts import ACTS
+from bharat_law.sources.corrections import correction_for
 from bharat_law.sources.hc_aws import is_criminal_case
 from bharat_law.sources.raw import Tier
 
@@ -107,6 +108,9 @@ def _left_out(record: DocumentRecord, settings: Settings) -> str | None:
     """Why a document gets no chunks, or None."""
     if record.extraction_status not in CHUNKABLE:
         return f"skipped_{record.extraction_status}"
+    correction = correction_for(record.doc_id)
+    if correction and correction.duplicate_of:
+        return "skipped_duplicate"
     if record.tier == "t4" and settings.sources.t4_criminal_only:
         if not cites_criminal_act(record.cited_sections):
             return "skipped_not_criminal"

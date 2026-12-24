@@ -80,7 +80,7 @@ src/bharat_law/
                 seed in legal/data/crosswalk.json), timeline, graph
   sources/      registry (allowlist + access.yaml: manual-only hosts refused), http (PoliteClient), raw (immutable
                 RawStore), base (adapter protocol), manifests (+ manifests/*.yaml: T0-T2 lists, watch list), t0/t1/t2,
-                sc_aws/hc_aws (AWS Open Data judgments), domains, watch (change watch), crosswalk_tables (crosswalk seed)
+                sc_aws/hc_aws (AWS Open Data judgments), corrections (hand-checked: pages, citations, second copies), domains, watch (change watch), crosswalk_tables (crosswalk seed)
   ingest/       documents (DocumentRecord + versioned DocumentRegistry), ledger (resumable stages), acquire (CLI),
                 inbox (imports manual downloads), normalize (page-mapped text), citations, report (counts, provenance),
                 chunking/ (statute hierarchy, judgment and report windows), models + parent_store (chunks and parents, SQLite),

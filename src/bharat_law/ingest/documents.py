@@ -247,13 +247,15 @@ class DocumentRegistry:
         status: ExtractionStatus,
         page_count: int | None,
         cited_sections: tuple[str, ...] = (),
+        citation: str | None = None,
     ) -> DocumentRecord:
+        """Store the result of normalising. A citation replaces the published one; without it that one stays."""
         record = self.get(doc_id)
         if record is None:
             raise KeyError(doc_id)
         updated = record.model_copy(
             update={"text_path": text_path, "extraction_status": status, "page_count": page_count,
-                    "cited_sections": tuple(cited_sections)}
+                    "cited_sections": tuple(cited_sections), "citation": citation or record.citation}
         )
         connection = self._connect()
         try:

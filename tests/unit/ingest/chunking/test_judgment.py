@@ -169,3 +169,22 @@ def test_dispatch_by_document_type(bns, judgment, make_settings, count_tokens):
 def test_text_run_into_a_running_head_is_kept():
     line = "372 SUPREME COURT REPORTS [1964] the appellant contended that the notice was bad because it did not state the grounds"
     assert clean_pages([line]) == [line]
+
+
+@pytest.mark.parametrize("opening", [
+    "The following Judgments were delivered. KANIA C. J.",
+    "The Judgment of SHELAT, Acting C.J. and DUA, J. was delivered by DUA, J.",
+    "The following Order of the Court was delivered :",
+    "The Judgment of the Cou~t was delivered by RAJU, J.",
+])
+def test_other_ways_to_say_that_the_judgment_was_delivered(opening):
+    headnote = "Held, that the appeal must fail. "
+    text = f"{headnote * 4}{opening} This appeal is by special leave. {'The facts are these. ' * 40}"
+    assert text[: body_start([text])].strip().startswith(headnote.strip())
+    assert body_start([text]) >= len(headnote * 4) - 1
+
+
+def test_a_judgment_that_was_delivered_elsewhere_is_no_mark():
+    late = f"{'The facts are these. ' * 40}The order of the High Court was delivered by a single Judge. {'We agree. ' * 5}"
+    assert body_start([late]) == 0
+    assert body_start([f"The Sessions Court delivered judgment on May 4. {'The facts are these. ' * 40}"]) == 0

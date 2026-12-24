@@ -73,7 +73,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. `stage_changes` counts the changes per stage, for the cache. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
 | Change log | `state_dir/change_log.sqlite3` | `sources/watch.py` | One row per source check (`new`, `changed`, `unchanged`, `failed`) |
 | Raw sources | `data_dir/raw/<tier>/...` | `sources/raw.py` | Downloads byte for byte, never overwritten (`name@<sha12>.ext` for new content); manual imports in `raw/<tier>/manual/<slug>.pdf`; the crosswalk PDF in `raw/t0/crosswalk/` |
-| Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets |
+| Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets. Pages of another case in the PDF of a judgment are empty (`sources/manifests/sc_corrections.yaml`) |
 | Inbox | `data_dir/inbox/` | `ingest/inbox.py` | Owner's manual downloads awaiting import; `CHECKLIST.md` lists what is missing |
 | Chunks | `data_dir/chunks/<version>.sqlite3` | `ingest/parent_store.py` | Parents and chunks with their text (below) |
 | Vectors | `data_dir/vectors/<model>@<revision>.sqlite3` | `ingest/vector_store.py` | Dense vectors (float32) keyed by the hash of the embedded text; reused by every collection |

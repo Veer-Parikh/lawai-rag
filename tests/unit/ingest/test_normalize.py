@@ -13,6 +13,7 @@ from bharat_law.ingest.normalize import (
     cited_sections_for,
     doc_filename,
     html_to_text,
+    keep_own_pages,
     normalize_all,
     normalize_document,
     normalize_pdf,
@@ -22,6 +23,7 @@ from bharat_law.ingest.normalize import (
     strip_stamps,
     write_normalized,
 )
+from bharat_law.sources.corrections import Correction
 from bharat_law.sources.raw import RawStore
 from tests.helpers.pdf import make_pdf
 
@@ -309,3 +311,49 @@ def test_court_stamps_are_not_text():
     assert strip_stamps([page]) == ["1. The petition is allowed."]
     kept = "2. The document was digitally signed by the accused.\nThe hearing began at 15:00:21"
     assert strip_stamps([kept]) == [kept]
+
+
+def test_pages_of_another_case_are_emptied_and_the_page_numbers_stay():
+    text = NormalizedText(pages=["Case A", "", "Case A ends", "Case B", ""], status="partial", empty_pages=[2, 5])
+    own = keep_own_pages(text, 1, 3)
+    assert (own.pages, own.status, own.empty_pages) == (["Case A", "", "Case A ends", "", ""], "partial", [2])
+    assert keep_own_pages(text, 3, 4).status == "ok"
+    assert keep_own_pages(text, 5, 5).status == "needs_ocr"
+    scanned = NormalizedText(pages=["A", "B"], status="ocr", ocr_pages=[2])
+    assert (keep_own_pages(scanned, 1, 1).status, keep_own_pages(scanned, 1, 1).ocr_pages) == ("ok", [])
+    assert keep_own_pages(scanned, 2, 2).status == "ocr"
+
+
+def test_a_page_the_pdf_does_not_have_is_an_error():
+    with pytest.raises(ValueError, match="3 to 4"):
+        keep_own_pages(NormalizedText(pages=["A", "B", "C"], status="ok"), 3, 4)
+
+
+def _judgment(registry, raw, pages):
+    stored = raw.put_bytes("t3", "sc/a.pdf", make_pdf(pages))
+    registry.upsert(make_record("sc:1", tier="t3", authority="judgment", doc_type="judgment", sha256=stored.sha256,
+                                raw_path=stored.relative, citation="[1972] 3 S.C.R. 848"))
+
+
+def test_a_correction_is_applied_and_a_new_one_reads_the_document_again(settings_no_ocr, registry, ledger, monkeypatch):
+    corrections = {}
+    monkeypatch.setattr(normalize_module, "correction_for", corrections.get)
+    raw = RawStore(settings_no_ocr.paths.raw_dir)
+    _judgment(registry, raw, ["He was convicted under section 302 of the Indian Penal Code.",
+                              "The other case is about section 420 of the Indian Penal Code."])
+
+    def run():
+        return normalize_all(registry, ledger, raw, settings_no_ocr, workers=1)
+
+    assert run() == {"ok": 1} and run() == {}
+    assert registry.get("sc:1").cited_sections == ("act:IPC:s302", "act:IPC:s420")
+
+    corrections["sc:1"] = Correction(reason="page 2 is another case", pages=(1, 1), citation="[1972] 3 S.C.R. 948")
+    assert run() == {"ok": 1} and run() == {}
+    record = registry.get("sc:1")
+    assert (record.cited_sections, record.citation, record.page_count) == (("act:IPC:s302",), "[1972] 3 S.C.R. 948", 2)
+    stored = (settings_no_ocr.paths.normalized_dir / record.text_path).read_text(encoding="utf-8")
+    assert "302" in stored and "420" not in stored and stored.count("\f") == 1
+
+    corrections["sc:1"] = Correction(reason="said better", pages=(1, 1), citation="[1972] 3 S.C.R. 948")
+    assert run() == {}, "the wording of the reason changes nothing"
