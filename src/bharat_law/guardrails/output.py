@@ -28,10 +28,8 @@ from bharat_law.guardrails.facts import (
 )
 from bharat_law.ingest.chunking.windows import split_sentences
 from bharat_law.legal.acts import ACTS, provision_status, ruling_on
-from bharat_law.legal.crosswalk import base_section
 from bharat_law.query.citations import act_names, read_citations
-from bharat_law.retrieval.clauses import clause_span
-from bharat_law.retrieval.evidence import cite
+from bharat_law.retrieval.evidence import cite, never_in_force
 from bharat_law.retrieval.types import Evidence, RetrievalResult, provision_of
 
 Kind = Literal["no_citation", "unsupported_reference", "unsupported_figure", "wrong_status", "personal_conclusion", "leak",
@@ -184,7 +182,7 @@ class OutputGuard:
         self._words = [words(t) for t in (*self._texts.values(), question)]
         self._letters_of = [letters(t) for t in (*self._texts.values(), question)]
         self._letters = " ".join(self._letters_of)
-        self._never = {n: found for n, e in self._sources.items() if (found := _never_in_force(e))}
+        self._never = {n: found for n, e in self._sources.items() if (found := _dead_rule(e))}
         self._found: dict[Kind, str] = {}
         self._read: dict[str, Facts] = {}
 
@@ -487,18 +485,14 @@ def _shares_words(text: str, system: str) -> bool:
     return not _runs(text, _LEAK_WORDS).isdisjoint(_runs(system, _LEAK_WORDS))
 
 
-def _never_in_force(item: Evidence) -> tuple[frozenset[tuple[float, str]], set[tuple[str, ...]]] | None:
+def _dead_rule(item: Evidence) -> tuple[frozenset[tuple[float, str]], set[tuple[str, ...]]] | None:
     """Figures and wording that only the part of a section has that was never brought into force; None if there is no such part."""
-    code, section = _code_of(item), (provision_of(item.anchor) or "").rpartition(":")[2][1:]
-    if code not in ACTS or item.status not in ("partly_in_force", "not_in_force"):
-        return None
     text = item.section or item.text
-    spans = [span for label in ACTS[code].not_in_force if base_section(label) == base_section(section) and (span := clause_span(text, label.removeprefix(base_section(label))))]
-    if not spans and item.status == "not_in_force":
-        spans = [(0, len(text))]
+    if not (spans := never_in_force(item, text)):
+        return None
     dead = " ".join(text[begin:end] for begin, end in spans)
     alive = "".join(c for i, c in enumerate(text) if not any(begin <= i < end for begin, end in spans))
-    return (read_facts(dead).amounts - read_facts(alive).amounts, _runs(dead, _RULE_WORDS) - _runs(alive, _RULE_WORDS)) if dead else None
+    return read_facts(dead).amounts - read_facts(alive).amounts, _runs(dead, _RULE_WORDS) - _runs(alive, _RULE_WORDS)
 
 
 _NOTED = {"repealed": "is repealed", "struck_down": "was struck down by the Supreme Court", "not_in_force": "has not been brought into force",
@@ -515,11 +509,14 @@ def status_notes(result: RetrievalResult, cited: Sequence[int], *, as_of: date |
         if item is None:
             continue
         code, label = (provision_of(item.anchor) or "::").split(":")[1:]
+        status = item.status
+        if status == "not_in_force" and provision_status(code, label[1:], on=as_of or today) == "partly_in_force":
+            status = "partly_in_force"  # the search found the sub-section that is not
         since = ACTS[code].repealed_on if code in ACTS else None
         later = f"Repealed on {since}, after the day of the question." if since and as_of and as_of < since <= today else ""
-        if item.status not in _NOTED and item.wording_known and not later:
+        if status not in _NOTED and item.wording_known and not later:
             continue
-        said = _NOTED.get(item.status) or ("was in force on that day" if item.wording_known else f"is shown in a later wording than that of {as_of or today}")
+        said = _NOTED.get(status) or ("was in force on that day" if item.wording_known else f"is shown in a later wording than that of {as_of or today}")
         reason = next((n for n in item.notes if re.search(r"\d{4}|in(?:to)? force|not", n) and not n.startswith("Corresponds")), "")
         ruling = ruling_on(code, label[1:], on=today) if label else None
         ruled = "" if ruling is None or str(ruling.decided_on) in reason else f"{'Struck down' if ruling.effect == 'struck_down' else 'Narrowed'} by the Supreme Court on {ruling.decided_on} ({ruling.case})."

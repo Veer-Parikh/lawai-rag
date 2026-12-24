@@ -567,3 +567,11 @@ def test_a_rule_that_never_came_into_force_is_not_given_as_the_law(text):
 ])
 def test_the_rest_of_the_section_and_a_rule_named_with_its_status(text):
     assert "wrong_status" not in kinds(text, result=NEVER)
+
+
+def test_the_note_does_not_call_the_whole_section_dead():
+    """The search found sub-section (2), so the status of this source is that of (2)."""
+    found = replace(NEVER, evidence=[replace(_DEATH_BY_DRIVING, status="not_in_force")])
+    assert status_notes(found, (6,), as_of=None, today=TODAY) == ("[6] BNS s. 106 is only partly in force. BNS s. 106(2) has not been brought into force.",)
+    assert "wrong_status" in kinds("A hit and run is punished with up to ten years [6].", result=found)
+    assert "wrong_status" not in kinds("Causing death by negligence is punished with up to five years [6].", result=found)

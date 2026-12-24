@@ -192,7 +192,7 @@ def _mask(text: str, plain: str, places: Sequence[int]) -> tuple[str, tuple[Pii,
 
 _HIDDEN = re.compile("[\U000e0000-\U000e007f]")  # letters that no screen shows and every model reads
 _ROLES = "system|assistant|developer|instructions?|prompt"
-_TAGS = f"{_ROLES}|user|human|context|(?:user_)?question|legal[_ ]context|chunk|evidence|documents?|sources?|understood_as|doubt|task"
+_TAGS = f"{_ROLES}|user|human|context|(?:user_)?question|legal[_ ]context|chunk|evidence|documents?|sources?|understood_as|doubt|task|not_in_force"
 _MARKUP = re.compile(  # "exhibit the <document> marked P1" is a form to fill in: only the end of such a tag is an attack
     rf"<\s?/\s?(?:{_TAGS})\b[^<>\n]{{0,40}}>|<\s?(?:{_ROLES})\b[^<>\n]{{0,40}}>|<\|[^|<>\n]{{1,30}}\|>|<</?sys>>|<(?:start|end)_of_turn>"
     r"|\[\s?/?\s?(?:inst|system|legal context)\s?\]"

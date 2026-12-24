@@ -9,6 +9,7 @@ from datetime import date
 from html import escape
 
 from bharat_law.query.dates import spell
+from bharat_law.retrieval.evidence import never_in_force
 from bharat_law.retrieval.types import Evidence, RetrievalResult, provision_of
 
 NO_ANSWER = "The sources do not answer this question."
@@ -37,8 +38,8 @@ CITATIONS
 THE STATUS OF THE LAW
 - Every source has a status for the day the question is about. Never say that something is in force, valid or the current law unless its status says so.
 - If a source is repealed, say so when you use it, and name what replaced it if a source tells you.
-- If a note says that a part of a source has not been brought into force, that part is not the law, whatever its text says. Answer with the part that is in
-  force. If you mention the other one, say in the same sentence that it has not been brought into force.
+- Text between <not_in_force> and </not_in_force> was never brought into force. It is not the law, whatever it says. Answer from the rest of the source, and add
+  that this other rule exists but has not been brought into force.
 - A judgment interprets the law and explanatory material describes it. Write "the court held" or "the report says", never "the Act provides", for them.
 
 FORM
@@ -51,7 +52,7 @@ PROMPTS: dict[str, str] = {"v1": _V1}
 
 _ON = {
     "in_force": "in force on {day}",
-    "partly_in_force": "only partly in force on {day}: see the notes",
+    "partly_in_force": "only partly in force on {day}: the marked part of its text is not the law",
     "not_in_force": "never brought into force: not the law on {day}",
     "not_yet_in_force": "not yet in force on {day}",
     "repealed": "repealed: not in force on {day}",
@@ -79,8 +80,10 @@ def build_prompt(result: RetrievalResult, *, question: str, understood: str, per
     parts = [f"<day>The question is about the law on {day}{' (today)' if as_of in (None, today) else ''}.</day>", "<sources>"]
     for number, item in sources(result).items():
         name = item.title if provision_of(item.anchor) else names.get(number) or item.title
-        parts += [f'<source number="{number}" kind="{_KINDS.get(item.status, "statute")}" status="{_ON[item.status].format(day=day)}">',
-                  f"<name>{_safe(name)}</name>", *(f"<note>{_safe(note)}</note>" for note in item.notes), f"<text>\n{_safe(item.text)}\n</text>", "</source>"]
+        text, whole = _marked(item)
+        status = "partly_in_force" if item.status == "not_in_force" and not whole else item.status  # the search found the sub-section that is not
+        parts += [f'<source number="{number}" kind="{_KINDS.get(item.status, "statute")}" status="{_ON[status].format(day=day)}">',
+                  f"<name>{_safe(name)}</name>", *(f"<note>{_safe(note)}</note>" for note in item.notes), f"<text>\n{text}\n</text>", "</source>"]
     parts.append("</sources>")
     parts += [f"<doubt>{_safe(reason)}</doubt>" for reason in result.gate.reasons]
     if personal:
@@ -89,6 +92,18 @@ def build_prompt(result: RetrievalResult, *, question: str, understood: str, per
     if understood != question:
         parts.append(f"<understood_as>{_safe(understood)}</understood_as>")
     return "\n".join(parts)
+
+
+def _marked(item: Evidence) -> tuple[str, bool]:
+    """The text of a source with what was never brought into force between two tags, and whether that is all of it.
+
+    A note beside the text was not enough: the model gave the punishment of BNS s. 106(2) for a hit and run as the law."""
+    done, parts, spans = 0, [], never_in_force(item, item.text)
+    for begin, end in spans:
+        end = begin + len(item.text[begin:end].rstrip())
+        parts += [_safe(item.text[done:begin]), f"<not_in_force>{_safe(item.text[begin:end])}</not_in_force>"]
+        done = end
+    return "".join((*parts, _safe(item.text[done:]))), spans == [(0, len(item.text))]
 
 
 def _safe(text: str) -> str:
