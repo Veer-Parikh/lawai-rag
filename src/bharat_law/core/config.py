@@ -186,6 +186,7 @@ class GeminiSettings(BaseModel):
     cache_path: Path = Path("data/state/llm_cache.sqlite3")
     timeout_s: float = Field(default=60.0, gt=0)  # per request; a timeout is retried like a 429
     api_attempts: int = Field(default=2, ge=1, le=5)  # while a user waits; a batch makes five
+    api_wait_s: float = Field(default=5.0, ge=0)  # a user waits at most so long for a free place within ``rpm``
 
     _blank_key = field_validator("api_key", mode="before")(_blank_to_none)
 

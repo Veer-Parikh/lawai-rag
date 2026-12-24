@@ -14,13 +14,14 @@ from bharat_law.core.config import Settings
 from bharat_law.core.metrics import REGISTRY
 from bharat_law.generation.llm import (
     DailyBudgetExceeded,
+    LLMBusy,
     LLMIncomplete,
     LLMNotConfigured,
     LLMResult,
     LLMUnavailable,
 )
 from bharat_law.generation.prompts import NO_ANSWER
-from bharat_law.generation.stream import Answerer, Failed, Final, Meta, Token
+from bharat_law.generation.stream import Answerer, Failed, Final, Meta, NotReady, Token
 from bharat_law.guardrails.input import InputCheck
 from bharat_law.guardrails.output import DISCLAIMER
 from bharat_law.query.entities import Entities
@@ -63,12 +64,16 @@ class Search:
     """What was found, whatever is asked."""
 
     def __init__(self, result=RESULT, *, key="plan-1", error=None, **plan) -> None:
-        self.result, self.key, self.error, self.fresh = result, key, error, []
+        self.result, self.key, self.error, self.fresh, self.screened = result, key, error, [], []
         self.check = plan.pop("check", InputCheck(QUESTION, (), None, False))
         self.plan = QueryPlan(raw_hash="hash", text=self.check.text, **plan)
 
-    async def find(self, question, *, filters=None, session=None, fresh=False):
+    async def find(self, question, *, filters=None, session=None, fresh=False, screen=None):
         self.fresh.append(fresh)
+        if screen is not None:
+            self.screened.append(await screen(question))
+            if self.screened[-1]:
+                return Found(self.plan, replace(self.result, route="refuse", gate=Gate("LOW", ("not a question",), None)), replace(self.check, injection="model"))
         if self.error:
             raise self.error
         return Found(self.plan, self.result, replace(self.check, text=question) if self.check.text == QUESTION else self.check, None, self.key)
@@ -305,6 +310,16 @@ async def test_what_is_never_stored(make, store, search, said):
     assert len(llm.requests) == 2 and not store._client.data
 
 
+async def test_words_that_only_the_question_has_are_not_stored(make, store):
+    """Redis gets no text of a question (ADR-0013). An answer can repeat a name or a number from it."""
+    said = "Whoever kills Ramesh commits murder, which is punished with death or imprisonment for life [1]."
+    answerer, _ = make(llm=Pieces(said))
+    question = "somebody killed ramesh, what is the punishment for murder"
+    assert (await ask(answerer, question))[-1].state == "answered" and not store._client.data
+    await ask(answerer, "what is the punishment if somebody kills a man called Suresh")  # another name: nothing of the question is in it
+    assert store._client.data
+
+
 async def test_a_failed_answer_is_not_stored(make, store):
     await ask(make(llm=Pieces(GOOD, LLMIncomplete("MAX_TOKENS")))[0])
     assert not store._client.data
@@ -323,16 +338,28 @@ async def test_a_model_can_check_the_question(make, says, state):
         async def generate(self, req):
             self.asked.append(req)
             return LLMResult(says, req.model, 1, 1, False, 1)
-    answerer, llm = make(llm=Both(), flags={"guardrails": {"injection_llm_check": True}})
+    search = Search()
+    answerer, llm = make(search, Both(), flags={"guardrails": {"injection_llm_check": True}})
     final = (await ask(answerer))[-1]
     assert final.state == state and len(llm.asked) == 1 and len(llm.requests) == (state == "answered")
-    await ask(answerer)
-    assert len(llm.asked) == (1 if state == "answered" else 2)  # a stored answer was checked before
+    assert search.screened == [state == "refused"]  # before the question is planned, remembered or rewritten
 
 
-async def test_a_check_without_a_verdict_is_an_error(make):
-    answerer, llm = make(llm=Pieces("no idea"), flags={"guardrails": {"injection_llm_check": True}})
-    assert (await ask(answerer))[-1].kind == "incomplete" and not llm.requests
+@pytest.mark.parametrize(("says", "kind"), [("no idea", "incomplete"), (LLMUnavailable("503"), "unavailable")])
+async def test_a_check_without_a_verdict_is_an_error(make, says, kind):
+    class Broken(Pieces):
+        async def generate(self, req):
+            if isinstance(says, Exception):
+                raise says
+            return LLMResult(says, req.model, 1, 1, False, 1)
+    answerer, llm = make(llm=Broken(), flags={"guardrails": {"injection_llm_check": True}})
+    with pytest.raises(NotReady) as raised:
+        await answerer.prepare(QUESTION)
+    assert raised.value.failed.kind == kind and not llm.requests
+
+
+async def test_our_own_limit_is_not_called_a_slow_model(make):
+    assert (await ask(make(llm=Pieces(LLMBusy("10 a minute")))[0]))[-1].kind == "busy"
 
 
 def test_an_unknown_prompt_is_noticed_at_the_start(make):

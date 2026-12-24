@@ -167,7 +167,7 @@ async def test_who_closes_the_page_stops_the_model(settings):
     """Asked of the app itself, because the test client always reads to the end."""
     app = create_app(settings)
     async with app.router.lifespan_context(app):
-        app.state.retriever, app.state.llm = FakeRetriever(RESULT), (llm := Pieces("Murder ", 30.0, "is"))
+        app.state.retriever, app.state.llm = FakeRetriever(RESULT), (llm := Pieces("Murder ", *([.05, "is "] * 100)))
         body, left = json.dumps({"query": QUESTION}).encode(), asyncio.Event()
         requests = [{"type": "http.request", "body": body, "more_body": False}]
 
@@ -186,8 +186,22 @@ async def test_who_closes_the_page_stops_the_model(settings):
                  "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 80), "state": {}}
         limiter.enabled = False
         try:
-            await asyncio.wait_for(app(scope, receive, send), 5)
+            await asyncio.wait_for(app(scope, receive, send), 3)
         finally:
             limiter.enabled = True
         await asyncio.sleep(.05)
         assert llm.requests and llm.closed == 1
+
+
+def test_an_event_that_cannot_be_sent_is_an_error_event(chat):
+    """Half a character is no UTF-8. The library would end the stream in silence, with the status 200."""
+    chat("Murder is \ud800 ", "punished [1].")
+    events = read(chat.client.post("/chat/stream", json={"query": QUESTION}).text)
+    assert [name for name, _ in events] == ["meta", "error"] and events[-1][1]["kind"] == "internal"
+
+
+def test_a_check_that_is_down_has_a_status(client, settings):
+    client.app.state.retriever, client.app.state.llm = FakeRetriever(RESULT), Pieces("no verdict")
+    client.app.state.settings.flags.guardrails.injection_llm_check = True
+    response = client.post("/chat/stream", json={"query": QUESTION})
+    assert response.status_code == 503 and "stopped before" in response.json()["detail"]

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -70,10 +71,14 @@ class CachedSearch:
         self._planner, self._retriever, self._flags, self._guardrails = planner, retriever, settings.flags.cache, settings.flags.guardrails
         self._results, self._similar = results, similar
 
-    async def find(self, question: str, *, filters: SearchFilters | None = None, session: str | None = None, fresh: bool = False) -> Found:
-        """``fresh``: search again, and replace what is stored."""
+    async def find(self, question: str, *, filters: SearchFilters | None = None, session: str | None = None, fresh: bool = False,
+                   screen: Callable[[str], Awaitable[bool]] | None = None) -> Found:
+        """``fresh``: search again, and replace what is stored. ``screen``: a second look at the question, after our rules and before everything else."""
         started = time.perf_counter()
         check = self._checked(question)
+        if screen is not None and not check.injection and await screen(check.text):
+            GUARDRAIL_TRIGGERS.labels(stage="input", kind="model").inc()
+            check = replace(check, injection="model")
         question = check.text
         with stage("search", query_hash=question_hash(question)) as span:
             if check.injection:

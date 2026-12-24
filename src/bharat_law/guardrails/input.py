@@ -47,7 +47,7 @@ class InputError(QuestionError):
 class InputCheck:
     text: str = field(repr=False)  # as typed, but with MASK in place of personal numbers and addresses
     masked: tuple[Pii, ...]  # which of them were found
-    injection: Injection | None  # the kind of attack
+    injection: Injection | Literal["model"] | None  # the kind of attack; "model": a language model says so (guardrails/injection.py)
     personal: bool  # it asks for advice or tells the facts of a real case: general information only, and "ask a lawyer"
 
 

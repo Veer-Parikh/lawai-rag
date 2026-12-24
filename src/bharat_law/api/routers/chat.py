@@ -10,6 +10,7 @@ from contextlib import aclosing
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+from pydantic import BaseModel
 
 from bharat_law.api.deps import get_answerer
 from bharat_law.api.schemas.chat import (
@@ -20,10 +21,22 @@ from bharat_law.api.schemas.chat import (
     MetaModel,
     TokenModel,
 )
-from bharat_law.generation.stream import Answerer, AnswerEvent, Failed, Final, Meta, Prepared, Token
+from bharat_law.core.logging import get_logger
+from bharat_law.generation.stream import (
+    Answerer,
+    AnswerEvent,
+    Failed,
+    Final,
+    Meta,
+    NotReady,
+    Prepared,
+    Token,
+    internal_failure,
+)
 from bharat_law.query.types import QuestionError
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable
 
+logger = get_logger(__name__)
 router = APIRouter()
 
 
@@ -35,18 +48,24 @@ async def prepared(body: ChatRequest, answerer: Answerer = Depends(get_answerer)
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RetrievalUnavailable as exc:
         raise HTTPException(status_code=503, detail=f"Search is unavailable: {exc}") from None
+    except NotReady as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
 
 
 def _sse(event: AnswerEvent) -> ServerSentEvent:
+    """Written out here and not by the library: if that fails, it ends the stream without a word."""
+    def sent(name: str, model: BaseModel) -> ServerSentEvent:
+        return ServerSentEvent(event=name, raw_data=model.model_dump_json())
+
     match event:
         case Meta():
-            return ServerSentEvent(event="meta", data=MetaModel.of_event(event))
+            return sent("meta", MetaModel.of_event(event))
         case Token():
-            return ServerSentEvent(event="token", data=TokenModel(text=event.text))
+            return sent("token", TokenModel(text=event.text))
         case Final():
-            return ServerSentEvent(event="final", data=FinalModel.of(event))
+            return sent("final", FinalModel.of(event))
         case Failed():
-            return ServerSentEvent(event="error", data=ErrorModel.of(event))
+            return sent("error", ErrorModel.of(event))
 
 
 @router.post("/chat/stream", response_class=EventSourceResponse)
@@ -54,11 +73,18 @@ async def chat_stream(asked: Prepared = Depends(prepared), answerer: Answerer = 
     """Events: one ``meta``, then ``token`` as often as needed, then exactly one ``final`` or ``error``. A stream that ends without one of these two was cut."""
     async with aclosing(answerer.events(asked)) as events:
         async for event in events:
-            yield _sse(event)
+            try:
+                out = _sse(event)
+            except ValueError as exc:  # the message can quote the text
+                logger.error("an event could not be written out: %s in %s", type(exc).__name__, type(event).__name__)
+                yield _sse(internal_failure())
+                return
+            yield out
 
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(asked: Prepared = Depends(prepared), answerer: Answerer = Depends(get_answerer)) -> ChatResponse:
+    """The answer is written to its end, even if the client has left: only the stream notices that."""
     meta: MetaModel | None = None
     async with aclosing(answerer.events(asked)) as events:
         async for event in events:

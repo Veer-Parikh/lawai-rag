@@ -10,6 +10,7 @@ from bharat_law.generation.gemini import GeminiLLM
 from bharat_law.generation.llm import (
     DailyBudgetExceeded,
     LazyLLM,
+    LLMBusy,
     LLMIncomplete,
     LLMNotConfigured,
     LLMRequest,
@@ -379,6 +380,20 @@ async def test_closing_a_lazy_stream_closes_the_one_inside():
     assert await anext(stream) == "a"
     await stream.aclose()
     assert closed
+
+
+async def test_a_user_does_not_wait_a_minute_for_a_free_place():
+    now = [0.0]
+    limiter = RateLimiter(rpm=2, rpd=100, spread=False, max_wait_s=5, clock=lambda: now[0])
+    await limiter.acquire()
+    await limiter.acquire()
+    now[0] = 50.0
+    with pytest.raises(LLMBusy):
+        await limiter.acquire()
+    now[0] = 61.0
+    await limiter.acquire()
+    assert limiter._count == 3  # what was not sent costs nothing
+    assert make_llm(Settings(_env_file=None, gemini={"api_key": "k"}), purpose="api")._limiter._max_wait_s == 5
 
 
 async def test_the_client_can_be_made_before_the_first_question():

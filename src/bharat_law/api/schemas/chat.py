@@ -61,7 +61,7 @@ class FinalModel(BaseModel):
 class ErrorModel(BaseModel):
     """Event ``error``: there is no answer, and the draft does not count."""
 
-    kind: str  # "quota", "unavailable", "not_configured", "incomplete", "timeout" or "internal"
+    kind: str  # "quota", "busy", "unavailable", "not_configured", "incomplete", "timeout" or "internal"
     message: str
 
     @classmethod

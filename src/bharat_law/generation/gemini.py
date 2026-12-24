@@ -1,6 +1,6 @@
 """Gemini client (google-genai) made safe for the free tier.
 
-Every request waits for the rate limiter; 429/500/503 answers, timeouts and dropped connections are retried
+Every request waits for the rate limiter; 429 and 5xx answers, timeouts and dropped connections are retried
 with exponential backoff (2, 4, 8, 16 s; five attempts, or two while a user waits) and then surface as ``LLMUnavailable``.
 Every request has a timeout (``BL_GEMINI__TIMEOUT_S``). A stream is retried until its first chunk arrives,
 because google-genai sends the request on the first iteration, not when the stream is created. A reply counts only if Gemini
@@ -12,8 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import aclosing
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from typing import Any, TypeVar
 
@@ -23,6 +22,8 @@ from bharat_law.core.config import GeminiSettings
 from bharat_law.core.metrics import LLM_TOKENS, STAGE_ERRORS, STAGE_SECONDS
 from bharat_law.core.tracing import record_error, stage
 from bharat_law.generation.llm import (
+    DailyBudgetExceeded,
+    LLMError,
     LLMIncomplete,
     LLMNotConfigured,
     LLMRequest,
@@ -35,7 +36,7 @@ from bharat_law.generation.rate_limit import RateLimiter
 
 T = TypeVar("T")
 
-_RETRYABLE = frozenset({429, 500, 503})
+_RETRYABLE = frozenset({429, 500, 502, 503, 504})
 _BACKOFF_S = (2, 4, 8, 16)
 _MAX_ATTEMPTS = len(_BACKOFF_S) + 1
 _TOKENS = {"input": "prompt_token_count", "output": "candidates_token_count", "thinking": "thoughts_token_count"}
@@ -57,8 +58,41 @@ _TRANSIENT = _transient_errors()
 
 
 def _describe(exc: BaseException) -> str:
+    """Without the message, which can quote the request (rule R5)."""
     code = getattr(exc, "code", None)
-    return str(code) if code in _RETRYABLE else type(exc).__name__
+    return str(code) if isinstance(code, int) else type(exc).__name__
+
+
+def _final(exc: BaseException) -> LLMError | None:
+    """The error in our own words, if another attempt is of no use. None: try again, or it is a fault of ours."""
+    code, details = getattr(exc, "code", None), str(getattr(exc, "details", ""))
+    if code == 429 and "PerDay" in details:  # the name of the quota: "GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+        return DailyBudgetExceeded("Gemini says that the quota of the day is used up")
+    if code in (401, 403) or code == 400 and "API_KEY_INVALID" in details:
+        return LLMNotConfigured(f"Gemini does not accept the key ({code})")
+    if code == 404:
+        return LLMNotConfigured("Gemini has no such model for this key (404)")
+    return None
+
+
+def _is_outage(exc: BaseException) -> bool:
+    return getattr(exc, "code", None) in _RETRYABLE or isinstance(exc, _TRANSIENT)
+
+
+async def _hang_up(chunks: AsyncIterator[Any]) -> None:
+    """End a request whose reply is not wanted any more. The library has generators inside each other, and closing the outer one leaves the connection to the
+    garbage collector: Gemini writes on, and we pay for it. A read that is cancelled goes through all of them."""
+    async def read() -> bool:
+        return await anext(chunks, None) is not None
+
+    while True:
+        reading = asyncio.create_task(read())
+        await asyncio.sleep(0)  # let it begin
+        if reading.cancel():
+            await asyncio.wait({reading})
+            return
+        if reading.exception() is not None or not reading.result():  # it had arrived already: if it was the end, all is closed
+            return
 
 
 def _check_whole(last: Any, *, text: bool) -> None:
@@ -128,7 +162,9 @@ class GeminiLLM:
             try:
                 return await call()
             except Exception as exc:
-                if getattr(exc, "code", None) not in _RETRYABLE and not isinstance(exc, _TRANSIENT):
+                if (final := _final(exc)) is not None:
+                    raise final from exc
+                if not _is_outage(exc):
                     raise
                 if attempt == self._attempts - 1:
                     raise LLMUnavailable(
@@ -183,26 +219,31 @@ class GeminiLLM:
                 return iterator, first
 
             iterator, first = await self._with_retries(open_stream)
-            async with aclosing(iterator):
-                chunk = first
-                while chunk is not None:
-                    last, usage = chunk, chunk.usage_metadata or usage
-                    if chunk.text:
-                        if not text:
-                            span.set_attribute("first_token_s", round(time.perf_counter() - started, 3))
-                        text = True
-                        yield chunk.text
-                    chunk = await anext(iterator, None)
+            chunk = first
+            while chunk is not None:
+                last, usage = chunk, chunk.usage_metadata or usage
+                if chunk.text:
+                    if not text:
+                        span.set_attribute("first_token_s", round(time.perf_counter() - started, 3))
+                    text = True
+                    try:
+                        yield chunk.text.encode("utf-8", "replace").decode("utf-8")  # half a character cannot be sent
+                    except GeneratorExit:
+                        await _hang_up(iterator)
+                        raise
+                chunk = await anext(iterator, None)
             _check_whole(last, text=text)
         except GeneratorExit:
             raise
-        except _TRANSIENT as exc:  # after the first chunk: what the user has read cannot be taken back, so nothing is tried again
-            record_error(span, exc)
-            STAGE_ERRORS.labels(stage="llm.stream").inc()
-            raise LLMUnavailable(f"Gemini stopped in the middle ({_describe(exc)})") from exc
         except BaseException as exc:
             record_error(span, exc)
             STAGE_ERRORS.labels(stage="llm.stream").inc()
+            if isinstance(exc, LLMError):
+                raise
+            if (final := _final(exc)) is not None:
+                raise final from exc
+            if _is_outage(exc):  # after the first chunk: what the user has read cannot be taken back, so nothing is tried again
+                raise LLMUnavailable(f"Gemini stopped in the middle ({_describe(exc)})") from exc
             raise
         finally:
             _count_tokens(span, usage)

@@ -59,6 +59,10 @@ class LLMUnavailable(LLMError):
     """The provider did not answer after retries (quota, overload or outage)."""
 
 
+class LLMBusy(LLMUnavailable):
+    """Our own limit of requests per minute: nothing was sent, and a user should not wait that long."""
+
+
 class LLMIncomplete(LLMError):
     """The reply ended before it was finished, or was withheld by the provider. What came until then is not an answer."""
 
@@ -68,7 +72,7 @@ class LLMIncomplete(LLMError):
 
 
 class DailyBudgetExceeded(LLMUnavailable):
-    """The configured requests-per-day budget is used up for the current UTC day."""
+    """The requests of a day are used up: those of our own budget (UTC), or Gemini says so."""
 
 
 def prompt_key(req: LLMRequest) -> str:
@@ -126,5 +130,5 @@ def make_llm(settings: Settings, *, purpose: Literal["api", "batch"]) -> LLM:
     if purpose == "batch":
         return GeminiLLM(settings.gemini, limiter=RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd),
                          cache=PromptCache(settings.gemini.cache_path))
-    limiter = RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd, spread=False)
+    limiter = RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd, spread=False, max_wait_s=settings.gemini.api_wait_s)
     return GeminiLLM(settings.gemini, limiter=limiter, cache=None, attempts=settings.gemini.api_attempts)

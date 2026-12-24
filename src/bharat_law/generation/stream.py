@@ -9,6 +9,7 @@ an event, because the HTTP status is sent by then: a cut answer never looks like
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import traceback
 from collections.abc import AsyncGenerator, Callable
@@ -21,7 +22,7 @@ from opentelemetry import trace
 
 from bharat_law.cache.answers import AnswerStore, Written
 from bharat_law.cache.keys import digest
-from bharat_law.cache.search import NOT_A_QUESTION, CachedSearch, Found
+from bharat_law.cache.search import CachedSearch, Found
 from bharat_law.cache.store import keep, look
 from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
@@ -30,6 +31,7 @@ from bharat_law.core.tracing import record_error
 from bharat_law.generation.llm import (
     LLM,
     DailyBudgetExceeded,
+    LLMBusy,
     LLMError,
     LLMIncomplete,
     LLMNotConfigured,
@@ -48,19 +50,26 @@ logger = get_logger(__name__)
 
 State = Literal["answered", "abstained", "clarify", "refused", "withheld"]
 Source = Literal["llm", "cache", "records", "none"]
-Failure = Literal["quota", "unavailable", "not_configured", "incomplete", "timeout", "internal"]
+Failure = Literal["quota", "busy", "unavailable", "not_configured", "incomplete", "timeout", "internal"]
 
 _ABSTAINED = "The sources that were found do not answer this question."
 _TOO_WEAK = "There is not enough evidence to answer this question."
 _WITHHELD = "The answer was withheld: it could not be confirmed from the sources. Please read the sources themselves."
 _FAILED: dict[Failure, str] = {
     "quota": "The daily limit of the language model is reached. The sources that were found can still be read.",
+    "busy": "Too many questions at this moment. Please try again in a minute. The sources that were found can still be read.",
     "unavailable": "The language model is not available now. The sources that were found can still be read.",
     "not_configured": "No language model is configured, so no answer can be written. The sources that were found can still be read.",
     "incomplete": "The language model stopped before the answer was finished, so nothing of it counts. Please try again.",
     "timeout": "The language model did not answer in time. Please try again.",
     "internal": "Something went wrong while the answer was written, so nothing of it counts.",
 }
+
+
+def internal_failure() -> Failed:
+    return Failed("internal", _FAILED["internal"])
+
+
 _ENDS: dict[str, State] = {"clarify": "clarify", "refuse": "refused"}
 _FIXED = NO_ANSWER.lower().rstrip(".")
 
@@ -104,6 +113,14 @@ class Failed:
 AnswerEvent = Meta | Token | Final | Failed
 
 
+class NotReady(Exception):
+    """The question could not even be searched."""
+
+    def __init__(self, failed: Failed) -> None:
+        super().__init__(failed.message)
+        self.failed = failed
+
+
 @dataclass(frozen=True)
 class Prepared:
     found: Found
@@ -126,9 +143,10 @@ class Answerer:
             raise ValueError(f"BL_ANSWER__PROMPT: there is no prompt {settings.answer.prompt} (there are {', '.join(PROMPTS)})")
 
     async def prepare(self, question: str, *, filters: SearchFilters | None = None, session: str | None = None, fresh: bool = False) -> Prepared:
-        """Raises ``QuestionError`` and ``RetrievalUnavailable``: here an HTTP status can still say so."""
+        """Raises ``QuestionError``, ``RetrievalUnavailable`` and ``NotReady``: here an HTTP status can still say so."""
         started = time.perf_counter()
-        found = await self._search.find(question, filters=filters, session=session, fresh=fresh)
+        found = await self._search.find(question, filters=filters, session=session, fresh=fresh,
+                                        screen=self._is_instruction if self._flags.guardrails.injection_llm_check else None)
         return Prepared(found, fresh, started, time.perf_counter())
 
     async def events(self, asked: Prepared) -> AsyncGenerator[AnswerEvent]:
@@ -190,10 +208,6 @@ class Answerer:
         if key and not asked.fresh and (stored := await look("exact", self._answers.get(key))):
             yield self._final(stored.value, tier, "cache", age_s=stored.age_s)
             return
-        if self._flags.guardrails.injection_llm_check and await self._is_instruction(asked.found.check.text):
-            GUARDRAIL_TRIGGERS.labels(stage="input", kind="model").inc()
-            yield Final("refused", "none", NOT_A_QUESTION, tier)
-            return
 
         text, shown = "", False
         async with aclosing(self._pieces(request)) as pieces:
@@ -209,7 +223,7 @@ class Answerer:
         written = await asyncio.to_thread(self._checked, text, asked)
         for flag in written.flags:
             GUARDRAIL_TRIGGERS.labels(stage="output", kind=flag.kind).inc()
-        if key and written.state != "withheld":
+        if key and written.state != "withheld" and not _repeats(written.text, asked.found):
             await keep("exact", self._answers.put(key, written))
         yield self._final(written, tier, "llm")
 
@@ -222,8 +236,14 @@ class Answerer:
                           thinking_tokens=limits.thinking_tokens)
 
     async def _is_instruction(self, text: str) -> bool:
-        async with asyncio.timeout(self._limits.first_token_s):
-            return await is_instruction(text, self._llm, model=self.model)
+        try:
+            async with asyncio.timeout(self._limits.first_token_s):
+                return await is_instruction(text, self._llm, model=self.model)
+        except (LLMError, TimeoutError) as exc:
+            kind = _kind(exc)
+            ANSWER_ERRORS.labels(kind=kind).inc()
+            logger.warning("a question could not be checked: %s", kind)
+            raise NotReady(Failed(kind, _FAILED[kind])) from None
 
     async def _pieces(self, request: LLMRequest) -> AsyncGenerator[str]:
         """The reply, as long as it comes in time. The provider's own timeout is for each request, and there can be several."""
@@ -263,10 +283,22 @@ def _from_records(answer: Answer, tier: str) -> Final:
     return Final("answered", "records", "\n".join(lines), tier, cited, disclaimer=DISCLAIMER)
 
 
+_NAME_OR_NUMBER = re.compile(r"\b(?:[^\W\d_a-z]\w+|\w*\d\w*)")
+
+
+def _repeats(text: str, found: Found) -> bool:
+    """Whether an answer has a name or a number that only the question has: Redis gets no words of a question (ADR-0013, decision 4)."""
+    known = " ".join([DISCLAIMER, *(f"{e.title} {e.text} {' '.join(e.notes)}" for e in found.result.evidence), *(c.label for c in found.result.citations)])
+    asked, sources = (set(re.findall(r"\w+", t.lower())) for t in (found.check.text, known))
+    return any(word in asked and word not in sources for word in (m[0].lower() for m in _NAME_OR_NUMBER.finditer(text)))
+
+
 def _kind(exc: Exception) -> Failure:
     match exc:
         case DailyBudgetExceeded():
             return "quota"
+        case LLMBusy():
+            return "busy"
         case LLMNotConfigured():
             return "not_configured"
         case LLMIncomplete():
