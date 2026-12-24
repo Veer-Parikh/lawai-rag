@@ -44,6 +44,9 @@ CACHE_HIT_SECONDS = Histogram(
 )
 
 
+LLM_TOKENS = Counter("bl_llm_tokens_total", "Tokens sent to the language model and received from it", ["kind"], registry=REGISTRY)  # input, output, thinking
+
+
 def render_metrics() -> tuple[bytes, str]:
     """Body and content type for the Prometheus scrape endpoint."""
     return generate_latest(REGISTRY), CONTENT_TYPE_LATEST

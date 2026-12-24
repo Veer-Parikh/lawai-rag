@@ -1,8 +1,13 @@
-"""Client-side rate limiter for the Gemini free tier: spaces requests and enforces a daily budget."""
+"""Client-side rate limiter for the Gemini free tier: so many requests a minute, and a daily budget.
+
+A batch spreads its requests evenly. For a user, an even spread would mean six seconds of waiting for the second question, so there only the number in
+any sixty seconds counts.
+"""
 from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 
@@ -19,17 +24,18 @@ class RateLimiter:
         rpm: int,
         rpd: int,
         *,
+        spread: bool = True,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         today: Callable[[], date] = _utc_today,
     ) -> None:
-        self._interval = 60.0 / rpm
+        self._interval, self._slots = (60.0 / rpm, 1) if spread else (60.0, rpm)
         self._rpd = rpd
         self._clock = clock
         self._sleep = sleep
         self._today = today
         self._lock = asyncio.Lock()
-        self._next_at: float | None = None
+        self._taken: deque[float] = deque(maxlen=self._slots)  # when the last requests started
         self._day: date | None = None
         self._count = 0
 
@@ -42,8 +48,8 @@ class RateLimiter:
             if self._count >= self._rpd:
                 raise DailyBudgetExceeded(f"daily budget of {self._rpd} requests used up for {day.isoformat()} (UTC)")
             now = self._clock()
-            if self._next_at is not None and now < self._next_at:
-                await self._sleep(self._next_at - now)
+            if len(self._taken) == self._slots and now < self._taken[0] + self._interval:
+                await self._sleep(self._taken[0] + self._interval - now)
                 now = self._clock()
-            self._next_at = now + self._interval
+            self._taken.append(now)
             self._count += 1

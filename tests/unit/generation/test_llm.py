@@ -4,13 +4,17 @@ from datetime import date
 import pytest
 
 from bharat_law.core.config import Settings
+from bharat_law.core.metrics import REGISTRY
 from bharat_law.generation.gemini import GeminiLLM
 from bharat_law.generation.llm import (
     DailyBudgetExceeded,
+    LazyLLM,
+    LLMIncomplete,
     LLMNotConfigured,
     LLMRequest,
     LLMUnavailable,
     make_llm,
+    prompt_key,
 )
 from bharat_law.generation.llm_cache import PromptCache
 from bharat_law.generation.rate_limit import RateLimiter
@@ -21,8 +25,22 @@ REQ = LLMRequest(system="sys", prompt="What replaced IPC 302?", model="gemini-2.
 class Quota(Exception):
     def __init__(self, code): self.code = code
 
+def reply(text, finish="STOP", *, block=None, thinking=None):
+    """One response or chunk, as the SDK builds it."""
+    from google.genai import types
+
+    parts = [types.Part(text=text)] if text else []
+    return types.GenerateContentResponse(
+        candidates=[] if block else [types.Candidate(content=types.Content(parts=parts), finish_reason=finish)],
+        prompt_feedback=types.GenerateContentResponsePromptFeedback(block_reason=block) if block else None,
+        usage_metadata=types.GenerateContentResponseUsageMetadata(prompt_token_count=5, candidates_token_count=2, thoughts_token_count=thinking))
+
+def chunks(*texts, finish="STOP", **last):
+    """A stream: only the last chunk says why it ends."""
+    return [reply(text, finish if i == len(texts) - 1 else None, **(last if i == len(texts) - 1 else {})) for i, text in enumerate(texts)]
+
 class FakeGenAI:
-    """Mimics client.aio.models.generate_content; `script` items are reply strings or exceptions."""
+    """Mimics client.aio.models.generate_content; `script` items are reply strings, responses or exceptions."""
     def __init__(self, script): self.script, self.calls = list(script), 0
     @property
     def aio(self): return self
@@ -32,8 +50,7 @@ class FakeGenAI:
         self.calls += 1
         item = self.script.pop(0)
         if isinstance(item, Exception): raise item
-        return type("R", (), {"text": item, "usage_metadata": type("U", (), {
-            "prompt_token_count": 5, "candidates_token_count": 2})()})()
+        return reply(item) if isinstance(item, str) else item
 
 def _llm(script, tmp_path=None, sleeps=None):
     async def fake_sleep(s): (sleeps if sleeps is not None else []).append(s)
@@ -104,16 +121,18 @@ class FakeStreamGenAI:
         return self
 
     async def generate_content_stream(self, **kwargs):
-        async def chunks():
+        async def stream():
             for piece in self.pieces:
-                yield type("C", (), {"text": piece})()
+                if isinstance(piece, BaseException):
+                    raise piece
+                yield piece
 
-        return chunks()
+        return stream()
 
 
 async def test_gemini_stream_yields_text_chunks_and_skips_empty(span_exporter):
     llm = GeminiLLM(Settings().gemini, limiter=RateLimiter(rpm=10_000, rpd=10_000), cache=None,
-                    client=FakeStreamGenAI(["Sec", "", "tion 103"]))
+                    client=FakeStreamGenAI(chunks("Sec", "", "tion 103")))
     assert [t async for t in llm.stream(REQ)] == ["Sec", "tion 103"]
     assert span_exporter.get_finished_spans()[-1].name == "llm.stream"
 
@@ -137,13 +156,15 @@ class LazyStreamGenAI:
         self.calls += 1
         item = self.script.pop(0)
 
-        async def chunks():
+        async def stream():
             if isinstance(item, BaseException):
                 raise item
             for piece in item:
-                yield type("C", (), {"text": piece})()
+                if isinstance(piece, BaseException):
+                    raise piece
+                yield piece
 
-        return chunks()
+        return stream()
 
 
 def _stream_llm(script, sleeps):
@@ -156,7 +177,7 @@ def _stream_llm(script, sleeps):
 
 async def test_stream_retries_429_raised_on_first_iteration():
     sleeps = []
-    llm = _stream_llm([Quota(429), Quota(429), ["Sec", "tion 103"]], sleeps)
+    llm = _stream_llm([Quota(429), Quota(429), chunks("Sec", "tion 103")], sleeps)
     assert [t async for t in llm.stream(REQ)] == ["Sec", "tion 103"]
     assert sleeps == [2, 4] and llm._client.calls == 3
 
@@ -187,3 +208,173 @@ def test_client_is_built_with_a_request_timeout(monkeypatch):
     settings = Settings(_env_file=None, gemini={"api_key": "k", "timeout_s": 30})
     GeminiLLM(settings.gemini, limiter=RateLimiter(rpm=10, rpd=10), cache=None)
     assert captured["http_options"].timeout == 30_000
+
+
+# -- an answer that is not whole must not look like one ------------------------------------------------------------------------
+
+
+async def _read(llm, req=REQ):
+    """The text that came, and what ended the stream."""
+    got = []
+    try:
+        async for piece in llm.stream(req):
+            got.append(piece)
+    except Exception as exc:  # noqa: BLE001
+        return "".join(got), exc
+    return "".join(got), None
+
+
+@pytest.mark.parametrize(("pieces", "text", "reason"), [
+    (chunks("Section 103", finish="MAX_TOKENS"), "Section 103", "MAX_TOKENS"),
+    (chunks("Section 103", " says", finish="SAFETY"), "Section 103 says", "SAFETY"),
+    (chunks("Section 103", finish="RECITATION"), "Section 103", "RECITATION"),
+    (chunks("Section 103", finish=None), "Section 103", "no finish reason"),  # the connection ended without a word
+    ([reply("", block="PROHIBITED_CONTENT")], "", "PROHIBITED_CONTENT"),
+    ([], "", "no finish reason"),
+    (chunks("", finish="STOP"), "", "no text"),
+])
+async def test_a_stream_that_is_not_whole_says_so(pieces, text, reason):
+    got, error = await _read(_stream_llm([pieces], []))
+    assert got == text and isinstance(error, LLMIncomplete) and error.reason == reason
+
+
+async def test_a_whole_stream_ends_quietly():
+    assert await _read(_stream_llm([chunks("Section", " 103")], [])) == ("Section 103", None)
+
+
+async def test_a_dropped_connection_in_the_middle_is_an_outage():
+    import httpx
+
+    got, error = await _read(_stream_llm([[*chunks("Section 103", finish=None), httpx.RemoteProtocolError("peer closed connection")]], []))
+    assert got == "Section 103" and isinstance(error, LLMUnavailable) and "RemoteProtocolError" in str(error)
+
+
+async def test_a_dropped_connection_before_the_first_word_is_tried_again():
+    import httpx
+
+    sleeps = []
+    assert await _read(_stream_llm([httpx.RemoteProtocolError("closed"), chunks("ok")], sleeps)) == ("ok", None) and sleeps == [2]
+
+
+@pytest.mark.parametrize("finish", ["MAX_TOKENS", "SAFETY"])
+async def test_a_reply_that_is_not_whole_is_not_kept_for_a_batch(tmp_path, finish):
+    llm = _llm([reply("Section", finish), "whole"], tmp_path)
+    with pytest.raises(LLMIncomplete):
+        await llm.generate(REQ)
+    assert (await llm.generate(REQ)).text == "whole"
+
+
+async def test_closing_a_stream_closes_the_request():
+    closed = []
+
+    class Client(FakeStreamGenAI):
+        async def generate_content_stream(self, **kwargs):
+            async def stream():
+                try:
+                    for piece in self.pieces:
+                        yield piece
+                finally:
+                    closed.append(True)
+            return stream()
+
+    llm = GeminiLLM(Settings(_env_file=None).gemini, limiter=RateLimiter(rpm=10_000, rpd=10_000), cache=None, client=Client(chunks("a", "b", "c")))
+    stream = llm.stream(REQ)
+    assert await anext(stream) == "a" and not closed
+    await stream.aclose()
+    assert closed
+
+
+# -- tokens, thinking and attempts -----------------------------------------------------------------------------------------------
+
+
+def _tokens():
+    return {kind: REGISTRY.get_sample_value("bl_llm_tokens_total", {"kind": kind}) or 0 for kind in ("input", "output", "thinking")}
+
+
+async def test_tokens_are_counted(span_exporter):
+    before = _tokens()
+    await _read(_stream_llm([chunks("Section", " 103", thinking=40)], []))
+    await _llm(["ok"]).generate(REQ)
+    after = _tokens()
+    assert {k: after[k] - before[k] for k in after} == {"input": 10, "output": 4, "thinking": 40}
+    attributes = next(s.attributes for s in span_exporter.get_finished_spans() if s.name == "llm.stream")
+    assert attributes["output_tokens"] == 2 and attributes["thinking_tokens"] == 40 and attributes["first_token_s"] >= 0
+
+
+def test_the_thinking_budget_reaches_gemini():
+    import dataclasses
+
+    assert GeminiLLM._config(REQ).thinking_config is None
+    assert GeminiLLM._config(dataclasses.replace(REQ, thinking_tokens=0)).thinking_config.thinking_budget == 0
+
+
+def test_a_request_without_a_thinking_budget_keeps_its_old_cache_key():
+    import dataclasses
+
+    assert prompt_key(REQ) == "8db92e98d9fafb33368f2c861c9881906f3d135de21d62eeeab902257d549f67"
+    assert prompt_key(dataclasses.replace(REQ, thinking_tokens=0)) != prompt_key(REQ)
+
+
+async def test_a_waiting_user_gets_fewer_attempts(monkeypatch):
+    monkeypatch.setenv("BL_GEMINI__API_KEY", "k")
+    settings = Settings(_env_file=None)
+    assert make_llm(settings, purpose="api")._attempts == settings.gemini.api_attempts == 2
+    assert make_llm(settings, purpose="batch")._attempts == 5
+
+
+async def test_questions_of_users_are_not_spaced_out():
+    """Ten questions a minute are allowed. Two in one second are fine, as long as an eleventh waits."""
+    now, slept = [0.0], []
+    async def sleep(s): slept.append(s); now[0] += s
+    limiter = RateLimiter(rpm=10, rpd=100, spread=False, clock=lambda: now[0], sleep=sleep)
+    for _ in range(10):
+        await limiter.acquire()
+    now[0] = 20.0
+    assert not slept
+    await limiter.acquire()
+    assert slept == [40.0] and now[0] == 60.0
+
+
+# -- one client for the whole process --------------------------------------------------------------------------------------------
+
+
+async def test_a_lazy_llm_makes_one_client_at_its_first_use():
+    import asyncio
+
+    made = []
+
+    def make():
+        made.append(True)
+        return StubLLM("a b", ttft_ms=0, token_ms=0)
+
+    llm = LazyLLM(make)
+    assert not made
+    texts = await asyncio.gather(*(_read(llm) for _ in range(10)), llm.generate(REQ))
+    assert len(made) == 1 and texts[0] == ("a b", None) and texts[-1].text == "a b"
+
+
+async def test_a_lazy_llm_says_that_the_key_is_missing():
+    def make():
+        raise LLMNotConfigured("set BL_GEMINI__API_KEY")
+
+    llm = LazyLLM(make)
+    with pytest.raises(LLMNotConfigured):
+        await llm.generate(REQ)
+    assert isinstance((await _read(llm))[1], LLMNotConfigured)
+
+
+async def test_closing_a_lazy_stream_closes_the_one_inside():
+    closed = []
+
+    class Inner(StubLLM):
+        async def stream(self, req):
+            try:
+                yield "a"
+                yield "b"
+            finally:
+                closed.append(True)
+
+    stream = LazyLLM(Inner).stream(REQ)
+    assert await anext(stream) == "a"
+    await stream.aclose()
+    assert closed

@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from bharat_law.generation.llm import LLMRequest, LLMResult
 
@@ -28,7 +28,7 @@ class StubLLM:
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
 
-    async def stream(self, req: LLMRequest) -> AsyncIterator[str]:
+    async def stream(self, req: LLMRequest) -> AsyncGenerator[str]:
         await asyncio.sleep(self._ttft_ms / 1000)
         for index, token in enumerate(self._tokens):
             if index:

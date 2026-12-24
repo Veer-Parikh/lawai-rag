@@ -5,10 +5,12 @@ Use ``make_llm(settings, purpose="api")`` for user-facing calls (never cached to
 """
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import hashlib
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -24,6 +26,7 @@ class LLMRequest:
     temperature: float = 0.1
     max_output_tokens: int = 2048
     response_json_schema: dict[str, Any] | None = None
+    thinking_tokens: int | None = None  # a reasoning model may spend so many before it answers; 0: none; None: the model decides
 
 
 @dataclass
@@ -39,7 +42,9 @@ class LLMResult:
 class LLM(Protocol):
     async def generate(self, req: LLMRequest) -> LLMResult: ...
 
-    def stream(self, req: LLMRequest) -> AsyncIterator[str]: ...
+    def stream(self, req: LLMRequest) -> AsyncIterator[str]:
+        """The text piece by piece. A stream that ends without an error is whole; any other ends in an ``LLMError``."""
+        ...
 
 
 class LLMError(Exception):
@@ -54,13 +59,53 @@ class LLMUnavailable(LLMError):
     """The provider did not answer after retries (quota, overload or outage)."""
 
 
+class LLMIncomplete(LLMError):
+    """The reply ended before it was finished, or was withheld by the provider. What came until then is not an answer."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"the reply is not whole ({reason})")
+        self.reason = reason
+
+
 class DailyBudgetExceeded(LLMUnavailable):
     """The configured requests-per-day budget is used up for the current UTC day."""
 
 
 def prompt_key(req: LLMRequest) -> str:
     """Stable cache key: sha256 of every request field."""
-    return hashlib.sha256(json.dumps(dataclasses.asdict(req), sort_keys=True).encode("utf-8")).hexdigest()
+    values = dataclasses.asdict(req)
+    if req.thinking_tokens is None:  # younger than the first cached replies
+        del values["thinking_tokens"]
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+class LazyLLM:
+    """Makes the client at its first use, because the library is slow to import. One per process: the rate limiter in it has to see every call."""
+
+    def __init__(self, make: Callable[[], LLM]) -> None:
+        self._make = make
+        self._llm: LLM | None = None
+        self._making = asyncio.Lock()
+
+    async def _made(self) -> LLM:
+        async with self._making:
+            if self._llm is None:
+                self._llm = await asyncio.to_thread(self._make)
+            return self._llm
+
+    async def generate(self, req: LLMRequest) -> LLMResult:
+        return await (await self._made()).generate(req)
+
+    async def stream(self, req: LLMRequest) -> AsyncGenerator[str]:
+        async with aclosing(closable((await self._made()).stream(req))) as pieces:
+            async for piece in pieces:
+                yield piece
+
+
+def closable(pieces: AsyncIterator[str]) -> AsyncGenerator[str]:
+    """Every stream here is a generator. Who stops reading has to close it, or the request goes on until the garbage collector comes."""
+    assert isinstance(pieces, AsyncGenerator)
+    return pieces
 
 
 def make_llm(settings: Settings, *, purpose: Literal["api", "batch"]) -> LLM:
@@ -73,6 +118,8 @@ def make_llm(settings: Settings, *, purpose: Literal["api", "batch"]) -> LLM:
         return StubLLM()
     if settings.gemini.api_key is None:
         raise LLMNotConfigured("set BL_GEMINI__API_KEY to use Gemini (or BL_FLAGS__LLM__PROVIDER=stub for a fake LLM)")
-    limiter = RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd)
-    cache = PromptCache(settings.gemini.cache_path) if purpose == "batch" else None
-    return GeminiLLM(settings.gemini, limiter=limiter, cache=cache)
+    if purpose == "batch":
+        return GeminiLLM(settings.gemini, limiter=RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd),
+                         cache=PromptCache(settings.gemini.cache_path))
+    limiter = RateLimiter(rpm=settings.gemini.rpm, rpd=settings.gemini.rpd, spread=False)
+    return GeminiLLM(settings.gemini, limiter=limiter, cache=None, attempts=settings.gemini.api_attempts)
