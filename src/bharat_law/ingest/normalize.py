@@ -7,6 +7,9 @@
 A page with (almost) no text is never passed off as ``ok``: it is OCR'd when Tesseract is available and
 the flag allows it, and otherwise the document is ``partial`` or ``needs_ocr``. Documents inside tar
 archives are read member by member in memory; nothing is extracted to disk.
+
+Pages of another case in the PDF of a judgment, and wrong citations, are corrected here (``sources/corrections.py``); a new
+correction reads its document again. A correction made for another file fails its document: somebody has to look at the new one.
 """
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ from bharat_law.core.tracing import stage
 from bharat_law.ingest.citations import sections_cited_in_judgment
 from bharat_law.ingest.documents import DocumentRecord, DocumentRegistry, ExtractionStatus, document_registry
 from bharat_law.ingest.ledger import StageLedger, stage_ledger
+from bharat_law.sources.corrections import correction_for
 from bharat_law.sources.raw import RawStore, Tier
 
 logger = get_logger(__name__)
@@ -193,6 +197,17 @@ def normalize_pdf(data: bytes, settings: Settings) -> NormalizedText:
     return NormalizedText(pages=pages, status=status, ocr_pages=ocr_pages, empty_pages=empty)
 
 
+def keep_own_pages(text: NormalizedText, first: int, last: int) -> NormalizedText:
+    """Empty the pages that belong to another case; the page numbers stay as they are in the PDF."""
+    if not 1 <= first <= last <= len(text.pages):
+        raise ValueError(f"the PDF has {len(text.pages)} pages, not {first} to {last}")
+    empty = [n for n in text.empty_pages if first <= n <= last]
+    ocr = [n for n in text.ocr_pages if first <= n <= last]
+    status: ExtractionStatus = "needs_ocr" if len(empty) == last - first + 1 else "partial" if empty else "ocr" if ocr else "ok"
+    pages = [page if first <= n <= last else "" for n, page in enumerate(text.pages, start=1)]
+    return NormalizedText(pages=pages, status=status, ocr_pages=ocr, empty_pages=empty)
+
+
 # -- output -------------------------------------------------------------------------------------------
 def doc_filename(doc_id: str) -> str:
     """A filesystem-safe, collision-free name for a document's normalised files."""
@@ -245,8 +260,13 @@ def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[Do
     actual = hashlib.sha256(data).hexdigest()
     if actual != record.sha256:
         return record.model_copy(update=_FAILED), f"sha256 mismatch: registered {record.sha256[:12]}, read {actual[:12]}"
+    correction = correction_for(record.doc_id)
+    if correction and not actual.startswith(correction.sha256):
+        return record.model_copy(update=_FAILED), f"its correction was made for another file ({correction.sha256}); look at this one"
     try:
         text = _extract(record, data, settings)
+        if correction and correction.pages:
+            text = keep_own_pages(text, *correction.pages)
     except Exception as exc:  # any parser error fails this document, loudly  # noqa: BLE001
         detail = f"{type(exc).__name__}: {exc}"[:500]
         return record.model_copy(update=_FAILED), detail
@@ -259,6 +279,20 @@ def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[Do
                 "cited_sections": cited}
     )
     return updated, text.status
+
+
+def _printed_citation(doc_id: str) -> str | None:
+    """The citation printed on the judgment, if the published one is wrong."""
+    correction = correction_for(doc_id)
+    return correction.citation if correction else None
+
+
+def _mark(record: DocumentRecord) -> str:
+    """What the text was made from: the file, and the correction if there is one."""
+    correction = correction_for(record.doc_id)
+    if correction is None or not (correction.pages or correction.citation):
+        return record.sha256
+    return hashlib.sha256(f"{record.sha256} {correction.pages} {correction.citation}".encode()).hexdigest()
 
 
 def cited_sections_for(record: DocumentRecord, text: NormalizedText) -> tuple[str, ...]:
@@ -287,7 +321,7 @@ def refresh_citations(registry: DocumentRegistry, settings: Settings, *, tier: T
                 counts["unchanged"] += 1
                 continue
             registry.set_normalized(record.doc_id, text_path=record.text_path, status=record.extraction_status,
-                                    page_count=record.page_count, cited_sections=cited)
+                                    page_count=record.page_count, cited_sections=cited, citation=_printed_citation(record.doc_id))
             counts["changed"] += 1
 
     with stage("ingest.refresh_citations", documents=len(records), workers=workers):
@@ -363,7 +397,7 @@ def normalize_all(
     """
     groups: dict[str, list[DocumentRecord]] = defaultdict(list)
     for record in registry.iter(tier=tier):
-        if not ledger.done(record.doc_id, "normalize", record.sha256):
+        if not ledger.done(record.doc_id, "normalize", _mark(record)):
             groups[record.raw_path].append(record)
     counts: Counter[str] = Counter()
     if not groups:
@@ -409,9 +443,10 @@ def _store(
     for record, detail in batch:
         status = record.extraction_status
         registry.set_normalized(record.doc_id, text_path=record.text_path, status=status,
-                                page_count=record.page_count, cited_sections=record.cited_sections)
+                                page_count=record.page_count, cited_sections=record.cited_sections,
+                                citation=_printed_citation(record.doc_id))
         ledger.mark(record.doc_id, "normalize", _LEDGER_STATUS[status],  # type: ignore[arg-type]
-                    sha256=record.sha256, detail=detail)
+                    sha256=_mark(record), detail=detail)
         counts[status] += 1
         INGEST_DOCUMENTS.labels(tier=record.tier, stage="normalize", status=status).inc()
         if status == "failed":

@@ -67,6 +67,18 @@ a quarter of the judgment chunks had at least one. BM25 cannot match such a word
 Law reports print margin letters (A–H), page numbers and running heads on every page. Left in, "SUPREME COURT REPORTS"
 would be in a hundred thousand chunks. `clean_pages` removes lines that repeat at page edges. The **headnote** is written
 by the reporter, not the court, so its chunks are marked `kind="headnote"` and can be filtered or ranked differently.
+It ends at a heading such as "CRIMINAL APPELLATE JURISDICTION:". Running text can look the same: "a Magistrate having such jurisdiction:
+Provided that" once made the first 40 passages of a judgment a "headnote". Only the Supreme Court's law report has headnotes, so High Court
+copies are never searched for one.
+
+In one report of forty the scan has spoilt the heading: "JuR1so1cnoN", "WRISDICTION". If nothing clean is found, a second look takes the first word in capitals that
+resembles JURISDICTION (more than 60 % of its letters, `difflib`) and stands before a case number. A mark in the last tenth of a text does not count: it is the heading of the next case
+on the same page. The last resort is the sentence "The Judgment of X and Y, JJ. was delivered by" in the first half of the text. 87 of 38,421 judgments
+still have no mark. Their headnote, if they have one, counts as the words of the Court.
+
+About sixty PDFs of the collection hold two judgments, and the second would have been cited under the name of the first. Which pages belong to a case is
+written down by hand in [`sc_corrections.yaml`](../../src/bharat_law/sources/manifests/sc_corrections.yaml), with wrong citations and second copies;
+`normalize` empties the other pages, so page numbers stay right.
 
 ## The contextual header
 

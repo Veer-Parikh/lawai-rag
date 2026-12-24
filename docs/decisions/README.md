@@ -43,5 +43,6 @@ Two decision records exist:
 | [0013](0013-caching.md) | Accepted | Cached results: a strict guard for similar questions, an epoch in every key, no question text in Redis |
 | [0014](0014-code-of-1898.md) | Accepted | A judgment on the Code of Criminal Procedure of 1898 does not cite the Code of 1973; only certain readings of a citation count |
 | [0015](0015-chandigarh-design-and-ask.md) | Accepted | A new design ("Chandigarh"), one page per section, and a conversation built on `/search` |
+| [0017](0017-corrections-of-judgments.md) | Accepted | Errors in the published judgments (pages of another case, wrong citations, second copies) are corrected by hand, in one file |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

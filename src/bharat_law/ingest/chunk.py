@@ -3,7 +3,7 @@
     python -I -m bharat_law.ingest.chunk [--tier t0] [--limit N] [--workers N]
 
 High Court cases that are not criminal or cite no criminal Act are left out (``sources.t4_criminal_only``): mostly one-paragraph
-orders such as "dismissed as withdrawn". A document is done for its current record, text and chunking configuration; changing any of them chunks it again and
+orders such as "dismissed as withdrawn". So is the second copy of a judgment (``sources/corrections.py``). A document is done for its current record, text and chunking configuration; changing any of them chunks it again and
 replaces its rows.
 """
 from __future__ import annotations
@@ -33,6 +33,7 @@ from bharat_law.ingest.ledger import StageLedger, stage_ledger
 from bharat_law.ingest.models import Chunked
 from bharat_law.ingest.parent_store import ParentStore, parent_store
 from bharat_law.legal.acts import ACTS
+from bharat_law.sources.corrections import correction_for
 from bharat_law.sources.hc_aws import is_criminal_case
 from bharat_law.sources.raw import Tier
 
@@ -103,10 +104,17 @@ def _results(
         yield from zip(records, pool.map(_chunk_one, records, [settings] * len(records), chunksize=16), strict=True)
 
 
-def _left_out(record: DocumentRecord, settings: Settings) -> str | None:
+def _left_out(record: DocumentRecord, registry: DocumentRegistry, settings: Settings) -> str | None:
     """Why a document gets no chunks, or None."""
     if record.extraction_status not in CHUNKABLE:
         return f"skipped_{record.extraction_status}"
+    correction = correction_for(record.doc_id)
+    if correction and correction.duplicate_of:
+        original = registry.get(correction.duplicate_of)
+        if original and original.extraction_status in CHUNKABLE:
+            return "skipped_duplicate"
+        logger.warning("%s is left out as a copy of %s, which has no text", record.doc_id, correction.duplicate_of)
+        return "skipped_duplicate_without_original"
     if record.tier == "t4" and settings.sources.t4_criminal_only:
         if not cites_criminal_act(record.cited_sections):
             return "skipped_not_criminal"
@@ -118,12 +126,12 @@ def _left_out(record: DocumentRecord, settings: Settings) -> str | None:
 
 
 def _pending(
-    records: Iterable[DocumentRecord], ledger: StageLedger, store: ParentStore, settings: Settings, counts: Counter[str]
+    records: Iterable[DocumentRecord], registry: DocumentRegistry, ledger: StageLedger, store: ParentStore, settings: Settings, counts: Counter[str]
 ) -> Iterator[tuple[DocumentRecord, str]]:
     done = ledger.done_keys("chunk")
     for record in records:
         key = versioned_key(record.doc_id, settings.index.corpus_version)
-        reason = _left_out(record, settings)
+        reason = _left_out(record, registry, settings)
         if reason is not None:
             counts[reason] += 1
             if key in done:  # a new version we cannot read, or no longer want, replaced the old one: its text must not stay searchable (R2)
@@ -144,7 +152,7 @@ def chunk_all(
 ) -> dict[str, int]:
     """Chunk every document that is not done; returns counts of documents by outcome, plus ``chunks`` written."""
     counts: Counter[str] = Counter()
-    pending = list(islice(_pending(registry.iter(tier=tier), ledger, store, settings, counts), limit))
+    pending = list(islice(_pending(registry.iter(tier=tier), registry, ledger, store, settings, counts), limit))
     marks = {record.doc_id: mark for record, mark in pending}
     total = store.counts()["chunks"]
     with stage("ingest.chunk", documents=len(pending)):

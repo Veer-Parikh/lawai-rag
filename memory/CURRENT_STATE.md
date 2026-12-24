@@ -1,12 +1,12 @@
 # Current state
 
-_Last updated: 2026-12-24 00:07 IST by Claude Opus 5.6_
+_Last updated: 2026-12-24 07:30 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0015). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0017). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request).
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -20,12 +20,13 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
     (`GET /changes`, `/admin/sources`);
   - **corpus on D:** T3 Supreme Court 1950–2026, 38,424 judgments (22.7 GB); T2 293 Law Commission reports, three
     Standing Committee reports and the crosswalk primer (898 MB); T0 11 of 12 and T1 11 of 21 (since 2026-12-22); T4 Delhi High Court 2023 to 2025, 49,730 documents (10.6 GB, since
-    2026-12-23, not normalised yet).
+    2026-12-23).
   - Audit: [`docs/audits/2026-12-21-phase-1.md`](../docs/audits/2026-12-21-phase-1.md); dataset cards in `docs/data/`.
 
 - **Phase 2 (chunking and indexing)** is done and merged (`2b6c4c3`, together with Phase 4). The Supreme Court run ended on 2026-12-23 at 12:23 without problems:
-  - 1,418,535 chunks from 38,568 documents (cap 3M) in `D:/bharat-law/data/chunks/v1.sqlite3`, 1,387,139 of them from judgments;
-  - all of them are in the Qdrant collection `chunks_v1` behind the alias `chunks`;
+  - **since the data refresh of 2026-12-24:** 1,727,743 chunks from 70,575 documents (cap 3M) in `D:/bharat-law/data/chunks/v1.sqlite3`: the Acts and reports, 38,405 judgments of the
+    Supreme Court and 32,023 criminal ones of the Delhi High Court (2023 to 2025). All of them are in the Qdrant collection `chunks_v1` behind the alias `chunks`.
+    Audit: [`docs/audits/2026-12-24-data-refresh.md`](../docs/audits/2026-12-24-data-refresh.md);
   - 2,364 of 2,365 sections of the six criminal Acts come first in BM25 for their own citation if only Acts are searched, 2,343 among everything;
   - Audit: [`docs/audits/2026-12-22-phase-2.md`](../docs/audits/2026-12-22-phase-2.md); learn notes `docs/learn/chunking.md`,
     `docs/learn/embeddings-and-indexing.md`.
@@ -49,7 +50,8 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
     `sources/crosswalk_tables.py`. It now has 1,496 rows; the owner's 20 sample rows did not change;
   - **sections of Acts are chosen by three signals** (reranker, what the found judgments name, agreement of the searches), because judgments use the
     words people use and Acts often do not (ADR-0011). 85 of 86 smoke questions as expected. Of 48 further questions in everyday words, 40 show an
-    expected section (22 before); of the 24 set aside among them, 18 (11 before);
+    expected section (22 before); of the 24 set aside among them, 18 (11 before). **With all judgments in the index it is less: 38 of 48, 17 of the 24 set aside.** More judgments
+    use the same words, and take the places of those that name the section (audit of the data refresh). For Phase 7 (multi-query) and Phase 10 (a larger set of questions);
   - **every piece of evidence and every instant answer has numbered citations:** label, full reference, verbatim quote, PDF page, publisher, link;
   - **only the central text is the law** (ADR-0012, third review): State amendments and footnotes are not quoted, and the text decides the name of a clause;
   - instant answers p95 31 to 96 ms, always on a busy machine (budget 50 ms);
@@ -85,7 +87,7 @@ The old code is in `legacy/` for reference until Phase 7.
 - Gemini, free tier: `gemini-2.5-flash` works; `gemini-2.5-flash-lite` is not offered to new keys; `gemini-3.5-flash` did not answer within 20 s.
 - Tesseract is not installed, so 172 Law Commission reports and 356 judgments wait for OCR (`pip install -e ".[ocr]"`).
 
-## Verified (2026-12-22)
+## Verified
 
 - `revamp` (Phase 4): `pytest` 619 passed, `pytest -m infra` 31 passed.
 - `phase-5` (2026-12-23): 1,341 unit, 41 integration, 31 infra and 4 network tests pass; `ruff` and `mypy` clean.
@@ -93,6 +95,7 @@ The old code is in `legacy/` for reference until Phase 7.
   the choice of sections and the citations were reviewed on 2026-12-23: 4 critical and 4 important findings, all fixed. Those last fixes were checked with the reviewer's own scripts, not by another agent.
 - `phase-6` (2026-12-23): 1,801 unit, 44 integration, 37 infra and 4 network tests pass; `ruff` and `mypy` clean. Nobody but the author has reviewed its last changes: the final rule for equal questions
   (stricter than the one that was attacked) and the joint lookup of vectors.
+- `data-refresh` (2026-12-24): 2,010 unit and integration, 42 infra and 4 network tests pass; `ruff` and `mypy` clean. The live index was checked by `index` itself, by questions through the API and with the 134 trial questions.
 
 ## Blockers
 
@@ -101,24 +104,20 @@ The old code is in `legacy/` for reference until Phase 7.
 
 ## Next
 
-1. **Chunk the Acts again:** `chunk --tier t0`, `chunk --tier t1`, `embed` for both, `index`. The live store still has the old split: CrPC 156 and 357 hold a State's amendment, and CrPC
-   105-I and 265-I, IPC 171-I and Articles 239A and 371-I are hidden. Then ask for these sections. The statute mark `v3` applies to Acts only (`ingest/chunk.py::fingerprint`), so no judgment is
-   chunked again by that. Later: read the "As on" day the official copies print (`text_as_of` is the download day today).
-2. **Judgments with the corrected citation reader** (Phase 4 audit, finding 16): `normalize --tier t3 --refresh-citations`, `chunk --tier t3`, `index`. No vector is computed again.
-3. **High Court (T4, ADR-0009):** the archives are on D: ([`docs/data/t4.md`](../docs/data/t4.md)). Set `BL_SOURCES__T4_COURTS=["7_26"]` and `BL_SOURCES__T4_YEARS=[2023,2024,2025]` in `.env`, then
-   `normalize`, `chunk` and `embed` with `--tier t4` (some 250,000 chunks, about 4 hours), then `index`.
-4. Ask the 134 questions again (`benchmarks.smoke`, `--set concept-dev`, `--set concept-held-out`): the choice of sections depends on the judgments in the index.
-   Never change code because of a held-out question.
-5. **Two other sessions** work in worktrees under `.claude/worktrees/`, on branches that start at `0eac521` (Phase 6, before its last fixes): `phase-3-ann-study` (Qdrant benchmarks) and
-   `phase-7-input-guardrails`. Merge `main` into them before they are merged.
-   **Before the web app shows texts of the Acts:** `data/state/catalog.sqlite3` of the live store is empty; run `python -I -m bharat_law.legal.catalog_builder` (some 20 s).
-   The button for it in the web app skips every Act, because `POST /admin/catalog/build` does not pass the documents to `build_catalog`.
-6. From now on never run `chunk` or `index` from a checkout older than Phase 6: it would not tell the caches.
-7. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
+1. **Phase 3 (Qdrant study)** goes on in the worktree `phase-3-ann-study` (ADR-0016). It needs the laptop for itself for about three hours, and changes `retrieval/qdrant_store.py`, `core/config.py`,
+   `core/flags.py` and `ingest/index.py`. For it: `Indexer.build` should not let Qdrant build the graph while it writes many points (`indexing_threshold` 0, then 10,000). On 2026-12-24 this was done by hand.
+2. **Phase 7** (written answers, guardrails). `phase-7-input-guardrails` is finished and not merged yet; it conflicts with `main` only in the changelog. Merge `main` into it first.
+   Store finished answers under the plan key plus a hash of the question as typed, the prompt version and the model (flag `cache.exact`; why the typed text: ADR-0013, decision 6).
+   Decide on multi-query: it found 22 of the 24 held-out questions instead of 19 (measured before the third review of Phase 5, with fewer judgments), for one Gemini call and 4 to 10 s per question.
+3. The choice of sections with the full corpus, once there is a larger set of questions (Phase 10). A limit of 2 to 4 chunks per judgment in the reranker's pool was tried: better on one set, worse on
+   the other, not adopted. Never change code because of a held-out question.
+4. **30 or more Supreme Court judgments are missing:** they are the second case in the PDF of another one ([`docs/data/t3.md`](../docs/data/t3.md), ADR-0017). Give them records of their own.
+5. Never run `normalize`, `chunk` or `index` from a checkout older than the data refresh: it would undo the corrections, cut headnotes by the old rule or not tell the caches.
+6. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
-8. Phase 7: store finished answers under the plan key plus a hash of the question as typed, the prompt version and the model (flag `cache.exact`; why the typed text: ADR-0013, decision 6). Decide on multi-query. It found 22 of the 24 held-out questions instead of 19 (measured before the third review), for one Gemini call and 4 to 10 s per question.
-9. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
-10. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+7. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
+8. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+9. Later: read the "As on" day the official copies print (`text_as_of` is the download day today). OCR, once Tesseract is installed: 172 reports, 356 Supreme Court and 50 Delhi judgments.
 
 ## Open decisions
 

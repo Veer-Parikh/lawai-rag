@@ -12,8 +12,10 @@ from bharat_law.api.jobs import jobs
 from bharat_law.api.routers.legal import invalidate_catalog_cache
 from bharat_law.api.schemas.legal import CatalogBuildRequest, CrosswalkRowModel, CrosswalkVerifyRequest
 from bharat_law.core.config import Settings
+from bharat_law.ingest.documents import document_registry
 from bharat_law.legal.acts import ACTS
 from bharat_law.legal.catalog_builder import build_catalog
+from bharat_law.sources.raw import RawStore
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
@@ -43,7 +45,8 @@ async def start_catalog_build(
         raise HTTPException(status_code=400, detail=f"Unknown Act codes: {', '.join(unknown)}")
 
     def work(progress):
-        results = build_catalog(settings.paths.data_dir, catalog_store(settings), codes=body.codes, on_progress=progress)
+        results = build_catalog(settings.paths.data_dir, catalog_store(settings), codes=body.codes, on_progress=progress,
+                                documents=document_registry(settings), raw=RawStore(settings.paths.raw_dir))
         invalidate_catalog_cache()
         return [result.to_dict() for result in results]
 

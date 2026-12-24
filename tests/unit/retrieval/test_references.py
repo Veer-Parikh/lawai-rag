@@ -69,6 +69,28 @@ def test_a_judgment_is_cited_with_the_paragraph_of_the_quote_not_of_the_passage(
     assert (citation.kind, citation.page, citation.file) == ("judgment", 2, "2012_6_592_610_EN.pdf")
 
 
+def test_a_high_court_judgment_is_cited_with_its_court(citer, settings):
+    """It has no citation of a law report. Without the court the label would not say whose word it is. What comes before a heading is the court's own."""
+    path, quote = "hc_1.txt", "The fight was sudden and nobody had planned it."
+    (settings.paths.normalized_dir / path).write_bytes(f"1. Facts.\n2. {quote}\n3. Bail is granted.\fORDINARY ORIGINAL JURISDICTION: the rule is quoted.".encode())
+    document_registry(settings).upsert(DocumentRecord(
+        doc_id="hc:1", tier="t4", authority="judgment", doc_type="judgment", domain="other", licence="CC-BY-4.0", retrieved_at=datetime(2026, 12, 22, tzinfo=UTC), sha256="0" * 64,
+        raw_path="x", text_path=path, title="BAIL APPLN./223/2024 of N. KHAN Vs THE STATE (GNCT OF DELHI)", court="High Court of Delhi", case_id="BAIL APPLN./223/2024",
+        source_url="https://example.org/data.tar", publisher="High Courts of India", decision_date=date(2025, 8, 25)))
+    citation, = citer.cite([item("hc:1:p2", "hc:1", quote, passages=(quote,), places=("hc:1:p2",), status="judgment")], "sudden fight").citations
+    assert citation.label == "N. KHAN v. THE STATE (GNCT OF DELHI), BAIL APPLN./223/2024, High Court of Delhi, para 2"
+    assert citation.text == "N. KHAN v. THE STATE (GNCT OF DELHI), BAIL APPLN./223/2024 (High Court of Delhi, 25 August 2025), para 2"
+
+
+def test_a_judgment_known_only_by_its_file_is_not_named_twice(citer, settings):
+    document_registry(settings).upsert(DocumentRecord(
+        doc_id="hc:2", tier="t4", authority="judgment", doc_type="judgment", domain="other", licence="CC-BY-4.0", retrieved_at=datetime(2026, 12, 22, tzinfo=UTC), sha256="0" * 64,
+        raw_path="x", title="DLHC010000312025_1_2025-08-19", court="High Court of Delhi", case_id="DLHC010000312025_1_2025-08-19", source_url="https://example.org/data.tar",
+        publisher="High Courts of India", decision_date=date(2025, 8, 19)))
+    citation, = citer.cite([item("hc:2:p2", "hc:2", "Bail is granted.", status="judgment")], "bail").citations
+    assert citation.label == "DLHC010000312025_1_2025-08-19, High Court of Delhi"
+
+
 def test_a_report_is_cited_by_page(citer):
     citation, = citer.cite([item("doc:lci:1:p3", "lci:1", PAGES["lci:1"][2], status="explanatory")], "sedition").citations
     assert citation.label == "Law Commission of India, Report No. 279, p. 3 of the PDF" and citation.kind == "explanatory"
