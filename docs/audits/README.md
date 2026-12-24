@@ -14,3 +14,4 @@ a result you did not observe.
 - [2026-12-23 Phase 6 caching exit check](2026-12-23-phase-6.md)
 - [2026-12-24 Data refresh: corrected citations and headnotes, Delhi High Court](2026-12-24-data-refresh.md)
 - [2026-12-24 Phase 3 vector index exit check](2026-12-24-phase-3.md)
+- [2026-12-24 Phase 7 written answers and guardrails exit check](2026-12-24-phase-7.md)

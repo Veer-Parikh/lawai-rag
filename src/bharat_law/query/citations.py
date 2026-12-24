@@ -79,10 +79,16 @@ _CLAUSE = r"(?:\s?\((?:\d{1,3}[a-z]?|[a-z]|[ivxl]{2,6})\))"
 _NUM = rf"(?!{_YEAR})\d{{1,4}}(?!\d)(?:-?[a-z]{{1,2}}(?![a-z]))?{_CLAUSE}*"
 _UNIT = (r"(?:%|(?:years?|yrs?|months?|weeks?|days?|hours?|lakhs?|crores?|rupees|per\s*cent|percent|people|persons?|men|women|accused|times|"
          r"judges?|offences?|sections?|cases?|(?:new|old)(?!\s+(?:section|number|law|code|provision)\b)|kinds?|types?|ways|points?)\b)")
+# A figure that follows a section: "section 187(3), 60 or 90 days", "section 103(2), 5 or more persons", "section 479, 1/2 of the maximum"
+FIGURE = (r"(?:(?:\d{1,2}\s*(?:to|or|and|-|\u2013|/)\s*)?\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?\s*(?:\(\w+\)\s*)?(?:or\s+(?:more|less|fewer)\b|/-|-?\s*(?:%|(?:years?|yrs?|months?|weeks?|"
+          r"days?|hours?|lakhs?|lacs?|crores?|thousand|rupees|per\s*cent|percent|times)\b))|\d{1,2}\s+(?:persons?|people|conditions?|kinds?|types?|punishments?|situations?|exceptions?|"
+          r"things|elements?|requirements?|ways|categories|grounds|steps|stages|forms|witnesses|reasons|rules|factors|points|circumstances|ingredients|main|different)\b"
+          r"|[1-9]/[2-9]\b(?=(?:\s*(?:or|and)\s*\d/\d)?\s+of\s+(?:the\s+)?(?:maximum|longest|total|sentence|term|period|punishment|amount)\b))")
 _RANGE = r"\s*(?:-|\bto\b|\btill\b|\bthrough\b|\bup\s?to\b)\s*"
 _LONGEST_RANGE = 10
 _JOIN = (rf"(?:{_RANGE}(?=(?:{_SECTION}|{_ARTICLE})?\d)"
          r"|\s*(?:/|,|&|\+|\band\b|\bor\b|\bread\s+with\b|\br/w\b|\bvs?\b\.?|\bversus\b|\bv/s\b)\s*"
+         rf"(?!{FIGURE})"
          rf"|\s+(?=\d{{2,3}}[a-z]{{0,2}}(?:[\s,.?]|$)(?!\s*{_UNIT})))")  # "498A 406 506 34"
 _GROUP_RE = re.compile(
     rf"(?<![\w./])(?<!\d-)(?:(?P<article>{_ARTICLE}){_NUM}(?:{_JOIN}(?:{_ARTICLE})?{_NUM})*"
@@ -112,6 +118,15 @@ _PROSE = {"the", "this", "that", "said", "an", "a", "is", "are", "was", "does", 
 def act_names(text: str) -> list[tuple[int, int, str]]:
     """Start, end and code of every Act named in ``text``."""
     return [(m.start(), m.end(), _code_of(m[0])) for m in _ACT_RE.finditer(text)]
+
+
+def is_anchor(text: str) -> bool:
+    """ "act:BNS:s103(2)" of an Act in our list, or a document: "sc:1983_2_690_713"."""
+    kind, _, rest = text.partition(":")
+    if kind != "act":
+        return re.fullmatch(r"[a-z]+:\S+", text) is not None
+    code, _, place = rest.partition(":")
+    return code in _ACTS and re.fullmatch(r"[as]\d\S*", place) is not None
 
 
 def _code_of(name: str) -> str:

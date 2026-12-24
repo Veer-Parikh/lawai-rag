@@ -20,6 +20,10 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_GEMINI__MODEL` / `BL_GEMINI__JUDGE_MODEL` | `gemini-2.5-flash` | Answer model / eval judge model |
 | `BL_GEMINI__RPM` / `BL_GEMINI__RPD` | `10` / `200` | Free-tier request spacing and daily budget |
 | `BL_GEMINI__TIMEOUT_S` | `60` | Per-request timeout; a timeout is retried like a 429 |
+| `BL_GEMINI__API_ATTEMPTS` / `BL_GEMINI__API_WAIT_S` | `2` / `5` | While a user waits: attempts per request, and the longest wait for a free place within the requests a minute (then `busy`) |
+| `BL_ANSWER__PROMPT` / `__MODEL` / `__TEMPERATURE` / `__MAX_TOKENS` | `v1` / Gemini's / `0.1` / `1024` | Writing the answer. A published prompt version never changes |
+| `BL_ANSWER__THINKING_TOKENS` / `__SECOND_LOOK_TOKENS` | `0` / `512` | Thinking before an answer: none, and some if the model declined without it (flag `llm.second_look`) |
+| `BL_ANSWER__FIRST_TOKEN_S` / `__TOTAL_S` | `15` / `45` | Longest wait for the first word, and for the whole answer, of each request to the model; then `timeout` |
 | `BL_GEMINI__CACHE_PATH` | `data/state/llm_cache.sqlite3` | Prompt cache, batch jobs only |
 | `BL_QDRANT__URL` / `BL_QDRANT__GRPC_PORT` / `BL_QDRANT__PREFER_GRPC` / `BL_QDRANT__TIMEOUT_S` | `http://127.0.0.1:6333` / `6334` / `true` / `2.0` | Vector store |
 | `BL_REDIS__URL` / `BL_REDIS__MAX_CONNECTIONS` | `redis://127.0.0.1:6379/0` / `20` | Cache store and pool size |
@@ -54,6 +58,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_RETRIEVAL__CITED_MIN` / `__LAW_AGREEMENT` | `2` / `3` | Found documents that must name a section for it to get their place; how high both searches must rank a section to agree on it |
 | `BL_RETRIEVAL__THREADS` | `4` | Threads per model call |
 | `BL_QUERY__MODEL` / `__LLM_TIMEOUT_S` / `__REWRITES` | Gemini's / `15` / `3` | Model and time limit for rewriting; wordings per multi-query |
+| `BL_QUERY__THINKING_TOKENS` | `0` | Thinking of the model that rewrites a follow-up |
 | `BL_QUERY__INTENT_LEAD` / `__SCOPE_LEAD` | `0.03` / `0.05` | How clearly an intent, or a refusal, must lead |
 | `BL_QUERY__SESSION_TURNS` / `__SESSION_TTL_S` / `__MAX_SESSIONS` | `3` / `1800` / `1000` | Earlier questions kept in memory |
 | `BL_REDIS__TIMEOUT_S` | `0.5` | Longest wait for Redis |
@@ -71,6 +76,8 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Catalog | `state_dir/catalog.sqlite3` | `legal/store.py` | Versioned legal documents and provisions |
 | Crosswalk | `state_dir/crosswalk.sqlite3` | `legal/crosswalk.py` | Old↔new correspondences and verification state, seeded from the committed `src/bharat_law/legal/data/crosswalk.json` |
 | Workspace | `state_dir/workspace.sqlite3` | `workspace/matters.py` | Matters and saved answers per subject |
+| Feedback | `state_dir/feedback.sqlite3` | `workspace/feedback.py` | Reports about answers and the review queue (below) |
+| Reviewed cases | `state_dir/reviewed_cases.jsonl` | `workspace/feedback.py` | Confirmed problems as evaluation cases, append-only (below) |
 | LLM prompt cache | `BL_GEMINI__CACHE_PATH` | `generation/llm_cache.py` | Batch-job responses keyed by a hash of model + prompt |
 | Document registry | `state_dir/documents.sqlite3` | `ingest/documents.py` | One `DocumentRecord` per document (below) plus every version seen (`document_versions`: doc_id, sha256, raw_path, retrieved_at) |
 | Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. `stage_changes` counts the changes per stage, for the cache. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
@@ -90,13 +97,17 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Key | Value | Time to live |
 | --- | --- | --- |
 | `bl:result:<plan key>` | `RetrievalResult` with the time it was stored, JSON, zlib | 24 h |
+| `bl:answer:<key>` | a written and checked answer: `state`, `text`, `cited`, `flags`, `notices`, with the time it was stored | 24 h |
 | `bl:similar:<model>:<plan key>` | hash: `guard`, `vector` (384 × float32), `result` (a plan key); indexed by `bl:similar:<model>` | 24 h |
 | `bl:vector:<hash of model and text>` | float32 vector of a question | 7 days |
 
 All names are SHA-256 hashes. The plan key covers the epoch (code, settings, state of the index, corpus, crosswalk, day) and all of the `QueryPlan` except `keys.NOT_IN_KEY`. **No text of a question is
 stored,** also not in a result: reasons that quote the question are taken out before storing. New fields of the plan are part of the key by themselves.
 
-`bl_cache_requests_total{layer, result}`: `layer` is `embedding`, `retrieval` or `semantic`; `result` is `hit`, `miss`, `error` (Redis could not be used) or `not_stored` (it refused a write, or
+The key of an answer covers the plan key, everything that the model reads (question as typed, sources in their order, prompt, settings) and the thinking of a second look. Not stored: answers to
+personal questions, withheld answers, those from an incomplete result, those that repeat a name or a number that only the question has, and an abstention whose second look failed.
+
+`bl_cache_requests_total{layer, result}`: `layer` is `exact` (answers), `embedding`, `retrieval` or `semantic`; `result` is `hit`, `miss`, `error` (Redis could not be used) or `not_stored` (it refused a write, or
 was gone by then). The embedding layer counts texts, not calls. `bl_cache_hit_seconds{layer}` is the time from the question to a stored answer.
 
 `/data` is gitignored (anchored), so `src/bharat_law/legal/data/` is tracked.
@@ -242,7 +253,27 @@ summary has the words (Supreme Court only). The Statement of Objects and Reasons
 - Confidence tier: `HIGH`, `MEDIUM`, `LOW`.
 - Feedback: `wrong_source`, `stale_status`, `missing_authority`, `poor_explanation`, `helpful`.
 
-## Legacy eval case (`legacy/evals/datasets/*.json`; Phase 10 defines the new format)
+- State of an answer: `answered`, `abstained`, `clarify`, `refused`, `withheld`. Error kinds: see the [API reference](api-reference.md).
 
-`id`, `category`, `question`, `jurisdiction`, optional `as_of`, `expected_source_ids`,
-`expected_anchors`, `must_abstain`. Append-only (R12).
+## Findings of the output guardrail (`guardrails/output.py`, Phase 7)
+
+| Kind | Severe | When |
+| --- | --- | --- |
+| `no_citation` | yes | No valid `[n]` in the whole text |
+| `unsupported_reference` | yes | A section, clause, reported case or party that is in no source and not in the question; the number of the old code under the name of the new one |
+| `unsupported_figure` | yes | A term, amount, share, count or date that neither a source nor the question has |
+| `wrong_status` | yes | Something repealed, struck down or never commenced is called the law, or something in force is called repealed |
+| `personal_conclusion` | yes | Advice, or what will happen to the person who asks |
+| `leak` | yes | Eight words in a row from our instructions |
+| `only_in_question` | no | It repeats a section, a case or a figure of the question that no source has |
+| `wrong_source` | no | The source cited beside it does not have the section or figure, another one does |
+| `unsupported_act`, `uncited`, `misquote`, `not_the_law`, `unknown_currency`, `unknown_citation`, `markup` | no | An Act that no source names; a paragraph without a source; quotation marks around other words (removed); "the Act provides" with a judgment as the source; "in force" for a text without dates; `[9]` of 5 sources (removed); links and HTML (removed) |
+
+## Feedback and reviewed cases (`workspace/feedback.py`, Phase 7)
+
+One table `feedback`: the report as JSON (`kind`, `query_hash`, `sources`, `tier`, `state`, `model`, `prompt_version`, `config_hash`, and only if shared `question`, `answer`, `comment`), `status`
+(null for praise), the decision (`reviewer_note`, expected anchors, `must_abstain`, who, when) and `case_id`, `case_json` once it is a case.
+
+A line of `reviewed_cases.jsonl` is one JSON object: `id` (`review-<12 hex>`), `category` (`source-priority`, `temporal`, `citation`, `explanation`), `question`, `expected_anchors`, `must_abstain`
+(never both), `provenance` (how and when it was reported, who reviewed it, the note). The database decides which cases there are; a line that is missing in the file is added with the next one, and
+a file that cannot be read stops everything. Append-only (R12). Phase 10 reads them into a versioned dataset.

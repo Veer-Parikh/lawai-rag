@@ -1,4 +1,4 @@
-"""Request and response of POST /search."""
+"""Request and response of POST /search. The chat uses both (schemas/chat.py)."""
 from __future__ import annotations
 
 from datetime import date
@@ -11,13 +11,16 @@ from bharat_law.query.types import MAX_QUESTION, QueryPlan
 from bharat_law.retrieval.types import Answer, Candidate, Citation, Evidence, SearchFilters
 
 
-class SearchRequest(BaseModel):
+class Question(BaseModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION)]
     filters: SearchFilters = SearchFilters()
     # Chosen by the client, new for each conversation. Random and long, because whoever knows it can ask about its questions.
     session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")] | None = None
+    fresh: bool = False  # search and write again instead of using what is stored, and replace it
+
+
+class SearchRequest(Question):
     debug: bool = False  # also return the separate dense and BM25 lists
-    fresh: bool = False  # search again instead of using a stored result, and replace it
 
 
 class GateModel(BaseModel):
@@ -144,6 +147,14 @@ class CacheModel(BaseModel):
     similarity: float | None
 
 
+class GuardrailModel(BaseModel):
+    """What was noticed in the question before it was used."""
+
+    masked: list[str]  # personal data that was taken out: "phone", "email", "aadhaar", "pan"
+    injection: str | None  # it was refused as an instruction to the model: "override", "leak", "persona", "markup", "hidden_text"
+    personal: bool  # it is about somebody's own case: general information only
+
+
 class SearchResponse(BaseModel):
     route: str  # "fast", "search", "clarify" or "refuse"
     plan: PlanModel
@@ -157,12 +168,13 @@ class SearchResponse(BaseModel):
     warnings: list[str]
     timings_ms: dict[str, float]  # of this request; only "total" if the result was stored
     cache: CacheModel | None
+    guardrails: GuardrailModel
     config_hash: str
     corpus_version: str
 
     @classmethod
     def of(cls, answered: Found, *, debug: bool) -> SearchResponse:
-        plan, result, hit = answered.plan, answered.result, answered.hit
+        plan, result, hit, check = answered.plan, answered.result, answered.hit, answered.check
         return cls(
             route=result.route, plan=PlanModel.of(plan), answer=AnswerModel.of(result.answer) if result.answer else None,
             gate=GateModel(tier=result.gate.tier, reasons=list(result.gate.reasons), top_score=result.gate.top_score),
@@ -171,5 +183,6 @@ class SearchResponse(BaseModel):
             candidates=[CandidateModel.of(c) for c in result.candidates],
             lists={name: [CandidateModel.of(c) for c in found] for name, found in result.lists.items()} if debug else None,
             cache=CacheModel(layer=hit.layer, age_s=hit.age_s, similarity=hit.similarity) if hit else None,
+            guardrails=GuardrailModel(masked=list(check.masked), injection=check.injection, personal=check.personal),
             reranked=result.reranked, warnings=list(result.warnings), timings_ms=result.timings_ms,
             config_hash=result.config_hash, corpus_version=result.corpus_version)

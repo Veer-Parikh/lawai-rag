@@ -4,13 +4,15 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from fastapi import Request
+from fastapi import FastAPI, Request
 
 from bharat_law.cache.search import CachedSearch
 from bharat_law.core.clients import Clients
 from bharat_law.core.config import Settings
+from bharat_law.generation.stream import Answerer
 from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.legal.store import DocumentStore
+from bharat_law.workspace.feedback import FeedbackStore
 from bharat_law.workspace.matters import MatterStore
 
 _lock = threading.Lock()
@@ -28,8 +30,20 @@ def get_clients(request: Request) -> Clients:
 
 
 def get_search(request: Request) -> CachedSearch:
+    return make_search(request.app)
+
+
+def get_answerer(request: Request) -> Answerer:
+    return make_answerer(request.app)
+
+
+def make_answerer(app: FastAPI) -> Answerer:
+    return Answerer(make_search(app), app.state.settings, llm=app.state.llm, answers=app.state.caches.answers)
+
+
+def make_search(app: FastAPI) -> CachedSearch:
     """Put together for each request; what lasts is in the parts."""
-    state = request.app.state
+    state = app.state
     return CachedSearch(state.planner, state.retriever, state.settings, results=state.caches.results, similar=state.caches.similar)
 
 
@@ -49,6 +63,11 @@ def crosswalk_store(settings: Settings) -> CrosswalkStore:
         if store is None:
             store = _crosswalks[str(path)] = CrosswalkStore(path)
         return store
+
+
+def feedback_store(settings: Settings) -> FeedbackStore:
+    state = settings.paths.state_dir
+    return FeedbackStore(state / "feedback.sqlite3", cases=state / "reviewed_cases.jsonl")
 
 
 def matter_store(settings: Settings) -> MatterStore:

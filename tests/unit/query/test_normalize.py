@@ -13,6 +13,8 @@ from bharat_law.query.normalize import clean, standard
     ("धारा ३०२ IPC", "धारा 302 IPC"),  # Devanagari digits
     ("ＩＰＣ ３０２", "IPC 302"),  # full-width letters
     ("1\u00bd kg of ganja, \u00bc kg of charas", "1 1/2 kg of ganja, 1/4 kg of charas"),  # not 11/2 kg
+    ("section 103\u00b2 BNS", "section 103 BNS"),  # a footnote mark, not section 1032
+    ("section 65B\u00b9 of the Evidence Act\u2074.", "section 65B of the Evidence Act ."),
 ])
 def test_clean(typed, cleaned):
     assert clean(typed) == cleaned

@@ -32,8 +32,7 @@ Do not edit the spec to match code; if reality diverges, write an ADR and update
 4. Read the current phase plan in [`docs/superpowers/plans/`](docs/superpowers/plans/) and, for the area you will
    touch, its subsystem skill: [`skills/backend.md`](skills/backend.md), [`skills/rag.md`](skills/rag.md),
    [`skills/frontend.md`](skills/frontend.md) (+ [`design-system/lawai/MASTER.md`](design-system/lawai/MASTER.md) for UI).
-   The `skills/` contracts describe the legacy code in `legacy/` until the phase that rewrites each subsystem
-   updates them; their rules (R1–R12 below) still apply.
+   They are contracts, not maps of the code; the map is §5.
 5. Only then open code. [`docs/architecture/overview.md`](docs/architecture/overview.md) maps it.
 
 ## 3. End-of-session protocol (mandatory, even for small changes)
@@ -55,13 +54,13 @@ Do not edit the spec to match code; if reality diverges, write an ADR and update
 | R1 | **Source precedence:** Gazette / primary instrument controls legal effect → India Code controls consolidated text → MHA/PIB is explanatory → curated judgments interpret. Never cite explanatory material as authority when a primary source exists. | skills/decisions.md 2026-10-19 |
 | R2 | **Never present a provision as current** without checking its effective status for the date asked. Never infer currency from similarity, ingestion order, file name or a single `current` flag. | Spec anti-goals |
 | R3 | **Abstain, don't fill gaps.** Missing, conflicting, stale or out-of-scope evidence → explicit abstention / clarification. The LOW confidence tier never calls the LLM. Model memory never fills an evidence gap. | Evidence gate |
-| R4 | **Citations must map to retrieved chunks** (`legacy/llm/citation_audit.py`, ported in Phase 7). An unverifiable citation is flagged, not shown as evidence. Scores are retrieval signals, never "legal certainty". | ADR citation audit |
+| R4 | **Citations must map to retrieved chunks** (`guardrails/output.py`). An answer that names a source, section or figure without support is withheld, not shown. Scores are retrieval signals, never "legal certainty". | ADR citation audit |
 | R5 | **Privacy:** never log raw user queries or uploaded documents. Logs store SHA-256 hashes. Question text is kept only when the researcher opts in to share. | Spec observability |
 | R6 | **Fail loudly.** Never swallow ingestion, retrieval, citation or telemetry failures; return explicit 4xx/5xx or abstention, never a success-shaped empty answer. | skills/backend.md |
 | R7 | **Secrets stay server-side.** No keys in `frontend-next/`, no committed `.env`. Admin routes require `require_admin`. | Security |
 | R8 | **Scope is bounded:** central law in tiers T0–T4 (criminal core with full temporal model; other central Acts without "in force on date" answers; explanatory material; Supreme Court; a bounded High Court subset), ≤ 3M chunks. State law, case prediction and personalised advice are out of scope without an ADR. | [ADR-0002](docs/decisions/0002-corpus-and-scope-expansion.md) |
 | R9 | **Providers behind interfaces.** Qdrant (dense + BM25 sparse), Redis and Gemini sit behind `bharat_law` interfaces (`retrieval/`, `cache/`, `generation/llm.py`); handlers never touch vendor response objects. | [ADR-0003](docs/decisions/0003-qdrant-replaces-pinecone.md) |
-| R10 | **UI lives only in `frontend-next/`** (Next.js). Streamlit is retired (`legacy/frontend/`). Follow the "Chandigarh" design system ([MASTER](design-system/lawai/MASTER.md)): colour says what a law is about, status is a shape with words. | [ADR-0004](docs/decisions/0004-library-based-revamp-src-layout-eval-at-end.md), [ADR-0015](docs/decisions/0015-chandigarh-design-and-ask.md) |
+| R10 | **UI lives only in `frontend-next/`** (Next.js). Follow the "Chandigarh" design system ([MASTER](design-system/lawai/MASTER.md)): colour says what a law is about, status is a shape with words. | [ADR-0004](docs/decisions/0004-library-based-revamp-src-layout-eval-at-end.md), [ADR-0015](docs/decisions/0015-chandigarh-design-and-ask.md) |
 | R11 | **Legal reference data is curated, not inferred.** `legal/acts.py` dates and court rulings are kept in sync with the Gazette by hand; the crosswalk seed is regenerated from its source table (`python -m bharat_law.sources.crosswalk_tables`), never hand-edited, and each row is verified by an admin. | `src/bharat_law/legal/` |
 | R12 | **Eval cases are append-only.** Never edit a published case; add a new one or a new dataset version. Never tune on the frozen test split. | Revamp spec §5.12 |
 | R13 | **Respect source terms.** A host whose terms forbid automated extraction, or that refuses automated clients (403, bot checks), is `manual` in `sources/manifests/access.yaml`: no request ever reaches it; the owner downloads single copies by hand. Never work around a refusal, a CAPTCHA or a TLS error. User-Agent carries no project or personal identifier. | [ADR-0005](docs/decisions/0005-acquisition-contracts.md) |
@@ -74,7 +73,10 @@ src/bharat_law/
                 flags.py (one ablation flag per technique), logging.py (JSON + trace ids), tracing.py (setup_tracing,
                 stage()), metrics.py (bl_stage_seconds, bl_stage_errors_total), clients.py (pooled Qdrant/Redis, health; refuses a Redis that writes to disk)
   generation/   llm.py (LLM protocol, LLMRequest/LLMResult, make_llm), gemini.py (google-genai, retries),
-                rate_limit.py (free-tier spacing + daily budget), llm_cache.py (batch-only disk cache), stub.py
+                rate_limit.py (free-tier spacing + daily budget), llm_cache.py (batch-only disk cache), stub.py,
+                prompts.py (versioned; a published one never changes), stream.py (Answerer: question -> events meta, token, final or error)
+  guardrails/   input.py (unreadable, personal data masked, injection wordings), injection.py (optional check by a model), output.py (what
+                becomes of an answer: severe findings replace it; status notes), facts.py (sections, cases, figures, dates in a text)
   legal/        acts (Act registry + dates), documents/evidence (enums), catalog + store (versioned docs, SQLite),
                 catalog_builder (PDF -> catalog), provisions (section splitter), crosswalk (old<->new, SQLite,
                 seed in legal/data/crosswalk.json), timeline, graph
@@ -88,27 +90,27 @@ src/bharat_law/
                 resumable stages chunk, embed, index (CLIs; index verifies, then moves the alias)
   query/        plan.py (Planner: question -> QueryPlan with a route), normalize, citations, dates, entities (what a question names), intent
                 (rules, then centroids of intent_examples.yaml), transforms (follow-up rewriting, multi-query, HyDE), sessions (in memory),
-                fastpath + textdiff (answers from records, no search), types.py
+                scope (law of other countries and States), own_case (is it about somebody's own case), fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
                 fusion, rerank, evidence with legal status, trim, gate, cite), law_places.py (which sections are shown),
                 clauses.py (sub-section, exception or explanation of some words; central text only), judgment_text.py (one judgment in
                 paragraphs, for reading), references.py (numbered citations), filters.py (as_of dates), types.py
   cache/        search.py (CachedSearch: plan, stored result or search), keys.py (what must be the same for a hit), results, semantic (Redis vector
-                index + guard), embedding (vectors of questions), store.py (the only code that talks to Redis; outages)
+                index + guard), embedding (vectors of questions), answers (written answers), store.py (the only code that talks to Redis; outages)
   benchmarks/   cache.py (hit times, wrong hits on labelled pairs), smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out),
+                answers.py (the same questions answered by the real Gemini: time to the first word, what becomes of each answer),
                 ann/ (study of the vector index: recall against exact search; builds only in a second, throwaway Qdrant, results in reports/ann)
-  workspace/    matters (saved answers per researcher) + memo (Markdown export)
+  workspace/    matters (saved answers per researcher) + memo (Markdown export), feedback (reports, review queue, reviewed cases)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
 infra/          docker-compose.yml (Qdrant, Redis, Jaeger, Prometheus, Grafana) + their config
-legacy/         the pre-revamp code and tests, ported phase by phase, deleted in Phase 7 (not collected by pytest)
 frontend-next/  Next.js 16 workspace: app/api.ts (typed client), _lib/ (rules without React, with tests), _components/, (workspace)/ (pages: ask,
                 codes, law/[code]/[section], judgment/[id], changes, matters, admin). What is still missing is in _lib/unserved.ts
 tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient; `infra`-marked tests need compose)
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```
 
-Planned packages (roadmap): `guardrails/` (Phase 7), `evals/` (Phase 10).
+Planned package (roadmap): `evals/` (Phase 10).
 Request flow and stores: [`docs/architecture/overview.md`](docs/architecture/overview.md),
 [`docs/architecture/data-contracts.md`](docs/architecture/data-contracts.md),
 [`docs/architecture/api-reference.md`](docs/architecture/api-reference.md).
@@ -130,6 +132,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3] [--refresh-citations]` · `python -I -m bharat_law.ingest.report --check-provenance` |
 | Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
 | Try the search | `python -I -m bharat_law.benchmarks.smoke [--set concept-dev] [--only ID ...]` (needs the compose stack) · `POST /search` |
+| Try written answers | `python -I -m bharat_law.benchmarks.answers [--set concept-dev] [--only ID ...] [--limit N]` (compose stack and Gemini key; one or two of the 200 free requests a day per answer) · `POST /chat/stream` |
 | Check the caches | `python -I -m bharat_law.benchmarks.cache` (needs the compose stack) |
 | Recall of the vector index | `python -I -m bharat_law.benchmarks.ann prepare`, then `… ann live --filters` (only searches; needs an idle laptop). Builds: [development guide](docs/guides/development.md#index-study-phase-3) |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |

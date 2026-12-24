@@ -61,8 +61,8 @@ def _quoted(texts: Sequence[str]) -> str:
 class Transforms:
     """``make_llm`` runs on first use: the client library is slow to import, and most questions need no LLM."""
 
-    def __init__(self, make_llm: Callable[[], LLM], *, model: str, timeout_s: float) -> None:
-        self._make_llm, self._model, self._timeout_s = make_llm, model, timeout_s
+    def __init__(self, make_llm: Callable[[], LLM], *, model: str, timeout_s: float, thinking_tokens: int | None = None) -> None:
+        self._make_llm, self._model, self._timeout_s, self._thinking = make_llm, model, timeout_s, thinking_tokens
         self._llm: LLM | None = None
         self._making = asyncio.Lock()
 
@@ -103,7 +103,7 @@ class Transforms:
 
     async def _ask(self, name: str, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         request = LLMRequest(system=system, prompt=prompt, model=self._model, temperature=0, max_output_tokens=_MAX_TOKENS,
-                             response_json_schema=schema)
+                             response_json_schema=schema, thinking_tokens=self._thinking)
         with stage(f"query.{name}", model=self._model):
             try:
                 async with self._making:

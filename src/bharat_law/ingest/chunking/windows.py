@@ -60,7 +60,7 @@ class Window:
 def split_sentences(text: str) -> list[str]:
     sentences: list[str] = []
     for piece in _SENTENCE_END.split(re.sub(r"\s+", " ", text).strip()):
-        if sentences and _ABBREVIATION.search(sentences[-1]):
+        if sentences and _ABBREVIATION.search(sentences[-1][-10:]):  # the longest is "paras."; from the start, a page of "A v. B" takes seconds
             sentences[-1] = f"{sentences[-1]} {piece}"
         elif piece:
             sentences.append(piece)

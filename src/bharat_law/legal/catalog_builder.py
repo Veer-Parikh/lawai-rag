@@ -87,7 +87,7 @@ def build_catalog(
     raw: RawStore | None = None,
 ) -> list[BuildResult]:
     """Build one catalog document per Act. The registry's India Code copy (``indiacode:<CODE>``, imported
-    in Phase 1) is preferred; without one, the legacy ``data_dir / act.pdf_path`` file is read."""
+    in Phase 1) is preferred; without one, the file ``data_dir / act.pdf_path`` is read."""
     acts = [act for act in ACTS.values() if not codes or act.code in codes]
     results: list[BuildResult] = []
     for position, act in enumerate(acts):

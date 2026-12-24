@@ -165,3 +165,11 @@ def test_consolidated_text_is_not_labelled_india_code(isolated, client):
         source_authority="india_code",
     ))
     assert client.get("/provisions/CrPC/154").json()["extracted_from"] == "Official consolidated PDF"
+
+
+def test_two_versions_of_an_act_are_compared(isolated, client):
+    catalog_store(isolated).upsert(LegalDocument(
+        document_id="bns-later", title="Bharatiya Nyaya Sanhita, 2023", act_code="BNS", source_url="https://www.indiacode.nic.in/", publisher="Legislative Department",
+        status=DocumentStatus.IN_FORCE, provisions=[ProvisionVersion("bns-later-s103", "103", "Punishment for murder", "Another text.", date(2026, 1, 1))]))
+    assert client.get("/documents/bns-2023/compare/bns-later").json()["changed_sections"] == ["103"]
+    assert client.get("/documents/bns-2023/compare/unknown").status_code == 404

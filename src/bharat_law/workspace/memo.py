@@ -15,8 +15,27 @@ STATUS_TEXT = {
 }
 
 
+# States of a written answer (generation/stream.py) that is none. The sources can be good and still not answer the question
+_NOT_ANSWERED = {
+    "withheld": "an answer was written and withheld, because its sources did not confirm it",
+    "clarify": "the question can mean more than one thing",
+    "refused": "the question is outside what Bharat Law covers",
+    "abstained": "the corpus did not contain enough evidence",
+}
+
+
+def _written_state(answer: dict[str, Any]) -> str | None:
+    """The web app stores the reply of ``/chat`` under "found"; answers saved before do not have it."""
+    found = answer.get("found")
+    written = found.get("written") if isinstance(found, dict) else None
+    state = written.get("state") if isinstance(written, dict) else None
+    return state if isinstance(state, str) else None  # it was sent by a client
+
+
 def evidence_state(answer: dict[str, Any]) -> str:
     """Same rule the research workspace shows on screen."""
+    if reason := _NOT_ANSWERED.get(_written_state(answer) or ""):
+        return f"Not answered: {reason}"
     if answer.get("confidence_tier") == "LOW" or not answer.get("sources"):
         return "Not answered: the corpus did not contain enough evidence"
     unverified = [c for c in answer.get("citations", []) if not c.get("verified")]
@@ -70,7 +89,7 @@ def render_markdown(matter: Matter, *, prepared_by: str, today: date | None = No
     lines = [f"# Research memo: {matter.title}", ""]
     if matter.reference:
         lines.append(f"Reference: {matter.reference}  ")
-    lines += [f"Prepared by {prepared_by} on {today:%d %B %Y} with LawAI.", ""]
+    lines += [f"Prepared by {prepared_by} on {today:%d %B %Y} with Bharat Law.", ""]
     lines += [
         ("> Research support only. This memo is not legal advice. Verify every authority "
         "against the official text before relying on it."),

@@ -13,7 +13,7 @@ cd frontend-next; npm run typecheck; npm run lint; npm test; npm run build
 ```
 
 Markers: `infra` (needs the compose stack), `network` (needs the internet), `slow`. The default
-`addopts` deselect `infra` and `network`. `legacy/` is never collected.
+`addopts` deselect `infra` and `network`.
 
 ## How the suite is isolated
 
@@ -42,18 +42,20 @@ Markers: `infra` (needs the compose stack), `network` (needs the internet), `slo
 | --- | --- |
 | Package | `unit/test_package` |
 | Core | `unit/core/test_config`, `test_observability` (tracing, metrics, logging), `test_clients` |
-| Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries, timeouts and streaming with a fake client that fails on first iteration like google-genai) |
+| Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries, timeouts and streaming with a fake client that fails on first iteration like google-genai), `test_gemini_http` (the real library against a small local server: quotas, wrong keys, cut replies, does a request really end), `test_prompts` (escaping; the hash of each published prompt), `test_stream` (who may write, drafts, the second look, failures, what is stored) |
+| Guardrails | `unit/guardrails/test_input` (labelled questions in `fixtures/questions/guardrails.jsonl`), `test_facts` (what is read out of a text), `test_output` (**true sentences that must pass**, and false ones), `unit/query/test_scope` (foreign and State law) |
+| Feedback | `unit/test_feedback`, `integration/test_review_api` |
 | Legal model | `unit/legal/test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_crosswalk_reseed`, `test_amendment_graph` |
 | Sources | `unit/sources/test_crosswalk_tables` |
 | Auth | `unit/test_auth`, `integration/test_auth_admin` |
-| API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api`, `test_rate_limit`, `test_privacy` (no query text in spans, access logs or error logs) |
+| API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api`, `test_rate_limit`, `test_search_api`, `test_chat_api` (events, status codes, what a failure looks like), `test_privacy` (no query text in spans, access logs or error logs) |
 | Index study | `unit/ann` (exact neighbours, recall, export, builds against a fake Qdrant, filters, FAISS, choice, commands). The FAISS tests are skipped without `pip install -e ".[bench]"` |
 | Docs and infra config | `unit/test_readme` (README commands and links exist; no retired setup), `unit/test_compose` (ports bound to 127.0.0.1; default URLs use IPv4 loopback) |
 | Caching | `unit/cache/test_keys` (labelled pairs: what may share an answer), `test_store` (outages; with a small server behind a real socket: a silent Redis, one that writes to disk, one that takes the place of another), `test_embedding`, `test_results`, `test_semantic`, `test_search` (when a stored result is used) |
 | Infra (`-m infra`) | `integration/test_cache_infra` (the vector index, expiry, a lost index, more questions than connections), `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis), `test_ann_infra` (only against the second Qdrant, skipped while it is down) |
 
-## Known state (2026-12-21, end of Phase 0, after the final-review fixes)
+## Known state
 
-- `pytest`: 104 passed, 6 deselected. `pytest -m infra`: 6 passed with the stack up.
-- `ruff check src tests` and `mypy`: clean.
-- The legacy evaluation runner is in `legacy/evals/`; the golden set and its runner are Phase 10.
+The counts of the last complete run are under "Verified" in [`memory/CURRENT_STATE.md`](../../memory/CURRENT_STATE.md). The golden set and its runner are Phase 10.
+
+A new API test takes 2 to 3 s to set up, because the Qdrant client reads the certificates of Windows at each start. The whole suite takes minutes: run its folders at the same time.

@@ -69,7 +69,7 @@ addopts = "-m 'not infra and not network'"
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-extend-exclude = ["legacy", "frontend-next"]
+extend-exclude = ["frontend-next"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI declares dependencies and parameters as call defaults by design.

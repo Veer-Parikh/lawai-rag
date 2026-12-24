@@ -6,7 +6,7 @@ _Last updated: 2026-12-24 16:20 IST by Claude Opus 5.6_
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0017). All revamp work happens on
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0018). All revamp work happens on
 one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 were also pushed to main on 2026-12-24. Phase 7 and the frontend upgrade were pushed separately on their own branches.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
@@ -71,7 +71,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - every key contains the state of the code, the settings, the corpus, the crosswalk and the day (ADR-0013). Nothing is deleted by hand;
   - no text of a question is in Redis, and a Redis that writes to a disk is refused on every connection;
   - without Redis every question is searched, as before;
-  - the reply says when a result was stored (`cache`), and `fresh: true` searches again. The flag `cache.exact` waits for the written answers of Phase 7;
+  - the reply says when a result was stored (`cache`), and `fresh: true` searches again. Written answers are stored since Phase 7 (`cache.exact`);
   - Audit: [`docs/audits/2026-12-23-phase-6.md`](../docs/audits/2026-12-23-phase-6.md); learn note `docs/learn/caching.md`.
 
 - **Phase 8 (web app)** is merged into `main`, ahead of its turn (2026-12-24, from the branch `phase-8-frontend-upgrade`):
@@ -81,7 +81,17 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - feedback, corpus, review, usage figures and evaluations say "not available yet";
   - tried in the browser only against an API with its own state folder.
 
-The old code is in `legacy/` for reference until Phase 7.
+- **Phase 7 (written answers, streaming, guardrails)** is done on the branch `phase-7-input-guardrails`, **not merged yet** (2026-12-24):
+  - `POST /chat/stream` sends the sources, then a draft while Gemini writes it, and at the end one checked answer or one error. `POST /chat` gives the same as one JSON body;
+  - nobody is answered from the model's memory: LOW never reaches it, a section, case or figure that no source has withholds the answer, and our records say what is in force (ADR-0018);
+  - the input guardrail stands in front of `/search` and `/chat`: personal numbers are masked before anything copies the question, wordings of prompt injection are refused;
+  - a model that declines is asked once more with time to think;
+  - **first word after 2.7 s at the median, 17 s at p95** (budget 1.5 s; 22 answers, Google's free tier was overloaded). The search is 1.3 s of it, the model about 1 s on a good request. The whole answer: 3.7 and 17.7 s;
+  - multi-query stays off: 42 instead of 37 of 48 questions show an expected section, for 1.3 s more (p95 9.7 s) and twice the requests. Phase 11 can try it only after a weak first search;
+  - feedback and the review queue (`POST /feedback`, `/admin/review`) are ported; confirmed reports become lines of `reviewed_cases.jsonl` for Phase 10;
+  - `legacy/` is deleted. It is in the git history before 2026-12-24;
+  - **limits:** the check of the answer compares words, not meanings; every question to `/chat` goes to Google's free tier (personal numbers masked, names not);
+  - Audit: [`docs/audits/2026-12-24-phase-7.md`](../docs/audits/2026-12-24-phase-7.md); learn notes `docs/learn/streaming.md`, `docs/learn/guardrails.md`.
 
 ## Local environment (this machine)
 
@@ -113,9 +123,8 @@ The old code is in `legacy/` for reference until Phase 7.
 
 ## Next
 
-1. **Phase 7** (written answers, guardrails). `phase-7-input-guardrails` is finished and not merged yet; it conflicts with `main` only in the changelog. Merge `main` into it first.
-   Store finished answers under the plan key plus a hash of the question as typed, the prompt version and the model (flag `cache.exact`; why the typed text: ADR-0013, decision 6).
-   Decide on multi-query: it found 22 of the 24 held-out questions instead of 19 (measured before the third review of Phase 5, with fewer judgments), for one Gemini call and 4 to 10 s per question.
+1. **Merge Phase 7** (`phase-7-input-guardrails`; the owner decides). It contains `main`. What GitHub has of this branch (`f2c223e`) is older than its second review.
+   Then the web app uses it: the branch `phase-8-frontend-upgrade` builds the pages for `/chat/stream`, `/feedback` and `/admin/review`.
 2. The choice of sections with the full corpus, once there is a larger set of questions (Phase 10). A limit of 2 to 4 chunks per judgment in the reranker's pool was tried: better on one set, worse on
    the other, not adopted. Never change code because of a held-out question.
 3. **30 or more Supreme Court judgments are missing:** they are the second case in the PDF of another one ([`docs/data/t3.md`](../docs/data/t3.md), ADR-0017). Give them records of their own.

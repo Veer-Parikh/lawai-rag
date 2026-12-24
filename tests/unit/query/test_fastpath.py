@@ -7,7 +7,7 @@ import pytest
 from bharat_law.core.config import RetrievalSettings
 from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.query.entities import read_entities
-from bharat_law.query.fastpath import fast_answer
+from bharat_law.query.fastpath import asks_for_more, fast_answer
 from bharat_law.query.intent import by_rules
 from bharat_law.query.types import QueryPlan
 from bharat_law.retrieval.evidence import CrosswalkIndex
@@ -96,6 +96,7 @@ def ask(laws, mapping):
         intent = by_rules(entities, question, given, has_history=False)
         plan = QueryPlan(raw_hash="x", text=question, cited=entities.provisions, unknown_act=entities.unknown_act, filters=given,
                          intent=intent, entities=entities)
+        _ask.plan = plan
         return fast_answer(plan, laws.store, mapping, RetrievalSettings(), spec=SPEC, today=TODAY)
     return _ask
 
@@ -116,6 +117,20 @@ def test_a_section_in_force(ask):
     assert shown(fast) == ["act:BNS:s103"]
     assert "BNS s. 103 is in force today (22 December 2026)" in said(fast)
     assert all(s.sources for s in fast.answer.statements)
+
+
+@pytest.mark.parametrize(("question", "as_of", "more"), [
+    ("Section 302 IPC", None, False), ("302 ipc full text", None, False), ("Section 302 IPC", "2010-01-01", False),
+    ("what is section 302 ipc", None, True), ("section 302 ipc punishment", None, True), ("Section 302 IPC punishment", "2010-01-01", True),
+    ("explain section 302 ipc", None, True), ("section 302 ipc murder", None, True), ("is section 302 ipc still valid", None, False),
+    ("is section 302 ipc in force", None, False), ("is murder under section 302 ipc repealed", None, False), ("was adultery under section 497 ipc struck down", None, False),
+    ("which section replaced 302 ipc", None, False), ("BNS equivalent of section 302 IPC murder", None, False),
+    ("compare section 302 ipc and section 103 bns", None, False), ("difference between section 302 ipc and section 304 ipc", None, True),
+])
+def test_whether_the_records_answer_the_whole_question(ask, question, as_of, more):
+    """The records know the status of a section, what took its place and which words changed. What it says has to be read."""
+    fast = ask(question, as_of)
+    assert fast is not None and asks_for_more(ask.plan, fast.answer) == more
 
 
 def test_the_proofs_that_are_not_shown_come_along(ask):

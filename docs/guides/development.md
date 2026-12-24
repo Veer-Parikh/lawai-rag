@@ -86,6 +86,17 @@ It prints the intent, the route, the evidence with its citations, the verdict an
 of them (`talk-*`) are follow-ups and call Gemini. Run it before and after a change in `query/` or `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
 `--set concept-held-out` asks the other 24. Look only at its totals, and never change code because of one of its questions (R12).
 
+## Written answers (Phase 7)
+
+```powershell
+python -I -m bharat_law.benchmarks.answers [--set concept-dev] [--only ID ...] [--limit 20] [--out report.json]   # compose stack and BL_GEMINI__API_KEY
+curl.exe -N -X POST http://localhost:8000/chat/stream -H "Content-Type: application/json" -d '{\"query\": \"what is anticipatory bail\"}'
+```
+
+The first command asks the real Gemini, without any cache, and prints each answer, what the check found, and the time to the search result, the first word and the end. It exits 1 if an answer failed or
+was withheld, or if the p95 is above the budget. An answer costs one request of the day, a declined one two. Keep the laptop idle for figures that you want to compare.
+Questions to `/chat` go to Google. What is stored, and how to switch parts off: [data contracts](../architecture/data-contracts.md), [ADR-0018](../decisions/0018-written-answers-and-guardrails.md).
+
 ## Index study (Phase 3)
 
 How much recall, speed and memory each configuration of the vector index gives, measured on our own vectors. Plan, costs and order of the runs:

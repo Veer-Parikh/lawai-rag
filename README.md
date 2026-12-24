@@ -52,7 +52,6 @@ The served routes are listed in [docs/architecture/api-reference.md](docs/archit
 | `infra/` | Docker Compose for Qdrant, Redis, Jaeger, Prometheus, Grafana |
 | `tests/` | `unit/` and `integration/` |
 | `frontend-next/` | Next.js research workspace |
-| `legacy/` | pre-revamp code, ported phase by phase and deleted in Phase 7 |
 | `docs/`, `memory/`, `skills/` | documentation, cross-session memory, subsystem contracts |
 
 Observability UIs: Jaeger http://localhost:16686 · Prometheus http://localhost:9090 ·

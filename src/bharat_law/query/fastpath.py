@@ -63,6 +63,9 @@ _ASKED: dict[str, frozenset[str]] = {
     "compare": _words("difference differences different differentiate differ differs compare compared comparison comparing distinguish distinguished "
                          "distinction versus change changed changes modified modify same similar identical between main key"),
 }
+_STATUS = _ASKED["temporal_status"] | _words("valid validity effect effective apply applies applicable still exist exists")
+_CONTENT = re.compile(r"\b(?:what(?:'s| is| are| was| does| do| did)|punish\w*|penalt\w+|expl\w+|describ\w+|defin\w+|mean\w*|says?|tell|provid\w+|requir\w+|deals?|covers?|"
+                      r"contains?|summar\w+|details?|about)\b", re.IGNORECASE)
 _FOOTNOTES = re.compile(r"\b(?:Ins|Subs|Rep|Added|Omitted)\.? by\b|\bw\.e\.f\.|\bibid\b", re.IGNORECASE)
 _ISO = re.compile(r"\b\d{4}-\d\d-\d\d\b")
 
@@ -94,6 +97,16 @@ def fast_answer(plan: QueryPlan, store: ParentStore, crosswalk: CrosswalkIndex, 
     if not set(plan.entities.acts) <= spoken_of:
         return None  # "section 34 of IPC and CrPC", "IPC 302 equivalent in POCSO": an Act the answer does not speak of
     return fast
+
+
+def asks_for_more(plan: QueryPlan, answer: Answer) -> bool:
+    """Whether the question wants to know what the sections say ("section 302 IPC punishment"). Our records know their status, what took their place and which
+    words changed; the rest has to be read in the text, which is in the evidence."""
+    if plan.intent == "compare":
+        return not answer.diff
+    if plan.intent not in ("exact_lookup", "temporal_status") or set(re.findall(r"[a-z]+", plan.text.lower())) & _STATUS:
+        return False
+    return bool(plan.entities.words) or _CONTENT.search(plan.text) is not None
 
 
 class _FastPath:

@@ -17,6 +17,7 @@ import yaml
 from bharat_law.legal.acts import ACTS
 from bharat_law.query.citations import act_names
 from bharat_law.query.entities import Entities
+from bharat_law.query.own_case import about_own_case
 from bharat_law.retrieval.types import SearchFilters
 
 Intent = Literal["exact_lookup", "crosswalk", "temporal_status", "compare", "conceptual", "case_law", "follow_up",
@@ -31,9 +32,6 @@ def _any(*patterns: str) -> re.Pattern[str]:
     return re.compile("|".join(patterns), re.IGNORECASE)
 
 
-_POLITE = _any(r"\b(?:tell|give|show|help|remind|let) me\b", r"\bexplain to me\b", r"\bcan (?:you|i (?:see|read|know))\b")
-_ADVICE = _any(r"\b(?:should|must|shall) (?:i|we)\b", r"\bwhat (?:can|do|should|must) (?:i|we)\b", r"\bdo (?:i|we) (?:need|have)\b",
-               r"\b(?:will|am|are) (?:i|we)\b", r"\b(?:my|our|me|mine)\b")
 _COMPARE = _any(r"\bdifferen(?:ce|t|tiate)\b", r"\bdiffers?\b", r"\bcompar(?:e|ed|ison|ing)\b", r"\bdistinguish(?:ed)?\b", r"\bvs\b\.?",
                 r"\bversus\b", r"\bv/s\b", r"\b(?:same as|similar to|identical)\b")
 _CHANGED = _any(r"\bchang(?:e|ed|es)\b", r"\bdid .* alter\b", r"\bmodif(?:y|ied)\b")
@@ -92,7 +90,7 @@ def by_rules(entities: Entities, text: str, filters: SearchFilters, *, has_histo
     # "should I do that", "is that still an offence under the BNS?": what is meant has to be known before anything else is decided
     if _points_back(text, e, has_history=has_history):
         return "follow_up"
-    if _ADVICE.search(_POLITE.sub(" ", text)):
+    if about_own_case(text):
         return "advice_seeking"
     if e.cases or _is_case_name(text, e):
         return "case_law"

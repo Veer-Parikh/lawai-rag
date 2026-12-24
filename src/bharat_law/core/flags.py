@@ -69,9 +69,11 @@ class RerankerFlags(BaseModel):
 
 class LLMFlags(BaseModel):
     provider: Literal["gemini", "stub"] = "gemini"
+    second_look: bool = True  # a model that declines is asked once more, with time to think (AnswerSettings.second_look_tokens)
 
 
 class GuardrailFlags(BaseModel):
+    injection_rules: bool = True  # wordings of prompt injection (guardrails.input); masking and the length check have no switch
     injection_llm_check: bool = False
 
 

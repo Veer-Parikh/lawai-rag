@@ -102,3 +102,14 @@ explicit and controlled.
 - Measuring only answer quality while ignoring retrieval and temporal
   correctness.
 - Swallowing parser, index, citation, or telemetry failures.
+
+## Written answers (Phase 7, ADR-0018)
+
+- The model gets numbered sources and answers from them only. LOW, `clarify` and `refuse` never reach it.
+- Tokens are a draft; only the event `final` is an answer, and only after `guardrails/output.py` has read it. A new way to
+  show or store an answer must take `final`.
+- What the law's status is, the records say (`notices`), never the model.
+- A new rule for answers needs both kinds of tests: false sentences that it finds, and **true ones that it must let pass**. Try it
+  on real sources, and let somebody else write the sentences.
+- A published prompt never changes. A new wording is a new version. Do not tune wordings on single questions: see
+  [streaming](../docs/learn/streaming.md), "Thinking costs the first word".
