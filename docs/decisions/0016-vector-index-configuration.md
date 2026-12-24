@@ -35,6 +35,9 @@ What decided it, all 1,727,743 points, 50 results asked for, 500 queries:
 | **`m` 32, `turbo4`, rescored** | **738 MB** | **256** | **0.955** | 0.957 | 0.954 | 0.999 | 5.6 ms |
 | | | 512 | 0.977 | 0.973 | 0.980 | 1.000 | 7.6 ms |
 
+**Live since 2026-12-24, 12:35 IST: 0.972** (0.970 / 0.973 / 0.997), and 0.988 with `hnsw_ef` 512. That is more than in the test, because the live collection has two large graphs, and each is searched with 256 candidates.
+The test builds had one, which is the harder case.
+
 Two other sessions were editing and testing while `int8` was measured, so its times are too high. The choice does not depend on them: both kinds pass, and `turbo4` needs a third less memory.
 
 How it was measured, and why the numbers can be trusted:
@@ -62,10 +65,10 @@ And for the code:
 ## Consequences
 
 - A dense search reads 0.74 GB instead of 2.9 GB, finds more, and takes about as long. Disk use of the vectors rises, because the copy comes on top of the originals.
-- **The margin is small.** To gain some, set `BL_RETRIEVAL__HNSW_EF=512`: 0.977 for about 2 ms more. This needs no rebuild.
-- **Inside a filter of medium width recall is lower:** 0.942 for the judgments that cite IPC 302 (10.6% of the points). See the audit.
-- Building the graph takes about 25 minutes for all points instead of 17. A small update costs more too.
-- A program older than this decision searches the copy without rescoring and finds 86 instead of 96 of 100. The code has to be on `main`, and a running API restarted, before the index changes.
+- **The margin over the floor is 0.02,** and it depends on the number of graphs: if Qdrant ever merges the two large ones, expect 0.955. `BL_RETRIEVAL__HNSW_EF=512` gives more (0.988) and takes about half as long again. It needs no rebuild.
+- **Inside a filter of medium width recall is lower:** 0.961 live, and 0.942 with one graph, for the judgments that cite IPC 302 (10.6% of the points). See the audit.
+- Building the graph for all points takes about 25 minutes on an idle laptop, and took 90 while others used it. Before it was 17. A small update costs more too.
+- A program older than this decision searches the copy without rescoring and finds 87 instead of 97 of 100. The code has to be on `main`, and a running API restarted, before the index changes.
 - **To go back:** `BL_FLAGS__INDEX__QUANTIZATION=none` ignores the copy at once, without a rebuild. With the old values of all settings, `ingest.index` builds the old graph again (with the originals `cached` instead of `cold`).
 - **If Qdrant is restarted during a rebuild, it waits** (`grey`) and answers from the old segments. `ingest.index` wakes it; if that command has ended too, start it again. The same helps after a full disk (`red`):
   Qdrant needs about twice the size of the largest segment for a rebuild, and `ingest.index` does not check that.

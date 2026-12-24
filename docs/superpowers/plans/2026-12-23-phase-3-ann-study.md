@@ -218,34 +218,34 @@ with this stamp, all points, payload and the limit of the search count.
 
 ### Task 7: Baseline
 
-- [ ] Check: the planned changes to the index are done (decision 8), no `bharat_law.ingest` process, no benchmark of another session, Qdrant 1.20.4, at least 25 GB free on D:.
-- [ ] `python -I -m bharat_law.benchmarks.ann prepare`, then `… live --filters`. Expected: as many points as `chunks` has; recall rises with `hnsw_ef`. This answers a question nobody has asked yet: does the index
+- [x] Check: the planned changes to the index are done (decision 8), no `bharat_law.ingest` process, no benchmark of another session, Qdrant 1.20.4, at least 25 GB free on D:.
+- [x] `python -I -m bharat_law.benchmarks.ann prepare`, then `… live --filters`. Expected: as many points as `chunks` has; recall rises with `hnsw_ef`. This answers a question nobody has asked yet: does the index
   in use (`m` 16, `ef_construct` 128, `hnsw_ef` 128) reach the floor? Copy the rows into the audit.
 
 ### Task 8: The small runs
 
-- [ ] `… qdrant --points 300000 --m 8 16 32 --ef-construct 64 128 256`
-- [ ] `… qdrant --points 300000 --quantization int8 binary` with the best `m` and `ef_construct` of the grid. Extras if there is time: `binary2 turbo4`; at 384 dimensions one bit is known to lose much.
-- [ ] `… faiss --points 300000`. Check that Flat has recall 1.0.
-- [ ] Pick two finalists: the cheapest that reaches 0.96 here (recall falls with size) and the next one. Write down why.
+- [x] `… qdrant --points 300000 --m 8 16 32 --ef-construct 64 128 256`
+- [x] `… qdrant --points 300000 --quantization int8 binary` with the best `m` and `ef_construct` of the grid. Extras if there is time: `binary2 turbo4`; at 384 dimensions one bit is known to lose much.
+- [x] `… faiss --points 300000`. Check that Flat has recall 1.0.
+- [x] Pick two finalists: the cheapest that reaches 0.96 here (recall falls with size) and the next one. Write down why. → `turbo4` and `int8` on the graph 32/256.
 
 ### Task 9: The finalists at full size
 
-- [ ] `… qdrant --m M --ef-construct E --quantization K --payload --filters --limit 10 50`, once per finalist. With payload, because the indexes on it add links to the graph.
-- [ ] Optional: what does each one do when the originals do not fit into memory? A build needs more than 1 GB, so the sweep first has to learn to wait between build and measurement (`--pause`, not written yet).
+- [x] `… qdrant --m M --ef-construct E --quantization K --payload --filters --limit 10 50`, once per finalist. With payload, because the indexes on it add links to the graph.
+- [ ] Not done, optional: what does each one do when the originals do not fit into memory? A build needs more than 1 GB, so the sweep first has to learn to wait between build and measurement (`--pause`, not written yet).
   Then `docker update --memory 1g --memory-swap 1g bharat-law-qdrant-bench-1`, and `--out reports/ann/1gb`: rows that are in a table already are skipped.
-- [ ] `… best`. Compare only builds with the same `segments_built`: more graphs find more. If nothing reaches the floor, the study says so: measure a larger `--hnsw-ef` (512), or more oversampling (`OVERSAMPLING` in `quantization.py`). Every try builds the collection again, about 20 minutes:
+- [x] `… best`. Compare only builds with the same `segments_built`: more graphs find more. If nothing reaches the floor, the study says so: measure a larger `--hnsw-ef` (512), or more oversampling (`OVERSAMPLING` in `quantization.py`). Every try builds the collection again, about 20 minutes:
   if the small runs were close, put the larger values into the first run.
 
 ### Task 10: Plots, notes, decision
 
 **Files:** Create `benchmarks/ann/plots.py` (`matplotlib` joins the extra `bench`), `reports/ann/*.png`, `docs/learn/ann.md`, `docs/learn/quantization.md`, `docs/decisions/0016-vector-index-configuration.md`, `docs/audits/<day>-phase-3.md`.
 
-- [ ] Plots from the CSV files: recall against p95 (one line per family), recall against memory, build time against recall, recall and p95 by share of the filter.
-- [ ] `ann.md`: exact and approximate search; graphs, partitions, compression; the triangle of recall, latency and memory; our curves. `quantization.md`: int8, binary, oversampling, rescoring; why 384 dimensions are hard for one bit.
-- [ ] ADR-0016: the eight decisions above, the configuration, the rows that decided it.
+- [x] Plots from the CSV files: recall against p95 (one line per family), recall against memory, build time against recall, recall and p95 by share of the filter.
+- [x] `ann.md`: exact and approximate search; graphs, partitions, compression; the triangle of recall, latency and memory; our curves. `quantization.md`: int8, binary, oversampling, rescoring; why 384 dimensions are hard for one bit.
+- [x] ADR-0016: the eight decisions above, the configuration, the rows that decided it.
 
-### Task 11: The live collection (owner's agreement needed)
+### Task 11: The live collection (the owner agreed on 2026-12-24)
 
 **Files:** Modify `core/flags.py` (default of `IndexFlags.quantization`; a new literal if an extra won), `core/config.py` (`IndexSettings`, `RetrievalSettings.{hnsw_ef, oversampling, rescore}`), `retrieval/qdrant_store.py`, `retrieval/search.py`, `ingest/index.py`,
 `docs/architecture/data-contracts.md`, `.env.example`; tests `tests/unit/retrieval/test_qdrant_store.py` (new), `tests/integration/test_index_infra.py`.
@@ -253,15 +253,15 @@ with this stamp, all points, payload and the limit of the search count.
 **Produces:** `apply_index_config(client, name, settings) -> bool`: changes graph, quantization and placement of an existing collection to what the settings say, and does nothing if they already agree. `create_collection` uses the same values;
 `Searcher` sends `rescore` and `oversampling`. `ingest.index` calls it before `verify`.
 
-- [ ] Tests: `test_a_collection_is_brought_into_line_with_the_settings`, `test_an_unchanged_configuration_rebuilds_nothing`, `test_the_search_sends_oversampling_and_rescoring`, `test_a_search_during_the_rebuild_still_answers` (infra).
-- [ ] Apply. Qdrant rebuilds one segment after the other and serves from the old one until the new one is ready. To go back, set the old values and apply again; if the collection is damaged, `ingest.index` builds it from the SQLite stores in about an hour.
-- [ ] Wait until the collection is `green` again (also after a change of the placement only), then `… live --filters`, the smoke questions, and the p95 of the pipeline. Before that, `usual` in `quantization.py` has to take
+- [x] Tests: `test_a_collection_is_brought_into_line_with_the_settings`, `test_an_unchanged_configuration_rebuilds_nothing`, `test_the_search_sends_oversampling_and_rescoring`, `test_a_search_during_the_rebuild_still_answers` (infra).
+- [x] Apply. Qdrant rebuilds one segment after the other and serves from the old one until the new one is ready. To go back, set the old values and apply again; if the collection is damaged, `ingest.index` builds it from the SQLite stores in about an hour.
+- [x] Wait until the collection is `green` again (also after a change of the placement only), then `… live --filters`, the smoke questions, and the p95 of the pipeline. Before that, `usual` in `quantization.py` has to take
   rescoring and oversampling from the settings, so that the filters are measured the way the search uses them. Before and after go into the audit. The cache needs nothing: the configuration is part of its keys.
 
 ### Task 12: T4 and the end
 
-- [ ] If T4 was indexed after Task 9: `prepare`, `live --filters` and the winner at full size again. Below the floor: next candidate, and a note in ADR-0016.
-- [ ] Remove the throwaway Qdrant and its volume (`docker compose -f infra/docker-compose.yml --profile bench rm -sf qdrant-bench`, `docker volume rm bharat-law_qdrant_bench`): they hold only copies. Delete `data_dir/ann`.
-- [ ] Whole-branch review by a fresh reviewer; findings fixed test-first. `pytest`, `ruff`, `mypy`; audit, changelog, `CURRENT_STATE.md`, roadmap status.
+- [x] Not needed, T4 was indexed before the study. If T4 was indexed after Task 9: `prepare`, `live --filters` and the winner at full size again. Below the floor: next candidate, and a note in ADR-0016.
+- [x] Remove the throwaway Qdrant and its volume (`docker compose -f infra/docker-compose.yml --profile bench rm -sf qdrant-bench`, `docker volume rm bharat-law_qdrant_bench`): they hold only copies. Delete `data_dir/ann`.
+- [x] Whole-branch review by a fresh reviewer; findings fixed test-first. `pytest`, `ruff`, `mypy`; audit, changelog, `CURRENT_STATE.md`, roadmap status.
 
 **Exit:** curves saved in `reports/ann/`; the chosen configuration is live and at or above the floor there; the filter check is green.
