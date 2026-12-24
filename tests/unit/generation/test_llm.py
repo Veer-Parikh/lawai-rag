@@ -1,3 +1,4 @@
+import asyncio
 import time
 from datetime import date
 
@@ -339,7 +340,7 @@ async def test_questions_of_users_are_not_spaced_out():
 
 
 async def test_a_lazy_llm_makes_one_client_at_its_first_use():
-    import asyncio
+
 
     made = []
 
@@ -378,3 +379,23 @@ async def test_closing_a_lazy_stream_closes_the_one_inside():
     assert await anext(stream) == "a"
     await stream.aclose()
     assert closed
+
+
+async def test_the_client_can_be_made_before_the_first_question():
+    made = []
+
+    def make():
+        made.append(StubLLM())
+        return made[-1]
+    llm = LazyLLM(make)
+    await asyncio.gather(llm.warm_up(), llm.generate(REQ))
+    assert len(made) == 1
+
+
+async def test_without_a_key_the_start_goes_on_and_the_question_fails():
+    def make():
+        raise LLMNotConfigured("no key")
+    llm = LazyLLM(make)
+    await llm.warm_up()
+    with pytest.raises(LLMNotConfigured):
+        await llm.generate(REQ)

@@ -56,12 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         llm = app.state.llm = LazyLLM(lambda: make_llm(settings, purpose="api"))  # one for rewriting and answering: it counts the calls
         app.state.planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: llm)
         make_answerer(app)  # a wrong setting stops the start, not the first question
+        warm_up = asyncio.create_task(llm.warm_up())  # the port is open meanwhile
         watch = (asyncio.create_task(changes.periodic_watch(settings))
                  if settings.sources.watch_interval_hours > 0 else None)
         logger.info("Bharat Law API %s ready (config %s)", __version__, config_hash(settings))
         try:
             yield
         finally:
+            warm_up.cancel()
             if watch is not None:
                 watch.cancel()
             await retriever.close()

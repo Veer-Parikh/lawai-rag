@@ -10,7 +10,7 @@ import dataclasses
 import hashlib
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -92,6 +92,11 @@ class LazyLLM:
             if self._llm is None:
                 self._llm = await asyncio.to_thread(self._make)
             return self._llm
+
+    async def warm_up(self) -> None:
+        """Before the first question: loading the library takes one to four seconds. A missing key is no reason not to start (``/health`` tells it)."""
+        with suppress(LLMNotConfigured):
+            await self._made()
 
     async def generate(self, req: LLMRequest) -> LLMResult:
         return await (await self._made()).generate(req)
