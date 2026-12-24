@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from difflib import SequenceMatcher
 
 from bharat_law.core.config import Settings
 from bharat_law.ingest.chunking.windows import (
@@ -20,7 +21,13 @@ from bharat_law.ingest.models import Chunked
 _NOISE = re.compile(
     r"^\s*(?:[A-H]|\d{1,4}\s?[A-H]?|.{0,60}SUPREME\s+COURT\s+REPORTS.{0,60}|\[\d{4}\][\s\dA-Za-z.()]{0,20}S\.?\s?C\.?\s?R\.?[\s\dA-H]*)\s*$"
 )
-_BODY_START = re.compile(r"\b[A-Z]+\s+JURISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
+# "APPELLATl,l JURISDICTION:" and "APPELLATE JuRISDICTION:" are headings in a scan; "a Magistrate having such jurisdiction:" and "Review Jurisdiction: Scope" are not
+_BODY_START = re.compile(r"\b[A-Z]+\s+(?-i:JURISDICTION)\s*:|\b(?!(?-i:[a-z]+\s))[A-Z]+\s+(?!(?-i:[Jj]urisdiction))JURISDICTION\s*:"
+                         r"|\b(?:APPELLATE|ORIGINAL|INHERENT)\s+(?-i:J)URISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
+_BEFORE_CASE_NUMBER = re.compile(r"(?<!\S)\S{7,40}(?=\s.{0,80}?\b(?:N[o0]s?|Appeals?|Petitions?)\b)", re.DOTALL)  # the last word of a heading
+# "The following Judgments were delivered", "The Judgment of SHELAT and DUA, JJ. was delivered by", "The Judgment of the Cou~t was delivered by"
+_DELIVERED = re.compile(r"\b(?:Court|Judge?ments?|Orders?|JJ?\.?,?)\s.{0,25}?\b(?:was|were)\s+delivered\b", re.IGNORECASE | re.DOTALL)
+_NEXT_CASE = 0.9  # a mark in the last tenth of the text is the heading of the next case in the report, or a quotation
 _PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")
 _NUMBERED_LINE = re.compile(_PARAGRAPH.pattern, re.MULTILINE)
 _MAX_TITLE = 160
@@ -46,10 +53,32 @@ def clean_pages(pages: list[str]) -> list[str]:
     return result
 
 
-def body_start(pages: list[str]) -> int:
-    """Where the judgment begins after the reporter's headnote, as an offset in the pages joined by line breaks; 0 if that is not marked."""
-    start = _BODY_START.search("\n".join(pages))
-    return start.start() if start else 0
+def is_reported(record: DocumentRecord) -> bool:
+    """Whether the text is from the law report, whose editors put a headnote before the judgment. High Court copies have none."""
+    return record.tier == "t3"
+
+
+def _is_spoilt_heading(word: str) -> bool:
+    """Whether a word is what a scan made of JURISDICTION: "JuR1so1cnoN", "WRISDICTION", "CIVILAPPELLATEJURISDICTION"."""
+    if sum(letter.isupper() for letter in word) < 3 or "urisdiction" in word:
+        return False
+    letters = re.sub(r"[^A-Z]", "", word.upper().replace("1", "I"))[-12:]
+    return not re.search("JUDIC|JURIDIC", letters) and SequenceMatcher(None, letters, "JURISDICTION").ratio() > 0.6
+
+
+def body_start(pages: list[str], *, reported: bool = True) -> int:
+    """Where the judgment begins after the reporter's headnote, as an offset in the pages joined by line breaks; 0 if that is not marked.
+    One judgment in forty has a heading that only the slower look at single words finds."""
+    if not reported:
+        return 0
+    text = "\n".join(pages)
+    end = int(len(text) * _NEXT_CASE)
+    marked = _BODY_START.search(text)
+    if marked and marked.start() < end:
+        return marked.start()
+    spoilt = next((word.start() for word in _BEFORE_CASE_NUMBER.finditer(text) if word.start() < end and _is_spoilt_heading(word[0])), 0)
+    delivered = None if spoilt else _DELIVERED.search(text, 0, len(text) // 2)
+    return delivered.start() if delivered else spoilt
 
 
 def _begins(number: int, paragraph: int) -> bool:
@@ -57,10 +86,10 @@ def _begins(number: int, paragraph: int) -> bool:
     return 1 <= number - paragraph <= 3
 
 
-def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[int]]:
+def paragraph_heads(pages: list[str], *, reported: bool = True) -> tuple[list[tuple[int, int, int]], list[int]]:
     """Every line of the body that starts with a number, as (page index, offset in the page, number), and which of them begin a
     paragraph; the others belong to lists and to quotations from other judgments."""
-    body_from, offset, paragraph = body_start(pages), 0, 0
+    body_from, offset, paragraph = body_start(pages, reported=reported), 0, 0
     lines: list[tuple[int, int, int]] = []
     begins: list[int] = []
     for index, page in enumerate(pages):
@@ -75,9 +104,9 @@ def paragraph_heads(pages: list[str]) -> tuple[list[tuple[int, int, int]], list[
     return lines, begins
 
 
-def _segments(judgment_id: str, pages: list[str], *, headnotes: bool) -> list[Segment]:
+def _segments(judgment_id: str, pages: list[str], *, headnotes: bool, reported: bool) -> list[Segment]:
     """Lines grouped by anchor: the page in the headnote and before paragraph 1, then the paragraph."""
-    body_from = body_start(pages)
+    body_from = body_start(pages, reported=reported)
     segments: list[tuple[str, str, list[str]]] = []
     offset = paragraph = 0
     for page_number, page in enumerate(pages, start=1):
@@ -113,7 +142,7 @@ def chunk_judgment(record: DocumentRecord, pages: list[str], *, settings: Settin
                "cited_sections": _with_base_sections(record.cited_sections)}
     builder = ChunkBuilder(record, chunker=f"judgment-{settings.flags.chunking.judgment}-{PROSE_VERSION}",
                            corpus_version=corpus_version, context_header=settings.flags.chunking.context_header)
-    add_prose(builder, _segments(record.doc_id, clean_pages(pages), headnotes=settings.flags.chunking.headnotes),
+    add_prose(builder, _segments(record.doc_id, clean_pages(pages), headnotes=settings.flags.chunking.headnotes, reported=is_reported(record)),
               header=" › ".join(str(part) for part in (title, record.court, year) if part), title=title,
               payload={k: v for k, v in payload.items() if v is not None}, settings=settings, count_tokens=count_tokens)
     return builder.result()

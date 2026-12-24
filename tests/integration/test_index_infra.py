@@ -9,6 +9,7 @@ import pytest
 from qdrant_client import models
 
 from bharat_law.core.config import Settings
+from bharat_law.ingest import index
 from bharat_law.ingest.chunk import chunk_all
 from bharat_law.ingest.documents import document_registry
 from bharat_law.ingest.embed import embed_all
@@ -209,6 +210,32 @@ def test_a_document_that_lost_its_text_leaves_the_index(built):
     chunk_all(built.registry, built.ledger, built.store, built.settings, count_tokens=lambda ts: [len(t.split()) for t in ts])
     assert built.indexer.build().withdrawn == 1
     assert not any(a.startswith("act:BNS") for a in built.bm25("whoever")) and built.indexer.verify() == []
+
+
+@pytest.mark.parametrize("part,documents", [({"tier": "t1"}, 0), ({"tier": "t0", "limit": 1}, 1), ({"limit": 1}, 1)])
+def test_a_run_for_a_part_leaves_the_others_in_the_index(built, monkeypatch, part, documents):
+    """Every mark is another one after a change of the BM25 text: that is a reason to write points again, not to delete them."""
+    points = built.client.count(built.indexer.collection).count
+    monkeypatch.setattr(index, "BM25_VERSION", "v5")
+    report = built.indexer.build(**part)
+    assert (report.documents, report.withdrawn) == (documents, 0) and built.client.count(built.indexer.collection).count == points
+    assert built.indexer.build().documents == 2 - documents and built.indexer.verify() == []
+
+
+def test_a_changed_text_that_a_limit_leaves_over_is_withdrawn(built):
+    built.add("indiacode:IPC", IPC.replace("commits murder", "commits a murder"), sha="b")
+    built.ledger.forget("upsert", f"indiacode:BNS@{built.indexer.collection}")  # comes first, and takes the only place
+    assert built.indexer.build(limit=1).withdrawn == 1
+    assert not any(a.startswith("act:IPC") for a in built.bm25("whoever commits murder"))
+    assert built.indexer.build().documents == 1 and built.indexer.verify() == []
+
+
+def test_a_run_for_one_tier_withdraws_what_changed_there(built):
+    built.registry.upsert(make_record("indiacode:BNS", sha256="b" * 64))
+    built.registry.set_normalized("indiacode:BNS", text_path=None, status="needs_ocr", page_count=1)
+    chunk_all(built.registry, built.ledger, built.store, built.settings, count_tokens=lambda ts: [len(t.split()) for t in ts])
+    assert built.indexer.build(tier="t1").withdrawn == 0
+    assert built.indexer.build(tier="t0").withdrawn == 1
 
 
 def test_missing_vectors_stop_the_upload_before_anything_is_deleted(built, monkeypatch):

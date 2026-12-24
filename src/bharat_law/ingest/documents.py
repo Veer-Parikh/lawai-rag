@@ -29,7 +29,7 @@ ALLOWED_EXTRA_KEYS: frozenset[str] = frozenset(
     {
         "item_uuid", "handle", "givenid", "act_number", "ministry", "department", "so_number",
         "report_number", "nc_display", "cnr", "disposal_nature", "judge", "author_judge", "petitioner",
-        "respondent", "bench", "metadata", "attribution",
+        "respondent", "bench", "metadata", "attribution", "published_citation",
     }
 )
 
@@ -247,13 +247,19 @@ class DocumentRegistry:
         status: ExtractionStatus,
         page_count: int | None,
         cited_sections: tuple[str, ...] = (),
+        citation: str | None = None,
     ) -> DocumentRecord:
+        """Store the result of normalising. ``citation`` corrects the published one, which is kept in ``extra``; without a correction it is back."""
         record = self.get(doc_id)
         if record is None:
             raise KeyError(doc_id)
+        extra = dict(record.extra)
+        published = extra.pop("published_citation", record.citation or "")
+        if citation:
+            extra["published_citation"] = published
         updated = record.model_copy(
             update={"text_path": text_path, "extraction_status": status, "page_count": page_count,
-                    "cited_sections": tuple(cited_sections)}
+                    "cited_sections": tuple(cited_sections), "citation": citation or published or None, "extra": extra}
         )
         connection = self._connect()
         try:

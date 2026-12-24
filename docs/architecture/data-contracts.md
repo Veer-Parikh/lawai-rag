@@ -73,7 +73,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Stage ledger | `state_dir/ingest_ledger.sqlite3` | `ingest/ledger.py` | Per item and stage (`fetch`, `normalize`, `chunk`, `embed`, `upsert`): status, sha256 of the input, detail; makes runs resumable. `stage_changes` counts the changes per stage, for the cache. Keys: `doc_id@v1` (chunk), `doc_id@v1@<model>` (embed), `doc_id@chunks_v1` (upsert) |
 | Change log | `state_dir/change_log.sqlite3` | `sources/watch.py` | One row per source check (`new`, `changed`, `unchanged`, `failed`) |
 | Raw sources | `data_dir/raw/<tier>/...` | `sources/raw.py` | Downloads byte for byte, never overwritten (`name@<sha12>.ext` for new content); manual imports in `raw/<tier>/manual/<slug>.pdf`; the crosswalk PDF in `raw/t0/crosswalk/` |
-| Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets |
+| Normalised text | `data_dir/normalized/<tier>/<name>-<sha8>.txt` + `.pages.json` | `ingest/normalize.py` | UTF-8 text, pages separated by form feeds; page map with character offsets. Pages of another case in the PDF of a judgment are empty (`sources/manifests/sc_corrections.yaml`) |
 | Inbox | `data_dir/inbox/` | `ingest/inbox.py` | Owner's manual downloads awaiting import; `CHECKLIST.md` lists what is missing |
 | Chunks | `data_dir/chunks/<version>.sqlite3` | `ingest/parent_store.py` | Parents and chunks with their text (below) |
 | Vectors | `data_dir/vectors/<model>@<revision>.sqlite3` | `ingest/vector_store.py` | Dense vectors (float32) keyed by the hash of the embedded text; reused by every collection |
@@ -108,7 +108,8 @@ Every acquired document has one `DocumentRecord` (frozen, validated on creation)
   document's own bytes, `raw_path` (relative to `raw/`) and `raw_member` (the member name inside a tar).
 - Legal time: `publication_date`, `enactment_date`, `decision_date`, `consolidated_as_of` (India Code; set only from the manifest, never inferred).
 - Judgments: `court`, `case_id` (neutral citation when known), `citation`, `cited_sections`
-  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only).
+  (`act:<CODE>:s<n>` / `act:COI:a<n>`, T3/T4 only). `act:CrPC` is the Code of 1973: sections of the Code of 1898 are left out
+  ([ADR-0014](../decisions/0014-code-of-1898.md)), so a judgment decided before 1 April 1974 never has one.
 - Normalisation: `text_path`, `extraction_status` (`pending`, `ok`, `ocr`, `needs_ocr`, `partial`, `failed`),
   `page_count`.
 - `extra`: a whitelist (`ALLOWED_EXTRA_KEYS`) such as `attribution`, `report_number`, `item_uuid`, `cnr`,
@@ -164,7 +165,7 @@ Collection `chunks_<corpus version>`, read through the alias `chunks`. Its metad
 | `inserted_later` | none | `true` for a lettered T0 section (`65B`): added by an amendment of unknown date, so no `effective_from`. A date filter must treat it as "unknown", never as "in force" |
 | `not_in_force` | none | `true` for an enacted provision that was never commenced; it then has no effective dates |
 | `text_as_of` | none | Consolidated copies: the date of the copy. Not a statement that the text is in force |
-| `court`, `cited_sections` | keyword | Judgments; `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
+| `court`, `cited_sections` | keyword | Judgments; from the record, so without sections of the Code of 1898. `act:BNS:s103(1)` is also listed as `act:BNS:s103` |
 | `year` | integer | Year of the decision (judgments) or publication (reports, when known) |
 | `decision_date` | none | Judgments |
 | `kind` | keyword | As above |
@@ -218,14 +219,14 @@ One for each piece of evidence, in its order, then further clauses the question 
 | Field | Meaning |
 | --- | --- |
 | `number`, `kind` | `statute`, `notification`, `judgment`, `explanatory`, `instrument` (a whole Act) or `mapping_table` |
-| `label`, `text` | Short ("BNS s. 101, Exception 4"; only "BNS s. 101" if the text leaves a doubt about the clause) and in full (Act and number; or case, S.C.R., INSC, court, date) |
+| `label`, `text` | Short ("BNS s. 101, Exception 4"; only "BNS s. 101" if the text leaves a doubt about the clause) and in full (Act and number; or case, S.C.R., INSC, court, date). A High Court case has its number and its court in both |
 | `anchor`, `quote` | What is quoted: copied from the evidence, at most 300 letters, central text only, no editors' notes. `…` at the beginning or end: the sentence goes on there. Empty if a whole document is meant, or if there is no central text to quote |
 | `page` | Page of the PDF, not the printed one. Null if the quote was not found on a page with certainty |
 | `source`, `url`, `file` | Publisher; where the copy was downloaded; for judgments, the PDF in that archive |
 | `issued_on`, `retrieved_on`, `licence` | Published or decided; downloaded; terms |
 
 A paragraph number is only in the label if the numbering around it is unambiguous and the same numbers do not occur again in the judgment. ", headnote" means that only the reporter's
-summary has the words. The Statement of Objects and Reasons of a Bill has the kind `explanatory`. If a source record is missing, or its text cannot be read, a warning says so.
+summary has the words (Supreme Court only). The Statement of Objects and Reasons of a Bill has the kind `explanatory`. If a source record is missing, or its text cannot be read, a warning says so.
 
 ## Enumerations (`legal/evidence.py`, `legal/documents.py`)
 

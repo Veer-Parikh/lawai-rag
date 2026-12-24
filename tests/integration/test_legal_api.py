@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import time
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from bharat_law.api.deps import catalog_store
+from bharat_law.ingest.documents import DocumentRecord, document_registry
 from bharat_law.legal.documents import DocumentStatus, LegalDocument, ProvisionVersion
+from bharat_law.sources.raw import RawStore
+from tests.helpers.pdf import make_pdf
 
 
 @pytest.fixture
@@ -71,19 +74,36 @@ def test_only_admins_can_verify_crosswalk_rows(isolated, client):
     assert verified.json()["verified_by"] == "Administrator"
 
 
-def test_catalog_build_job_reports_skipped_acts(isolated, client):
+def _built(client, codes: list[str]) -> dict:
     headers = _admin(client)
-    assert client.post("/admin/catalog/build", json={"codes": ["NOPE"]}, headers=headers).status_code == 400
-
-    started = client.post("/admin/catalog/build", json={"codes": ["IPC"]}, headers=headers)
-    assert started.status_code == 200
-    for _ in range(50):
+    assert client.post("/admin/catalog/build", json={"codes": codes}, headers=headers).status_code == 200
+    for _ in range(100):
         job = client.get("/admin/catalog/build", headers=headers).json()["job"]
         if job["status"] != "running":
             break
         time.sleep(0.05)
-    assert job["status"] == "completed"
-    assert job["result"][0]["status"] == "skipped"
+    assert job["status"] == "completed", job
+    return job["result"][0]
+
+
+def test_catalog_build_job_reports_skipped_acts(isolated, client):
+    assert client.post("/admin/catalog/build", json={"codes": ["NOPE"]}, headers=_admin(client)).status_code == 400
+    assert _built(client, ["IPC"])["status"] == "skipped"
+
+
+def test_catalog_build_reads_the_official_copy_of_the_corpus(isolated, client):
+    """The documents the owner downloaded are known to the registry only, not to the folders of the old code."""
+    pdf = RawStore(isolated.paths.raw_dir).put_bytes("t0", "manual/IPC.pdf", make_pdf(
+        ["\n".join(f"{n}. Offence {n}.- Whoever commits offence {n} shall be punished." for n in range(1, 8))]))
+    document_registry(isolated).upsert(DocumentRecord(
+        doc_id="indiacode:IPC", tier="t0", authority="india_code", doc_type="act", domain="criminal", title="IPC",
+        source_url="https://indiacode.gov.in/items/x", publisher="LD", licence="personal research",
+        retrieved_at=datetime(2026, 12, 21, tzinfo=UTC), sha256=pdf.sha256, raw_path=pdf.relative))
+
+    result = _built(client, ["IPC"])
+
+    assert result["status"] == "built", result
+    assert client.get("/provisions/IPC/3").json()["extracted_from"] == "Official consolidated PDF"
 
 
 def test_consolidated_text_is_not_labelled_india_code(isolated, client):

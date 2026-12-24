@@ -88,6 +88,14 @@ def test_a_judgment_on_the_old_law_names_the_new_section(build, library):
     assert case.notes[0].startswith("Cites IPC s. 302, now BNS s. 103(1)")
 
 
+def test_a_judgment_on_the_code_of_1898_says_so(build, library):
+    code = "He was examined under Section 342 of the Code of Criminal Procedure."
+    for name, decided, text in (("old", "1974-03-31", code), ("new", "1974-04-01", code), ("other", "1965-03-04", "Section 302 IPC"), ("undated", None, code)):
+        library.add(f"sc:{name}", f"sc:{name}:p1", text, {"tier": "t3", "authority": "judgment", "decision_date": decided})
+    noted = {name: any("Code of 1898" in n for n in build(library.found(f"sc:{name}|sc:{name}:p1"))[0].notes) for name in ("old", "new", "other", "undated")}
+    assert noted == {"old": True, "new": False, "other": False, "undated": False}
+
+
 def test_weak_matches_are_left_out_when_there_is_a_strong_one(build, library):
     strong, weak = library.found("gazette:bns|act:BNS:s103(1)", .97), library.found("lci:1|doc:lci:1:p1", .01)
     assert [e.anchor for e in build(strong, weak, min_score=.5)] == ["act:BNS:s103"]

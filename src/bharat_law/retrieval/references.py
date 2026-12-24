@@ -18,7 +18,7 @@ from typing import Any
 
 from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
-from bharat_law.ingest.chunking.judgment import body_start, clean_pages, paragraph_heads
+from bharat_law.ingest.chunking.judgment import body_start, clean_pages, is_reported, paragraph_heads
 from bharat_law.ingest.chunking.windows import split_sentences
 from bharat_law.ingest.documents import DocumentRecord, document_registry
 from bharat_law.legal.acts import ACTS
@@ -100,15 +100,15 @@ class _Text:
 
 
 @lru_cache(maxsize=64)
-def _read(path: Path, _state: tuple[int, int], judgment: bool) -> _Text:
+def _read(path: Path, _state: tuple[int, int], judgment: bool, reported: bool) -> _Text:
     pages = path.read_bytes().decode("utf-8").split("\f")
     lines: list[tuple[int, int, int]] = []
     begins: list[int] = []
     body = 0
     if judgment:
         pages = clean_pages(pages)  # without running heads, like the chunks
-        lines, begins = paragraph_heads(pages)
-        body = len(_letters("\n".join(pages)[:body_start(pages)]))
+        lines, begins = paragraph_heads(pages, reported=reported)
+        body = len(_letters("\n".join(pages)[:body_start(pages, reported=reported)]))
     letters = [_letters(page) for page in pages]
     ends = list(accumulate(map(len, letters)))
     heads = [((ends[page - 1] if page else 0) + len(_letters(pages[page][:offset])), number) for page, offset, number in lines]
@@ -209,7 +209,7 @@ class Citer:
         path = self._settings.paths.normalized_dir / record.text_path
         try:
             stat = path.stat()
-            return _read(path, (stat.st_size, stat.st_mtime_ns), record.authority == "judgment")
+            return _read(path, (stat.st_size, stat.st_mtime_ns), record.authority == "judgment", is_reported(record))
         except OSError as exc:
             logger.warning("no text of %s to find a page in: %s", record.doc_id, type(exc).__name__)
             return None
@@ -330,9 +330,12 @@ def _document(record: DocumentRecord | None, item: Evidence, at: _Place) -> tupl
 def _case(record: DocumentRecord | None, name: str, where: str = "") -> tuple[str, str]:
     if record is None:
         return f"{name}{where}", f"{name}{where}"
-    reported = [c for c in (record.citation, record.case_id) if c]
+    reported = [c for c in (record.citation, record.case_id) if c and c != name]
     decided = ", ".join(filter(None, (record.court, spell(record.decision_date) if record.decision_date else None)))
-    return ", ".join([name, *reported[:1]]) + where, ", ".join([name, *reported]) + (f" ({decided})" if decided else "") + where
+    court = [record.court] if record.court and not is_reported(record) else []  # "[2012] 6 S.C.R. 592" says which court it was, a case number does not
+    if record.case_id:  # High Court titles begin with the number: "BAIL APPLN./223/2024 of N. KHAN v. THE STATE"
+        name = name.removeprefix(f"{record.case_id} of ")
+    return ", ".join([name, *reported[:1], *court]) + where, ", ".join([name, *reported]) + (f" ({decided})" if decided else "") + where
 
 
 def _mapping_table(number: int) -> Citation:
