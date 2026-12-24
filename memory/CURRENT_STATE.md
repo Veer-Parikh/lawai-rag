@@ -78,8 +78,8 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - nobody is answered from the model's memory: LOW never reaches it, a section, case or figure that no source has withholds the answer, and our records say what is in force (ADR-0018);
   - the input guardrail stands in front of `/search` and `/chat`: personal numbers are masked before anything copies the question, wordings of prompt injection are refused;
   - a model that declines is asked once more with time to think;
-  - @@TIMES;
-  - @@MULTI;
+  - **first word after 2.7 s at the median, 17 s at p95** (budget 1.5 s; 22 answers, Google's free tier was overloaded). The search is 1.3 s of it, the model about 1 s on a good request. The whole answer: 3.7 and 17.7 s;
+  - multi-query stays off: 42 instead of 37 of 48 questions show an expected section, for 1.3 s more (p95 9.7 s) and twice the requests. Phase 11 can try it only after a weak first search;
   - feedback and the review queue (`POST /feedback`, `/admin/review`) are ported; confirmed reports become lines of `reviewed_cases.jsonl` for Phase 10;
   - `legacy/` is deleted. It is in the git history before 2026-12-24;
   - **limits:** the check of the answer compares words, not meanings; every question to `/chat` goes to Google's free tier (personal numbers masked, names not);

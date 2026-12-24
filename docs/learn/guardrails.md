@@ -94,6 +94,24 @@ What we took from it:
 - **Test with sentences that must pass, too.** A guard that stops everything passes every test for false sentences.
 - **Rules about language have no end.** Each round finds less. At some point the next rule breaks more than it finds, and then the honest thing is to write down what is not covered.
 
+## A note beside the text is easy to overlook
+
+BNS s. 106(2) has ten years for a driver who kills somebody and runs away. It is printed in the law, and it was never brought into force. We knew that, and gave the model the whole section with a note:
+*"BNS s. 106(2) has not been brought into force."* In the first try the answer said so. In the next one it did not: "shall be punished with ten years".
+
+| What the model got | Answers |
+| --- | --- |
+| The section, and a note beside it | right, and wrong the next time |
+| The same, and a rule in the system prompt about such notes | twice wrong, twice "the sources do not answer" |
+| The part itself between `<not_in_force>` and `</not_in_force>` | four times right |
+
+So: **say it where it matters, in the text itself.** A model reads a text and a remark about this text as two things, as people do.
+
+And because "four times right" is not "always", the check looks for it as well: ten years, or five words in a row that only this part of the section has, without "not in force" anywhere, withhold the answer. It had stopped both
+wrong ones.
+
+One good try proves nothing with a model. We had the right answer once, and had already believed that it was solved.
+
 ## A place is not a jurisdiction
 
 "Punishment for murder in Texas" is a question about the law of Texas, and we do not have it. The sources would be Indian, and the answer would look fine and be wrong. So such questions are refused. The first rule was: a foreign place in the question.

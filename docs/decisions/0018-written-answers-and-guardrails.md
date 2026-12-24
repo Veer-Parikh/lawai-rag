@@ -19,7 +19,8 @@ call a repealed law current, or tell somebody that they will get bail. The spec 
    looking it up.
 3. **Severe findings replace the answer, others are shown beside it.** Severe: no source at all; a section, case, clause or figure that no source has; a wrong legal status; a conclusion about the
    person who asks; our own instructions. The list is in the [data contracts](../architecture/data-contracts.md). All of it is code, no model.
-4. **Our records say what is in force.** `notices` come from the evidence and stand beside every answer, whatever the model wrote.
+4. **Our records say what is in force.** `notices` come from the evidence and stand beside every answer, whatever the model wrote. What was never brought into force is marked inside the text that
+   the model reads, and an answer that gives it as the law is withheld.
 5. **A fixed sentence means "not in the sources".** The model writes it alone, it is held back while it streams, and it becomes an abstention.
 6. **A model that declines is asked once more, with time to think** (`llm.second_look`). Without thinking Gemini 2.5 Flash is fast and misses what stands in other words in a source. Only a declined
    question pays the extra request and seconds. If the second look fails, the first one counts, and is not stored.
@@ -34,7 +35,7 @@ call a repealed law current, or tell somebody that they will get bail. The spec 
 12. **One client for Gemini per process,** loaded in the background at the start, so that one limiter counts all calls. While a user waits: two attempts, and at most 5 s for a place in the minute.
 13. **Feedback is one table and one file.** The report keeps the question and the answer only if the researcher shares them. A confirmed report becomes a line in `reviewed_cases.jsonl`, append-only; the
     database decides which cases there are.
-14. **Multi-query stays off.** See the measurement in the audit.
+14. **Multi-query stays off.** It showed an expected section for 42 instead of 37 of 48 questions, but the first word comes 1.3 s later (p95 9.7 s), and every question costs a second request.
 15. **Not ported from `legacy/`,** which is deleted: ingestion, uploads and index building over HTTP (command lines and the inbox replaced them), usage analytics (Prometheus), and the list of
     evaluation datasets (Phase 10).
 
