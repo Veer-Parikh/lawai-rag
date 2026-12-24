@@ -3,12 +3,14 @@
     report -> open -> confirmed or dismissed -> (confirmed) promoted: one line in the file of reviewed cases
 
 The text of a question and its answer is kept only if the researcher shares it (rule R5). Without it a report can be looked at, but not become a case. The
-file of cases only grows (rule R12): Phase 10 reads it into a versioned dataset.
+file of cases only grows (rule R12): Phase 10 reads it into a versioned dataset, one JSON object between two "\\n". The database decides what a case is and keeps
+a copy; what is missing in the file is added with the next one.
 """
 from __future__ import annotations
 
 import json
 import os
+import secrets
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -38,11 +40,16 @@ CREATE TABLE IF NOT EXISTS feedback (
     must_abstain INTEGER NOT NULL DEFAULT 0,
     resolved_by TEXT,
     resolved_at TEXT,
-    case_id TEXT
+    case_id TEXT,
+    case_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
 """
 _COLUMNS = "id, created_at, report_json, status, reviewer_note, expected_json, must_abstain, resolved_by, resolved_at, case_id"
+
+
+class CasesDamaged(RuntimeError):
+    """The file of cases cannot be read. Nobody can repair that with a decision in the queue."""
 
 
 @dataclass(frozen=True)
@@ -158,6 +165,7 @@ class FeedbackStore:
 
     def promote(self, item_id: int, *, by: str) -> dict[str, Any]:
         """Append the report to the reviewed cases."""
+        self._read_cases()  # a damaged file is noticed before the decision
         with self._open(write=True) as db:
             item = self._undecided(db, item_id)
             if item.status != "confirmed":
@@ -166,25 +174,37 @@ class FeedbackStore:
                 raise ValueError("the researcher did not share the question, so it cannot become an evaluation case")
             if not item.expected_anchors and not item.must_abstain:
                 raise ValueError("say what is expected: anchors, or that there must be no answer")
-            case_id = f"review-{item.id}"
-            case = self._written(case_id)
-            if case is None:
-                case = {"id": case_id, "category": CATEGORY[item.kind], "question": item.question, "expected_anchors": list(item.expected_anchors),
-                        "must_abstain": item.must_abstain,
-                        "provenance": {"source": "review-queue", "reported_as": item.kind, "reported_at": item.created_at, "reviewed_by": by, "review_note": item.reviewer_note}}
-                self._append(case)
-            db.execute("UPDATE feedback SET status = 'promoted', case_id = ?, resolved_by = ?, resolved_at = ? WHERE id = ?", (case_id, by, _now(), item_id))
-            return case
+            if item.expected_anchors and item.must_abstain:
+                raise ValueError("either anchors are expected or no answer, not both")
+            case_id = f"review-{secrets.token_hex(6)}"  # not the number of the report: with a new database those start again
+            case = {"id": case_id, "category": CATEGORY[item.kind], "question": item.question, "expected_anchors": list(item.expected_anchors),
+                    "must_abstain": item.must_abstain,
+                    "provenance": {"source": "review-queue", "reported_as": item.kind, "reported_at": item.created_at, "reviewed_by": by, "review_note": item.reviewer_note}}
+            db.execute("UPDATE feedback SET status = 'promoted', case_id = ?, case_json = ?, resolved_by = ?, resolved_at = ? WHERE id = ?",
+                       (case_id, json.dumps(case, ensure_ascii=False), by, _now(), item_id))
+        with self._open(write=True) as db:  # one writer at a time for the file, too
+            written = self._read_cases()
+            decided = db.execute("SELECT case_id, case_json FROM feedback WHERE status = 'promoted' ORDER BY resolved_at, id").fetchall()
+            self._append([line for known_id, line in decided if known_id not in written])
+        return case
 
-    def _written(self, case_id: str) -> dict[str, Any] | None:
-        """A case that got into the file before the program was stopped."""
+    def _read_cases(self) -> set[str]:
+        """The ids of the cases in the file."""
         if not self._cases.exists():
-            return None
-        cases: list[dict[str, Any]] = [json.loads(line) for line in self._cases.read_text(encoding="utf-8").splitlines() if line.strip()]
-        return next((case for case in cases if case["id"] == case_id), None)
+            return set()
+        *lines, rest = self._cases.read_text(encoding="utf-8").split("\n")  # not ``splitlines``: a question can contain U+2028
+        found = set()
+        for number, line in enumerate([*lines, *([rest] if rest else [])], 1):
+            try:
+                found.add(str(json.loads(line)["id"]))
+            except (ValueError, TypeError, KeyError):
+                raise CasesDamaged(f"line {number} of {self._cases.name} is not a case") from None
+        if rest:
+            raise CasesDamaged(f"line {len(lines) + 1} of {self._cases.name} has no end")
+        return found
 
-    def _append(self, case: dict[str, Any]) -> None:
+    def _append(self, lines: Sequence[str]) -> None:
         with self._cases.open("a", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps(case, ensure_ascii=False) + "\n")
+            file.write("".join(f"{line}\n" for line in lines))
             file.flush()
             os.fsync(file.fileno())

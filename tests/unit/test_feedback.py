@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from bharat_law.workspace.feedback import FeedbackStore, Report
+from bharat_law.workspace.feedback import CasesDamaged, FeedbackStore, Report
 
 SOURCES = [{"anchor": "act:IPC:s302", "label": "IPC s. 302", "status": "repealed"}]
 
@@ -50,8 +50,8 @@ def test_a_confirmed_report_becomes_one_line_that_never_changes(store, tmp_path)
     before = path.read_bytes()
     two = store.promote(confirmed(store, kind="wrong_source", question="Theft?").id, by="Admin")
     assert path.read_bytes().startswith(before) and [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] == [one, two]
-    assert (one["id"], one["question"], one["category"], one["expected_anchors"], one["must_abstain"]) == ("review-1", "Is IPC 302 still in force?", "temporal", ["act:BNS:s103"], False)
-    assert store.get(1).status == "promoted" and store.get(1).case_id == "review-1"
+    assert (one["question"], one["category"], one["expected_anchors"], one["must_abstain"]) == ("Is IPC 302 still in force?", "temporal", ["act:BNS:s103"], False)
+    assert store.get(1).status == "promoted" and store.get(1).case_id == one["id"] != two["id"]
     for change in (lambda: store.promote(1, by="Admin"), lambda: store.resolve(1, status="open", by="Admin")):
         with pytest.raises(ValueError, match="already"):
             change()
@@ -68,12 +68,50 @@ def test_what_cannot_become_a_case(store):
     assert store.promote(store.resolve(nothing_expected.id, status="confirmed", by="Admin", must_abstain=True).id, by="Admin")["must_abstain"]
 
 
-def test_a_case_that_was_written_before_a_crash_is_not_written_twice(store, tmp_path):
-    item = confirmed(store)
+def cases(tmp_path):
+    return [json.loads(line) for line in (tmp_path / "state" / "reviewed_cases.jsonl").read_text(encoding="utf-8").split("\n") if line]
+
+
+def test_a_case_that_did_not_get_into_the_file_gets_there_later(store, tmp_path, monkeypatch):
+    """The program stops, or the disk is full, between the decision and the file: the decision counts, and the file follows."""
+    with monkeypatch.context() as patch:
+        patch.setattr(FeedbackStore, "_append", lambda self, lines: (_ for _ in ()).throw(OSError("disk full")))
+        with pytest.raises(OSError):
+            store.promote(confirmed(store).id, by="Admin")
+    assert store.get(1).status == "promoted" and not (tmp_path / "state" / "reviewed_cases.jsonl").exists()
+    with pytest.raises(ValueError, match="already"):
+        store.resolve(1, status="dismissed", by="Admin")
+    second = store.promote(confirmed(store, question="Theft?").id, by="Admin")
+    assert [c["question"] for c in cases(tmp_path)] == ["Is IPC 302 still in force?", "Theft?"] and cases(tmp_path)[1] == second
+
+
+def test_the_reports_of_a_new_database_are_not_taken_for_old_ones(store, tmp_path):
+    first = store.promote(confirmed(store).id, by="Admin")
+    again = FeedbackStore(tmp_path / "state" / "new.sqlite3", cases=tmp_path / "state" / "reviewed_cases.jsonl")
+    second = again.promote(confirmed(again, question="Theft?").id, by="Admin")
+    assert first["id"] != second["id"] and [c["question"] for c in cases(tmp_path)] == ["Is IPC 302 still in force?", "Theft?"]
+
+
+def test_unusual_line_ends_in_a_question(store, tmp_path):
+    odd = "What is\u2028theft\u0085or\u2029robbery?\r\n"
+    for _ in range(2):
+        store.promote(confirmed(store, question=odd).id, by="Admin")
+    assert [c["question"] for c in cases(tmp_path)] == [odd, odd]
+
+
+@pytest.mark.parametrize("broken", ['{"id": "review-x", "question": "Is it', '["no case"]\n', '{"question": "no id"}\n'])
+def test_a_damaged_file_is_not_a_decision_of_the_reviewer(store, tmp_path, broken):
     path = tmp_path / "state" / "reviewed_cases.jsonl"
-    path.write_text(json.dumps({"id": f"review-{item.id}", "question": "as written"}) + "\n", encoding="utf-8")
-    assert store.promote(item.id, by="Admin")["question"] == "as written"
-    assert len(path.read_text(encoding="utf-8").splitlines()) == 1 and store.get(item.id).status == "promoted"
+    path.write_text(broken, encoding="utf-8")
+    with pytest.raises(CasesDamaged, match="line 1"):
+        store.promote(confirmed(store).id, by="Admin")
+    assert path.read_text(encoding="utf-8") == broken.replace("\n", "\n") and store.get(1).status == "confirmed"
+
+
+def test_a_question_without_an_answer_expects_no_anchor(store):
+    item = store.resolve(store.add(report()).id, status="confirmed", by="Admin", expected_anchors=["act:BNS:s103"], must_abstain=True)
+    with pytest.raises(ValueError, match="not both"):
+        store.promote(item.id, by="Admin")
 
 
 def test_praise_is_not_reviewed_and_unknown_items_are_told(store):

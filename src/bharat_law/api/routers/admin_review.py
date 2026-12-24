@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import AfterValidator, BaseModel, Field
 
 from bharat_law.api.auth import Principal, require_admin
@@ -14,6 +14,9 @@ from bharat_law.query.citations import is_anchor
 from bharat_law.workspace.feedback import Status
 
 router = APIRouter(prefix="/admin/review", dependencies=[Depends(require_admin)])
+
+
+_Id = Annotated[int, Path(ge=1, lt=2**63)]
 
 
 def _anchor(value: str) -> str:
@@ -38,7 +41,7 @@ def review_items(status: Status | None = None, limit: int = Query(100, ge=1, le=
 
 
 @router.patch("/{item_id}")
-def decide(item_id: int, body: Decision, principal: Principal = Depends(require_admin), settings: Settings = Depends(get_app_settings)) -> dict[str, Any]:
+def decide(item_id: _Id, body: Decision, principal: Principal = Depends(require_admin), settings: Settings = Depends(get_app_settings)) -> dict[str, Any]:
     try:
         return asdict(feedback_store(settings).resolve(item_id, status=body.status, by=principal.name, note=body.reviewer_note,
                                                        expected_anchors=body.expected_anchors, must_abstain=body.must_abstain))
@@ -49,7 +52,7 @@ def decide(item_id: int, body: Decision, principal: Principal = Depends(require_
 
 
 @router.post("/{item_id}/promote")
-def promote(item_id: int, principal: Principal = Depends(require_admin), settings: Settings = Depends(get_app_settings)) -> dict[str, Any]:
+def promote(item_id: _Id, principal: Principal = Depends(require_admin), settings: Settings = Depends(get_app_settings)) -> dict[str, Any]:
     try:
         return {"case": feedback_store(settings).promote(item_id, by=principal.name)}
     except KeyError:
