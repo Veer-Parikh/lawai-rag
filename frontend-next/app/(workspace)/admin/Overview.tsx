@@ -66,10 +66,11 @@ function Service() {
   );
 }
 
-/** The three places where something is kept, in the order in which a question meets them. */
+/** What is kept, by the name that the service has for it. */
 const LAYER: Record<string, { name: string; what: string }> = {
   retrieval: { name: "The same question", what: "The result is shown again as it was." },
   semantic: { name: "The same question in other words", what: "Only if both name the same sections, Acts and dates." },
+  exact: { name: "Written answers", what: "For the same question and the same sources. Each one saves a request to the language model." },
   embedding: { name: "Numbers of a question", what: "Saves one step of a new search. Counts the examples that the service reads when it starts, too." },
 };
 const HOUR = 3_600;

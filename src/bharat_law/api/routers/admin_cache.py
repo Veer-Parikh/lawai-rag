@@ -14,7 +14,7 @@ from bharat_law.core.metrics import REGISTRY
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
 _SINCE = datetime.now(UTC)  # the counters start at zero when the process does
-_LAYERS = ("retrieval", "semantic", "embedding")  # in the order in which a question meets them
+_LAYERS = ("retrieval", "semantic", "exact", "embedding")  # what was found, the answer written from it ("exact"), and what saves one step only
 
 
 def _count(layer: str, result: str) -> int:

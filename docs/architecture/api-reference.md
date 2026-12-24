@@ -32,7 +32,7 @@ checks and Prometheus scrapes never use up a client's budget.
 | PATCH / DELETE | `/matters/{matter_id}/entries/{entry_id}` | signed in | matters | Edit / remove an entry |
 | GET | `/matters/{matter_id}/memo.md` | signed in | matters | Markdown research memo |
 | PATCH | `/admin/crosswalk/{row_id}` | admin | admin_legal | Mark a crosswalk row verified |
-| GET | `/admin/cache` | admin | admin_cache | What the caches did since the service started: `since`, `ttl_s`, `vector_ttl_s`, `layers` (`layer`, `on`, `hits`, `misses`, `errors`, `not_stored`, `mean_hit_ms`: null without a hit, and always for `embedding`) |
+| GET | `/admin/cache` | admin | admin_cache | What the caches did since the service started: `since`, `ttl_s`, `vector_ttl_s`, `layers` (`layer`: `retrieval`, `semantic`, `exact` for written answers, `embedding`; `on`, `hits`, `misses`, `errors`, `not_stored`, `mean_hit_ms`: null without a hit, and always for `exact` and `embedding`) |
 | POST / GET | `/admin/catalog/build` | admin | admin_legal | Start / poll a catalog build (prefers the registry's India Code copies) |
 | GET | `/changes?limit=` | public | changes | New and changed official sources, newest first (`limit` 1–200, default 50) |
 | GET | `/admin/sources` | admin | changes | Watched sources (from `sources/manifests/watch.yaml`) with last check and last change, the sources not watched and why, `interval_hours` (`BL_SOURCES__WATCH_INTERVAL_HOURS`, 0 = admin-triggered only) and the latest check job |
