@@ -19,13 +19,9 @@ OVERSAMPLING = (1.0, 2.0, 4.0)  # how many times ``limit`` results are read agai
 
 
 def quantization_config(kind: Kind) -> Any | None:
-    """The first three are built as the product builds them."""
-    memory = models.Memory.PINNED
-    match kind:
-        case "binary2":
-            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.TWO_BITS, memory=memory))
-        case "turbo4":
-            return models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig(bits=models.TurboQuantBitSize.BITS4, memory=memory))
+    """What the product can use is built as the product builds it."""
+    if kind == "binary2":
+        return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.TWO_BITS, memory=models.Memory.PINNED))
     return qdrant_store.quantization_config(kind)
 
 

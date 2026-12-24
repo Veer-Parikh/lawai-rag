@@ -73,6 +73,8 @@ def quantization_config(kind: str) -> Any | None:
             return None
         case "int8":
             return models.ScalarQuantization(scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, quantile=0.99, memory=memory))
+        case "turbo4":
+            return models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig(bits=models.TurboQuantBitSize.BITS4, memory=memory))
         case "binary":
             return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.ONE_BIT, memory=memory))
     raise ValueError(f"unknown quantization {kind!r}")
@@ -158,6 +160,11 @@ def ensure_payload_indexes(client: QdrantClient, name: str) -> None:
     fields = list(payload_schema().items())
     for position, (field, schema) in enumerate(fields, start=1):  # applied in order, so waiting for the last is enough
         client.create_payload_index(name, field, field_schema=schema, wait=position == len(fields))
+
+
+def defer_indexing(client: QdrantClient, name: str) -> None:
+    """Until `enable_indexing`: what arrives gets no graph, and a search compares all of it."""
+    client.update_collection(name, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_DEFERRED))
 
 
 def enable_indexing(client: QdrantClient, name: str) -> None:

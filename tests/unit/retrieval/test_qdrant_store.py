@@ -72,10 +72,16 @@ def test_a_collection_without_a_copy_keeps_its_vectors_at_hand() -> None:
 
 
 def test_a_small_copy_stays_in_memory_and_the_originals_on_the_disk() -> None:
-    for kind, part in (("int8", "scalar"), ("binary", "binary")):
+    for kind, part in (("int8", "scalar"), ("binary", "binary"), ("turbo4", "turbo")):
         server = made(settings_with(kind))
         assert getattr(server.quantization, part).memory == models.Memory.PINNED
         assert server.memory == models.Memory.COLD
+
+
+def test_the_kinds_are_what_their_names_say() -> None:
+    assert made(settings_with("int8")).quantization.scalar.type == models.ScalarType.INT8
+    assert made(settings_with("binary")).quantization.binary.encoding == models.BinaryQuantizationEncoding.ONE_BIT
+    assert made(settings_with("turbo4")).quantization.turbo.bits == models.TurboQuantBitSize.BITS4
 
 
 def test_a_collection_is_brought_into_line_with_the_settings() -> None:
@@ -86,14 +92,14 @@ def test_a_collection_is_brought_into_line_with_the_settings() -> None:
 
 
 @pytest.mark.parametrize("rest", [False, True])
-@pytest.mark.parametrize("kind", ["none", "int8", "binary"])
+@pytest.mark.parametrize("kind", ["none", "int8", "binary", "turbo4"])
 def test_an_unchanged_configuration_rebuilds_nothing(kind: str, rest: bool) -> None:
     server = made(settings_with(kind), rest=rest)
     assert not apply_index_config(server, "chunks_v1", settings_with(kind))  # type: ignore[arg-type]
     assert server.changes == []
 
 
-@pytest.mark.parametrize("other", [settings_with("int8", m=32), settings_with("int8", ef_construct=256), settings_with("binary"), settings_with("none")])
+@pytest.mark.parametrize("other", [settings_with("int8", m=32), settings_with("int8", ef_construct=256), settings_with("binary"), settings_with("turbo4"), settings_with("none")])
 def test_every_part_of_the_configuration_counts(other: Settings) -> None:
     server = made(settings_with("int8"))
     assert apply_index_config(server, "chunks_v1", other)  # type: ignore[arg-type]

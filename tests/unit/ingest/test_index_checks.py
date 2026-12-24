@@ -15,9 +15,10 @@ from tests.unit.ingest.conftest import make_record
 
 @pytest.fixture
 def indexer(tmp_path, monkeypatch) -> Indexer:
-    """Three documents whose points were written with an older BM25 text: nothing else changed in "same", "text" was chunked again, "gone" has no text any more."""
+    """Three documents of 10 points each, written with an older BM25 text: nothing else changed in "same", "text" was chunked again, "gone" has no text any more."""
     settings = Settings(_env_file=None, paths={"state_dir": tmp_path, "data_dir": tmp_path})
     indexer = Indexer(None, document_registry(settings), stage_ledger(settings), None, None, settings)
+    indexer.store = SimpleNamespace(chunk_count=lambda doc_id: 10)
     version, model = settings.index.corpus_version, settings.flags.embedder.model
     for doc_id in ("same", "text", "gone"):
         indexer.registry.upsert(make_record(doc_id, tier="t1" if doc_id == "gone" else "t0"))
@@ -46,6 +47,40 @@ def test_what_a_limit_leaves_over_is_not_taken_for_written(indexer, monkeypatch)
     monkeypatch.setattr(index, "delete_documents", lambda client, collection, doc_ids: gone.extend(doc_ids))
     monkeypatch.setattr(indexer, "_upsert", lambda pending, report, *, replace: wrote.extend(r.doc_id for r, _ in pending))
     assert indexer.build(limit=1).withdrawn == 2 and wrote == ["same"] and sorted(gone) == ["gone", "text"]
+
+
+@pytest.fixture
+def writing(indexer, monkeypatch) -> list[str]:
+    """What a run does to building graphs, in order."""
+    calls: list[str] = []
+    monkeypatch.setattr(indexer, "_ensure_collection", lambda: False)
+    monkeypatch.setattr(indexer, "_wait_until_indexed", lambda: calls.append("wait"))
+    monkeypatch.setattr(indexer, "_upsert", lambda *_, **__: calls.append("upsert"))
+    monkeypatch.setattr(index, "delete_documents", lambda *_: None)
+    monkeypatch.setattr(index, "apply_index_config", lambda *_: False)
+    monkeypatch.setattr(index, "enable_indexing", lambda *_: calls.append("on"))
+    monkeypatch.setattr(index, "defer_indexing", lambda *_: calls.append("off"))
+    return calls
+
+
+@pytest.mark.parametrize(("bulk", "calls"), [(20, ["upsert", "on", "wait"]), (19, ["off", "upsert", "on", "wait"])])
+def test_graphs_are_built_once_after_many_points(indexer, writing, monkeypatch, bulk, calls):
+    """Else Qdrant builds them again and again while the points arrive: the rewrite of the corpus fell to 120 points/s."""
+    monkeypatch.setattr(index, "_BULK_POINTS", bulk)  # the two documents with vectors have 20
+    indexer.build()
+    assert writing == calls
+
+
+@pytest.mark.parametrize("error", [ConnectionError, KeyboardInterrupt])
+def test_a_run_that_stops_leaves_building_switched_on(indexer, writing, monkeypatch, error):
+    def stops(*_, **__):
+        raise error
+
+    monkeypatch.setattr(index, "_BULK_POINTS", 0)
+    monkeypatch.setattr(indexer, "_upsert", stops)
+    with pytest.raises(error):
+        indexer.build()
+    assert writing == ["off", "on"]
 
 
 def test_every_run_brings_the_index_into_line_with_the_settings(indexer, monkeypatch):

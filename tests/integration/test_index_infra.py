@@ -160,6 +160,14 @@ def test_points_of_an_interrupted_upload_are_replaced(built):
     assert built.indexer.verify() == []
 
 
+def test_a_bulk_write_leaves_building_switched_on(built, monkeypatch):
+    """Above `_BULK_POINTS` the graph waits for the end of the upload."""
+    monkeypatch.setattr(index, "_BULK_POINTS", 0)
+    built.add("indiacode:IPC", IPC.replace("302. Punishment for murder", "302. Penalty for murder"), sha="b")
+    assert built.indexer.build().documents == 1 and built.indexer.verify() == []
+    assert built.client.get_collection(built.indexer.collection).config.optimizer_config.indexing_threshold == 10_000
+
+
 def test_alias_is_not_swapped_when_verification_fails(built):
     built.client.delete(built.indexer.collection, points_selector=[built.store.by_anchor("act:IPC:s302")[0].chunk_id])
     problems = built.indexer.swap_alias()

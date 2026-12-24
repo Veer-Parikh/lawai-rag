@@ -3,7 +3,8 @@
     python -I -m bharat_law.ingest.index [--tier t0] [--limit N] [--no-publish]
 
 The first run creates ``chunks_<corpus version>`` with HNSW construction deferred, uploads, and builds the graph once at
-the end. Later runs upsert only what is new or changed into the live collection. Every run also brings graph, quantization
+the end. Later runs upsert only what is new or changed into the live collection; if that is much, the graph waits for the
+end there too. Every run also brings graph, quantization
 and placement of the collection into line with the settings, whatever ``--tier`` or ``--no-publish`` say: after a change
 of those settings Qdrant rebuilds the whole index.
 """
@@ -42,6 +43,7 @@ from bharat_law.retrieval.qdrant_store import (
     collection_embedder,
     collection_name,
     create_collection,
+    defer_indexing,
     delete_documents,
     embedder_id,
     enable_indexing,
@@ -59,6 +61,7 @@ logger = get_logger(__name__)
 
 _GROUP_POINTS = 2048
 _DELETE_DOCUMENTS = 200
+_BULK_POINTS = 50_000  # from here on, the graph is built once at the end; below, a search stays as fast as it was
 _SAMPLE = 5  # documents whose own vector must find them again
 # Exact references that must come back first when their section is in the index: (query, expected anchor).
 ACCEPTANCE = (
@@ -235,8 +238,16 @@ class Indexer:
         pending = self._pending(records, report)[:limit]
         self._withdraw(report, written={record.doc_id for record, _ in pending},
                        within=None if tier is None else {record.doc_id for record in records})
-        with _timed(report, "upsert"):
-            self._upsert(pending, report, replace=not new)
+        bulk = not new and sum(self.store.chunk_count(record.doc_id) for record, _ in pending) > _BULK_POINTS
+        if bulk:
+            defer_indexing(self.client, self.collection)
+        try:
+            with _timed(report, "upsert"):
+                self._upsert(pending, report, replace=not new)
+        except BaseException:  # Ctrl+C as well. After a kill the next run switches it on
+            if bulk:
+                enable_indexing(self.client, self.collection)
+            raise
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
         with _timed(report, "hnsw"):

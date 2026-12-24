@@ -176,7 +176,7 @@ def chosen(used: Settings, kind: str, m: int = 16) -> Settings:
 
 def test_the_collection_in_use_gets_another_configuration(client, in_use, corpus, questions, tmp_path) -> None:
     """As `ingest.index` does it. The server has to give the settings back as they were sent, or every run would build the index again."""
-    for number, (kind, m) in enumerate((("int8", 8), ("binary", 8), ("none", 16))):
+    for number, (kind, m) in enumerate((("int8", 8), ("binary", 8), ("turbo4", 16), ("none", 16))):
         wanted = chosen(in_use, kind, m)
         assert apply_index_config(client, IN_USE, wanted)
         wait_until_built(client, IN_USE, POINTS, poll_s=0.2)
