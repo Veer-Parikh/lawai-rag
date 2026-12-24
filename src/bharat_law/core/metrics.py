@@ -49,6 +49,8 @@ GUARDRAIL_TRIGGERS = Counter("bl_guardrail_triggers_total", "What a guardrail fo
 
 ANSWERS = Counter("bl_answers_total", "Questions to /chat: how they ended (answered, abstained, clarify, refused, withheld, error, left) and who wrote the answer",
                   ["state", "source"], registry=REGISTRY)
+SECOND_LOOKS = Counter("bl_second_looks_total", "Questions that the model declined and was asked once more: how that ended (answered, abstained, withheld, failed)",
+                       ["result"], registry=REGISTRY)
 ANSWER_ERRORS = Counter("bl_answer_errors_total", "Answers that ended in an error event", ["kind"], registry=REGISTRY)
 ANSWER_SECONDS = Histogram(
     "bl_answer_seconds",

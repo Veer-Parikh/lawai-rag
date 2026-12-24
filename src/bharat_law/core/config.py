@@ -173,6 +173,7 @@ class AnswerSettings(BaseModel):
     temperature: float = Field(default=0.1, ge=0, le=2)
     max_tokens: int = Field(default=1024, ge=64)  # an answer has up to 250 words; at this limit it counts as unfinished
     thinking_tokens: int | None = Field(default=0, ge=0)  # 0: the model does not think first, which took seconds; None: it decides (needed for 2.5 Pro)
+    second_look_tokens: int = Field(default=512, ge=1)  # for thinking, when the model said without it that the sources do not answer
     first_token_s: float = Field(default=15.0, gt=0)  # the user has the sources by then; after that an error is better than waiting
     total_s: float = Field(default=45.0, gt=0)
 

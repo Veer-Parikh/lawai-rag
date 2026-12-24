@@ -190,7 +190,63 @@ async def test_a_question_about_the_words_of_a_section_is_for_the_model(make):
 async def test_the_fixed_sentence_is_never_shown_as_a_token(make, pieces):
     answerer, llm = make(llm=Pieces(*pieces))
     _, final = await ask(answerer)  # no token between them
-    assert (final.state, final.source, final.cited) == ("abstained", "llm", ()) and "remember" not in final.text and llm.closed == 1
+    assert (final.state, final.source, final.cited) == ("abstained", "llm", ()) and "remember" not in final.text and llm.closed == 2  # it is asked twice
+
+
+# -- a second look when the model declines ------------------------------------------------------------------------------------------
+
+class Looks(Pieces):
+    """Says something else each time it is asked."""
+
+    def __init__(self, *scripts) -> None:
+        super().__init__()
+        self.scripts = list(scripts)
+
+    async def stream(self, req):
+        self.script = self.scripts.pop(0)
+        async for piece in super().stream(req):
+            yield piece
+
+
+async def test_a_model_that_declines_is_asked_once_more_with_time_to_think(make):
+    """Gemini declined "marital rape exception" with the exception among its sources, and found it in each of four tries with some thinking."""
+    answerer, llm = make(llm=Looks((NO_ANSWER,), (GOOD,)))
+    before = count("bl_second_looks_total", result="answered")
+    _, *tokens, final = await ask(answerer)
+    assert (final.state, final.text) == ("answered", GOOD) and "".join(t.text for t in tokens) == GOOD and count("bl_second_looks_total", result="answered") == before + 1
+    first, second = llm.requests
+    assert (first.thinking_tokens, second.thinking_tokens) == (0, 512) and second.max_output_tokens == first.max_output_tokens + 512  # thinking counts as output
+    assert replace(second, thinking_tokens=0, max_output_tokens=first.max_output_tokens) == first
+
+
+async def test_two_refusals_are_an_abstention(make):
+    answerer, llm = make(llm=Looks((NO_ANSWER,), (NO_ANSWER,)))
+    _, final = await ask(answerer)
+    assert final.state == "abstained" and len(llm.requests) == 2
+
+
+async def test_the_second_answer_is_checked_like_the_first(make):
+    assert (await ask(make(llm=Looks((NO_ANSWER,), (WRONG,)))[0]))[-1].state == "withheld"
+
+
+@pytest.mark.parametrize("error", [LLMBusy("wait"), LLMUnavailable("503"), DailyBudgetExceeded("200"), LLMIncomplete("MAX_TOKENS")])
+async def test_without_a_second_look_the_first_one_counts(make, store, error):
+    before = count("bl_second_looks_total", result="failed")
+    answerer, _ = make(llm=Looks((NO_ANSWER,), (error,)))
+    _, final = await ask(answerer)
+    assert final.state == "abstained" and count("bl_second_looks_total", result="failed") == before + 1
+    assert not store._client.data  # perhaps the next one gets the answer
+
+
+async def test_a_second_answer_that_breaks_off_is_an_error(make):
+    """The user has seen a part of it."""
+    assert (await ask(make(llm=Looks((NO_ANSWER,), (GOOD, LLMUnavailable("503"))))[0]))[-1].kind == "unavailable"
+
+
+@pytest.mark.parametrize("settings", [{"flags": {"llm": {"second_look": False}}}, {"answer": {"thinking_tokens": 512}}, {"answer": {"thinking_tokens": None}}])
+async def test_when_there_is_no_second_look(make, settings):
+    answerer, llm = make(llm=Pieces(NO_ANSWER), **settings)
+    assert (await ask(answerer))[-1].state == "abstained" and len(llm.requests) == 1
 
 
 async def test_an_answer_that_begins_with_what_is_missing_is_read_to_its_end(make):
@@ -282,7 +338,7 @@ async def test_an_abstention_of_the_model_is_stored_too(make):
     answerer, llm = make(llm=Pieces(NO_ANSWER))
     await ask(answerer)
     final = (await ask(answerer))[-1]
-    assert len(llm.requests) == 1 and (final.state, final.source) == ("abstained", "cache")
+    assert len(llm.requests) == 2 and (final.state, final.source) == ("abstained", "cache")
 
 
 @pytest.mark.parametrize(("other", "options"), [

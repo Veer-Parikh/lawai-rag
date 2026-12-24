@@ -26,7 +26,7 @@ from bharat_law.cache.search import CachedSearch, Found
 from bharat_law.cache.store import keep, look
 from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
-from bharat_law.core.metrics import ANSWER_ERRORS, ANSWER_SECONDS, ANSWERS, GUARDRAIL_TRIGGERS
+from bharat_law.core.metrics import ANSWER_ERRORS, ANSWER_SECONDS, ANSWERS, GUARDRAIL_TRIGGERS, SECOND_LOOKS
 from bharat_law.core.tracing import record_error, stage
 from bharat_law.generation.llm import (
     LLM,
@@ -203,12 +203,53 @@ class Answerer:
             return
 
         request = self._request(asked)
+        second = self._second_look(request)
         # The plan, and every word that the model reads: with another conversation, order of the sources or prompt it is another answer
-        key = digest("answer", asked.found.key, prompt_key(request)) if asked.found.key and self._flags.cache.exact and not asked.personal else None
+        key = digest("answer", asked.found.key, prompt_key(request), second and second.thinking_tokens) if asked.found.key and self._flags.cache.exact and not asked.personal else None
         if key and not asked.fresh and (stored := await look("exact", self._answers.get(key))):
             yield self._final(stored.value, tier, "cache", age_s=stored.age_s)
             return
 
+        written, certain = None, True
+        async with aclosing(self._write(request, asked)) as events:
+            async for event in events:
+                if isinstance(event, Written):
+                    written = event
+                else:
+                    yield event
+        if written is not None and written.state == "abstained" and second is not None:
+            first, shown = written, False
+            try:
+                async with aclosing(self._write(second, asked)) as events:
+                    async for event in events:
+                        if isinstance(event, Written):
+                            written = event
+                        else:
+                            yield event
+                            shown = True
+                SECOND_LOOKS.labels(result=written.state).inc()
+            except (LLMError, TimeoutError) as exc:
+                SECOND_LOOKS.labels(result="failed").inc()
+                if shown:
+                    raise
+                logger.warning("no second look at %s: %s", asked.found.plan.raw_hash[:12], _kind(exc))
+                written, certain = first, False
+        assert written is not None  # it is the last event
+        for flag in written.flags:
+            GUARDRAIL_TRIGGERS.labels(stage="output", kind=flag.kind).inc()
+        if key and certain and written.state != "withheld" and not _repeats(written.text, asked.found):
+            await keep("exact", self._answers.put(key, written))
+        yield self._final(written, tier, "llm")
+
+    def _second_look(self, request: LLMRequest) -> LLMRequest | None:
+        """Without thinking the model misses what stands in other words in a source. Thinking always would cost every answer two seconds."""
+        more = self._limits.second_look_tokens
+        if not self._flags.llm.second_look or request.thinking_tokens is None or request.thinking_tokens >= more:
+            return None
+        return replace(request, thinking_tokens=more, max_output_tokens=request.max_output_tokens + more)  # thinking counts as output
+
+    async def _write(self, request: LLMRequest, asked: Prepared) -> AsyncGenerator[Token | Written]:
+        """What the model says, and at the end what is left of it after the check."""
         text, shown = "", False
         reading: asyncio.Task[OutputGuard] | None = None
         try:
@@ -224,15 +265,10 @@ class Answerer:
                     shown = True
                     # The check reads the sources while the model writes the rest. Not sooner: the first word must not wait for that
                     reading = reading or asyncio.create_task(asyncio.to_thread(self._guard, asked))
-            written = await asyncio.to_thread(self._checked, text, asked, await reading if reading else None)
+            yield await asyncio.to_thread(self._checked, text, asked, await reading if reading else None)
         finally:
             if reading:
                 reading.cancel()
-        for flag in written.flags:
-            GUARDRAIL_TRIGGERS.labels(stage="output", kind=flag.kind).inc()
-        if key and written.state != "withheld" and not _repeats(written.text, asked.found):
-            await keep("exact", self._answers.put(key, written))
-        yield self._final(written, tier, "llm")
 
     def _request(self, asked: Prepared) -> LLMRequest:
         found, limits = asked.found, self._limits

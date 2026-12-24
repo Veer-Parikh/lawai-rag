@@ -69,6 +69,7 @@ class RerankerFlags(BaseModel):
 
 class LLMFlags(BaseModel):
     provider: Literal["gemini", "stub"] = "gemini"
+    second_look: bool = True  # a model that declines is asked once more, with time to think (AnswerSettings.second_look_tokens)
 
 
 class GuardrailFlags(BaseModel):
