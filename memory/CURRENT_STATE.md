@@ -1,13 +1,13 @@
 # Current state
 
-_Last updated: 2026-12-24 07:30 IST by Claude Opus 5.6_
+_Last updated: 2026-12-24 16:20 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
 [roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0017). All revamp work happens on
-one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request).
+one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 are merged since then and not pushed.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
   clients, Gemini interface, the ported legal layer and API.
@@ -30,6 +30,14 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - 2,364 of 2,365 sections of the six criminal Acts come first in BM25 for their own citation if only Acts are searched, 2,343 among everything;
   - Audit: [`docs/audits/2026-12-22-phase-2.md`](../docs/audits/2026-12-22-phase-2.md); learn notes `docs/learn/chunking.md`,
     `docs/learn/embeddings-and-indexing.md`.
+
+- **Phase 3 (vector index study)** is done and merged (2026-12-24, ADR-0016):
+  - the index in use had never been measured. It found 88.8 of 100 true neighbours; the target is 95;
+  - 9 graphs, 5 kinds of copies and 8 FAISS indexes were compared with 300,000 vectors, the two best with all of them;
+  - `chunks_v1` now has a denser graph (`m` 32, `ef_construct` 256), 4-bit copies of the vectors in memory (TurboQuant) and `hnsw_ef` 256: **97.2 of 100** in the live collection, with 720 MB instead of 2.9 GB read by a search;
+  - a run of `ingest.index` applies the index settings to a live collection, builds the graph once after a bulk write, and leaves a collection alone that belongs to another data folder;
+  - **code older than 7ec656b must not search the live index:** it uses the copies without rescoring and finds about 87 of 100, without an error;
+  - Audit: [`docs/audits/2026-12-24-phase-3.md`](../docs/audits/2026-12-24-phase-3.md); learn notes `docs/learn/ann.md`, `docs/learn/quantization.md`.
 
 - **Phase 4 (hybrid retrieval)** is done and merged, before Phase 3 (ADR-0008):
   - `POST /search` returns up to five pieces of evidence with their legal status, and HIGH, MEDIUM or LOW. No LLM yet;
@@ -80,7 +88,7 @@ The old code is in `legacy/` for reference until Phase 7.
 - `.venv` with Python 3.12, the package installed editable with dev extras.
 - Docker Desktop; the compose stack (Qdrant, Redis, Jaeger, Prometheus, Grafana) listens on `127.0.0.1` only.
 - **After a restart of the laptop** nothing starts by itself: `docker desktop start`, and a long run if one was going (they continue where they stopped). The containers come up with Docker.
-- **Disk:** C: about 65 GB free, D: about 80 GB. Docker's disk image (Qdrant's data) is in `D:/DockerDesktop` since
+- **Disk:** C: about 50 GB free, D: about 75 GB. Docker's disk image (Qdrant's data) is in `D:/DockerDesktop` since
   2026-12-22 (Docker Desktop setting "Disk image location"); the owner has no administrator rights to compact it. `.env` sets `BL_PATHS__DATA_DIR=D:/bharat-law/data`; the SQLite
   stores stay in the repo's `data/state` (gitignored). Logs of the Phase 1 runs are in `D:/bharat-law/logs/`.
 - `.env` has `BL_AUTH__SECRET`, `BL_CORS_ORIGINS` and, since 2026-12-22, `BL_GEMINI__API_KEY`. **`BL_AUTH__ADMIN_PASSWORD` is not set.**
@@ -95,6 +103,7 @@ The old code is in `legacy/` for reference until Phase 7.
   the choice of sections and the citations were reviewed on 2026-12-23: 4 critical and 4 important findings, all fixed. Those last fixes were checked with the reviewer's own scripts, not by another agent.
 - `phase-6` (2026-12-23): 1,801 unit, 44 integration, 37 infra and 4 network tests pass; `ruff` and `mypy` clean. Nobody but the author has reviewed its last changes: the final rule for equal questions
   (stricter than the one that was attacked) and the joint lookup of vectors.
+- `phase-3-ann-study` (2026-12-24): 2,215 unit and integration tests pass, and 56 infra tests. Two of the cache tests among those fail now and then while the laptop is busy (Redis gets 0.5 s to answer; seen three times, passed when repeated); `ruff` and `mypy` clean. Three independent reviews; the live index measured after the switch.
 - `data-refresh` (2026-12-24): 2,010 unit and integration, 42 infra and 4 network tests pass; `ruff` and `mypy` clean. The live index was checked by `index` itself, by questions through the API and with the 134 trial questions.
 
 ## Blockers
@@ -104,19 +113,18 @@ The old code is in `legacy/` for reference until Phase 7.
 
 ## Next
 
-1. **Phase 3 (Qdrant study)** goes on in the worktree `phase-3-ann-study` (ADR-0016). It needs the laptop for itself for about three hours, and changes `retrieval/qdrant_store.py`, `core/config.py`,
-   `core/flags.py` and `ingest/index.py`. For it: `Indexer.build` should not let Qdrant build the graph while it writes many points (`indexing_threshold` 0, then 10,000). On 2026-12-24 this was done by hand.
-2. **Phase 7** (written answers, guardrails). `phase-7-input-guardrails` is finished and not merged yet; it conflicts with `main` only in the changelog. Merge `main` into it first.
+1. **Phase 7** (written answers, guardrails). `phase-7-input-guardrails` is finished and not merged yet; it conflicts with `main` only in the changelog. Merge `main` into it first.
    Store finished answers under the plan key plus a hash of the question as typed, the prompt version and the model (flag `cache.exact`; why the typed text: ADR-0013, decision 6).
    Decide on multi-query: it found 22 of the 24 held-out questions instead of 19 (measured before the third review of Phase 5, with fewer judgments), for one Gemini call and 4 to 10 s per question.
-3. The choice of sections with the full corpus, once there is a larger set of questions (Phase 10). A limit of 2 to 4 chunks per judgment in the reranker's pool was tried: better on one set, worse on
+2. The choice of sections with the full corpus, once there is a larger set of questions (Phase 10). A limit of 2 to 4 chunks per judgment in the reranker's pool was tried: better on one set, worse on
    the other, not adopted. Never change code because of a held-out question.
-4. **30 or more Supreme Court judgments are missing:** they are the second case in the PDF of another one ([`docs/data/t3.md`](../docs/data/t3.md), ADR-0017). Give them records of their own.
-5. Never run `normalize`, `chunk` or `index` from a checkout older than the data refresh: it would undo the corrections, cut headnotes by the old rule or not tell the caches.
-6. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
+3. **30 or more Supreme Court judgments are missing:** they are the second case in the PDF of another one ([`docs/data/t3.md`](../docs/data/t3.md), ADR-0017). Give them records of their own.
+4. Never run `normalize`, `chunk` or `index` from a checkout older than the data refresh: it would undo the corrections, cut headnotes by the old rule or not tell the caches.
+5. When the owner picks them up: the 11 parked downloads, [`docs/data/deferred-downloads.md`](../docs/data/deferred-downloads.md)
    (S.O. 848(E) and ten T1 Acts, including UAPA, NDPS and Arms). Nothing waits for them.
-7. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
-8. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+6. Ten documents have only a home page as link (seven T1 Acts: POCSO, PMLA, IT, JJ, Dowry Prohibition, NI, CPC; committee reports 246 to 248). The owner can supply the exact links.
+7. Owner: compare BNSS ss. 33(1) and 215(2) to (4) in a fresh India Code PDF; our copy lacks text the Gazette has.
+8. Stay on Qdrant 1.20.4, or repeat the index study after an upgrade: 1.21 builds large graphs with another algorithm (ADR-0016).
 9. Later: read the "As on" day the official copies print (`text_as_of` is the download day today). OCR, once Tesseract is installed: 172 reports, 356 Supreme Court and 50 Delhi judgments.
 
 ## Open decisions
