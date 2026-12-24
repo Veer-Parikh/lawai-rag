@@ -1,0 +1,29 @@
+/* Two walls of text that face each other. Concrete is law that no longer applies. */
+.spread { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rib); }
+.spread[data-alone] { grid-template-columns: minmax(0, 1fr); }
+.page { min-width: 0; padding: 22px var(--inset) 30px; background: var(--surface); }
+.grey { --muted: var(--muted-2); background: var(--ground-2); }
+.pageHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; margin-bottom: 22px; }
+.pageHead h3 { font-size: 16px; font-weight: 600; }
+.leaf + .leaf { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--control); }
+.leaf h4 { margin-bottom: 12px; }
+.source { margin-top: 20px; color: var(--ink-2); font-size: 15px; }
+.company { max-width: 60ch; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--control); color: var(--ink-2); }
+.company a { color: var(--ink); font-weight: 600; }
+.missing { max-width: 52ch; margin-top: 12px; color: var(--ink-2); }
+.many { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; }
+.many a { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.turn { display: none; }
+.waiting { min-height: 280px; background: var(--surface); }
+.cut { text-decoration-thickness: 2px; }
+
+@media (max-width: 860px) {
+  .spread { display: block; }
+  .turn { display: flex; margin: 0 0 10px; }
+  .page { padding: 18px 18px 24px; }
+  .spread[data-open="old"]:not([data-alone]) .page:last-child, .spread[data-open="new"]:not([data-alone]) .page:nth-child(2) { display: none; }
+}
+@media print {
+  .turn { display: none; }
+  .spread .page { display: block !important; }
+}

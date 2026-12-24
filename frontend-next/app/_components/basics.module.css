@@ -1,0 +1,14 @@
+.empty { max-width: 60ch; padding: 20px 0; }
+.empty p { margin-top: 8px; color: var(--ink-2); }
+.empty > :global(.actions) { margin-top: 20px; }
+
+/* An opening that is still boarded up: visibly not there yet, and not visibly empty. */
+.unavailable { display: grid; background: var(--ground-2); grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 8px 32px; padding: 22px var(--inset) 24px; }
+.unavailable h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.unavailable > div { display: grid; gap: 8px; max-width: 64ch; }
+.unavailable p { color: var(--ink-2); }
+.unavailable a { color: var(--ink); }
+.routes { font-size: 14.5px; }
+.routes code { font: 400 13px/1.5 var(--code); overflow-wrap: anywhere; color: var(--ink); }
+
+@media (max-width: 860px) { .unavailable { grid-template-columns: minmax(0, 1fr); } }

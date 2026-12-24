@@ -1,22 +1,9 @@
-# Admin pages: override of MASTER.md
+# Administration: additions to MASTER.md
 
 Applies to `/admin`, `/admin/corpus`, `/admin/sources` and `/admin/review`.
 
-ui-ux-pro-max match: **Data-Dense Dashboard** (BI/Analytics), applied on top
-of the Swiss master rules.
-
-## Differences from master
-
-- **Density:** 8px grid gaps, 12px cell padding, 13px table text, 36px rows.
-- **Figures row:** one ruled strip of figures (label above, number below,
-  28px Schibsted 700, tabular). No tiles or boxes.
-- **Panels:** sections are separated by a 2px black top rule and a 15px bold
-  heading. Still no cards.
-- **Tables:** sticky header inside scroll containers; row hover uses `--ground`.
-- **Charts:** monochrome ordinal ramps from MASTER.md; legend always present
-  for two or more series; "Show as table" fallback under every chart.
-
-## Keeps from master
-
-Top bar, highlighter for the active sub-nav item and selected rows, status
-tags, focus treatment, motion rules.
+- **Density:** tables at 15px with 10px rows; no plates and no façade.
+- **Figures:** one plane with up to four numbers, each over the words that explain it, each a link where there is more to see. No tiles.
+- **Jobs:** a button starts one, the state under it stays until the job ends (`JobState.tsx`). A job that ended without doing anything is not a success.
+- **Monospace** is allowed for routes, hashes and commands. Nowhere else in the product.
+- **Not served yet:** corpus and review use `NotAvailable` with `routes`, which names the routes that are missing.

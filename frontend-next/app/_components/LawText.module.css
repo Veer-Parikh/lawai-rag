@@ -1,0 +1,27 @@
+/* This typeface means the law. A numbered line hangs its number in the margin, as a printed bare act does. */
+.law { --step: 2.1em; max-width: 68ch; font: 400 18.5px/1.62 var(--serif); overflow-wrap: break-word; }
+.block { padding-left: calc(var(--step) * var(--depth)); }
+.block + .block, .gap + .block, .block + .gap { margin-top: 0.62em; }
+.item { padding-left: calc(var(--step) * (var(--depth) + 1)); }
+.number { display: inline-block; min-width: var(--step); margin-left: calc(var(--step) * -1); padding-right: 0.35em; font-variant-numeric: lining-nums tabular-nums; }
+.illustrations { margin-top: 0.9em !important; }
+.small { font-size: 0.93em; line-height: 1.58; }
+/* Not faint: it is still the law, only not the part that is being compared. */
+.aside { color: var(--muted); }
+.footnote { font-size: 0.66em; line-height: 0; opacity: 0.75; }
+.cut { text-decoration: line-through; text-decoration-thickness: 2px; }
+.gap { letter-spacing: 0.2em; }
+.more { margin-top: 14px; font: 600 16px/1.4 var(--sans); }
+
+.states { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--control); font-size: 16px; line-height: 1.55; }
+.states summary { font: 600 16px/1.4 var(--sans); }
+.states p { margin-top: 10px; }
+.states summary + p { font: 400 16px/1.5 var(--sans); }
+
+.heading { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; }
+.headingNumber { margin-right: 0.12em; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 720px) {
+  .law { --step: 1.9em; font-size: 17.5px; line-height: 1.58; }
+  .heading { font-size: 20px; }
+}

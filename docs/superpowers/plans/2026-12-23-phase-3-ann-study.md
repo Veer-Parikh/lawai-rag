@@ -82,7 +82,7 @@ second look at the winner when T4 comes later.
 - Filters that keep about 0.1%, 1%, 10% and 100% of the points. No result ever falls outside a filter.
 - Unit tests need no Docker, no model and no FAISS (its tests are skipped without the extra).
 
-## Decisions made while planning (become ADR-0014 with the results)
+## Decisions made while planning (become ADR-0016 with the results)
 
 1. **A result counts if its exact score is as good as the true one** (within 1e-5), not if its id is the same. The corpus has passages with identical text, and which twin
    comes first says nothing about an index. Results are matched one by one, so extra twins do not hide a missed neighbour. A result that is better than the truth is an
@@ -239,11 +239,11 @@ with this stamp, all points, payload and the limit of the search count.
 
 ### Task 10: Plots, notes, decision
 
-**Files:** Create `benchmarks/ann/plots.py` (`matplotlib` joins the extra `bench`), `reports/ann/*.png`, `docs/learn/ann.md`, `docs/learn/quantization.md`, `docs/decisions/0014-vector-index-configuration.md`, `docs/audits/<day>-phase-3.md`.
+**Files:** Create `benchmarks/ann/plots.py` (`matplotlib` joins the extra `bench`), `reports/ann/*.png`, `docs/learn/ann.md`, `docs/learn/quantization.md`, `docs/decisions/0016-vector-index-configuration.md`, `docs/audits/<day>-phase-3.md`.
 
 - [ ] Plots from the CSV files: recall against p95 (one line per family), recall against memory, build time against recall, recall and p95 by share of the filter.
 - [ ] `ann.md`: exact and approximate search; graphs, partitions, compression; the triangle of recall, latency and memory; our curves. `quantization.md`: int8, binary, oversampling, rescoring; why 384 dimensions are hard for one bit.
-- [ ] ADR-0014: the eight decisions above, the configuration, the rows that decided it.
+- [ ] ADR-0016: the eight decisions above, the configuration, the rows that decided it.
 
 ### Task 11: The live collection (owner's agreement needed)
 
@@ -260,7 +260,7 @@ with this stamp, all points, payload and the limit of the search count.
 
 ### Task 12: T4 and the end
 
-- [ ] If T4 was indexed after Task 9: `prepare`, `live --filters` and the winner at full size again. Below the floor: next candidate, and a note in ADR-0014.
+- [ ] If T4 was indexed after Task 9: `prepare`, `live --filters` and the winner at full size again. Below the floor: next candidate, and a note in ADR-0016.
 - [ ] Remove the throwaway Qdrant and its volume (`docker compose -f infra/docker-compose.yml --profile bench rm -sf qdrant-bench`, `docker volume rm bharat-law_qdrant_bench`): they hold only copies. Delete `data_dir/ann`.
 - [ ] Whole-branch review by a fresh reviewer; findings fixed test-first. `pytest`, `ruff`, `mypy`; audit, changelog, `CURRENT_STATE.md`, roadmap status.
 

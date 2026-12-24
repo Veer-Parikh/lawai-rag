@@ -1,0 +1,7 @@
+.note { display: grid; gap: 6px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; color: var(--muted); font-size: 15px; }
+.head label { color: var(--ink); font-weight: 600; }
+.failed { color: var(--ink); font-weight: 600; }
+.printed { white-space: pre-wrap; }
+
+@media print { .note:has(.printed:empty) { display: none; } }

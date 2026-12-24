@@ -1,5 +1,6 @@
 """Regenerating the seed (R11) must correct the stored crosswalk, not pile new rows next to stale ones."""
 import json
+import os
 
 import pytest
 
@@ -83,6 +84,18 @@ def test_the_state_changes_with_the_rows(tmp_path, where):
     assert store.state() == before
     store.set_verified("ipc-302-to-bns-103-1", verified=True, by="admin")
     assert store.state() != before
+
+
+def test_two_changes_at_the_same_moment_give_two_states(tmp_path):
+    """The clock of the file system stands still for up to 16 ms on Windows."""
+    db = tmp_path / "crosswalk.sqlite3"
+    store = CrosswalkStore(db, seed_path=_seed(tmp_path, "v1.json", [MURDER]))
+    seen = set()
+    for verified in (True, False, True):
+        store.set_verified("ipc-302-to-bns-103-1", verified=verified, by="admin")
+        os.utime(db, ns=(0, 0))
+        seen.add(store.state())
+    assert len(seen) == 3
 
 
 def test_same_seed_again_changes_nothing(tmp_path):

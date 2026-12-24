@@ -9,7 +9,7 @@ pytest tests\unit -v                         # fast, no keys, no network
 pytest tests\integration -v                  # FastAPI TestClient against create_app(settings)
 pytest tests\unit\generation -v -k stream    # one area
 .\scripts\dev.ps1 lint; .\scripts\dev.ps1 typecheck
-cd frontend-next; npm run typecheck
+cd frontend-next; npm run typecheck; npm run lint; npm test; npm run build
 ```
 
 Markers: `infra` (needs the compose stack), `network` (needs the internet), `slow`. The default

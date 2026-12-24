@@ -1,0 +1,5 @@
+.way { display: grid; gap: 18px; justify-items: start; max-width: 46ch; }
+.way > p { color: var(--ink-2); }
+.way > :global(.field), .way > :global(.note) { width: 100%; }
+.gate { display: grid; gap: 14px; align-content: start; }
+.gate h1, .gate h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
