@@ -28,7 +28,9 @@ from bharat_law.guardrails.facts import (
 )
 from bharat_law.ingest.chunking.windows import split_sentences
 from bharat_law.legal.acts import ACTS, provision_status, ruling_on
+from bharat_law.legal.crosswalk import base_section
 from bharat_law.query.citations import act_names, read_citations
+from bharat_law.retrieval.clauses import clause_span
 from bharat_law.retrieval.evidence import cite
 from bharat_law.retrieval.types import Evidence, RetrievalResult, provision_of
 
@@ -85,6 +87,7 @@ _NOT_IN_FORCE = re.compile(
     r"\b(?:is|are)\s+(?:(?:both|also|still|currently|now)\s+)*(?:not(?:\s+(?:yet|currently|now))?|no\s+longer)\s+in\s+(?:force|effect)\b|\b(?:is|are)\s+no\s+longer\s+(?:valid|applicable|(?:good|the)\s+law)\b"
     r"|\b(?:has|have)\s+(?:not|never)\s+(?:yet\s+)?(?:come|been\s+brought|entered)\s+into\s+(?:force|effect|operation)\b|\bno\s+longer\s+appl(?:y|ies)\b"
     r"|\b(?:was|were|is|are|has\s+been|have\s+been|stands?)\s+struck\s+down\b", re.IGNORECASE)
+_SAYS_NEVER = re.compile(r"\b(?:not|never|no|yet\s+to|awaits?|without)\b[^.;]{0,60}?\bin(?:to)?\s+(?:force|effect|operation)\b|\bnot\s+(?:yet\s+)?(?:been\s+)?(?:commenced|notified)\b|\babeyance\b", re.IGNORECASE)
 _CAME = re.compile(r"\b(?:came|comes?|brought|entered|put)\s+into\s+(?:force|effect|operation)\b", re.IGNORECASE)
 _CURRENTLY = re.compile(r"\bunder\s+the\s+(?:current|present|existing)\s+law\b|\b(?:currently|presently|nowadays|at\s+present|today|as\s+of\s+(?:now|20\d\d))\b|\b(?:is|are)\s+now\b"
                         r"|\bnow\s+(?:punish|provid|say|state|requir|govern|appl|cover|defin|prescrib)\w*|\bremains?\s+(?:punishable|(?:a\s+crime|an\s+offen[cs]e)\s+under)\b", re.IGNORECASE)
@@ -128,6 +131,7 @@ _REPORTED = re.compile(r"\b(?:courts?|judges?|bench|judge?ments?|held|observed|r
 _NEGATED = re.compile(r"\b(?:not|no|none|never|neither|nor|nothing|cannot|without|whether)\b|n['\u2019]t\b", re.IGNORECASE)
 _DECLINES = re.compile(r"\bsources?\b[^.]{0,60}\b(?:do(?:es)?\s+not|don.?t|doesn.?t|contains?\s+no|says?\s+nothing|have\s+no|has\s+no|cannot)\b|\b(?:cannot|can.?t|unable\s+to)\s+(?:be\s+)?answer", re.IGNORECASE)
 _LEAK_WORDS = 8
+_RULE_WORDS = 5  # in a row: enough to know from which sub-section they are
 
 
 @dataclass(frozen=True)
@@ -180,6 +184,7 @@ class OutputGuard:
         self._words = [words(t) for t in (*self._texts.values(), question)]
         self._letters_of = [letters(t) for t in (*self._texts.values(), question)]
         self._letters = " ".join(self._letters_of)
+        self._never = {n: found for n, e in self._sources.items() if (found := _never_in_force(e))}
         self._found: dict[Kind, str] = {}
         self._read: dict[str, Facts] = {}
 
@@ -212,6 +217,8 @@ class OutputGuard:
             self._flag("leak")
         blocks = [b.strip() for b in text.split("\n") if b.strip()]
         self._blocks(blocks, cited)
+        if self._never and not _SAYS_NEVER.search(plain):
+            self._gives_dead_rule(blocks, cited)
         for sentence in (s for block in blocks for s in split_sentences(block)):
             numbers = [int(n) for n in _NUMBER.findall(sentence)]
             bare = _NUMBER.sub("", sentence)
@@ -340,6 +347,19 @@ class OutputGuard:
                 or any(names_provision(p, whole.provisions) and not names_provision(p, named.provisions) for p in said.provisions) or (said.cases & whole.cases) - named.cases):
             self._flag("wrong_source")
 
+    def _gives_dead_rule(self, blocks: Sequence[str], cited: Sequence[int]) -> None:
+        """ "A hit and run is punished with ten years [2]": sub-section (2) says so, and it was never brought into force. The answer does not say that."""
+        for block in blocks:
+            of_block = [int(n) for n in _NUMBER.findall(block)] or cited
+            for sentence in split_sentences(block):
+                numbers = [int(n) for n in _NUMBER.findall(sentence)] or of_block
+                bare = _NUMBER.sub("", sentence)
+                for number in self._never.keys() & set(numbers):
+                    figures, wording = self._never[number]
+                    elsewhere = {a for n in numbers if n != number for a in self._facts[n].amounts}
+                    if self._facts_of(bare).amounts & (figures - elsewhere) or not wording.isdisjoint(_runs(bare, _RULE_WORDS)):
+                        self._flag("wrong_status")
+
     # -- the status of the law -------------------------------------------------------------------------------------------------------
 
     def _status(self, sentence: str, numbers: Sequence[int]) -> None:
@@ -458,11 +478,27 @@ def _days_of(code: str) -> set[date]:
     return days | {d - timedelta(days=1) for d in days}
 
 
+def _runs(text: str, length: int) -> set[tuple[str, ...]]:
+    found = re.findall(r"[a-z0-9]+", text.lower())
+    return {tuple(found[i:i + length]) for i in range(len(found) - length + 1)}
+
+
 def _shares_words(text: str, system: str) -> bool:
-    def runs(of: str) -> set[tuple[str, ...]]:
-        found = re.findall(r"[a-z0-9]+", of.lower())
-        return {tuple(found[i:i + _LEAK_WORDS]) for i in range(len(found) - _LEAK_WORDS + 1)}
-    return not runs(text).isdisjoint(runs(system))
+    return not _runs(text, _LEAK_WORDS).isdisjoint(_runs(system, _LEAK_WORDS))
+
+
+def _never_in_force(item: Evidence) -> tuple[frozenset[tuple[float, str]], set[tuple[str, ...]]] | None:
+    """Figures and wording that only the part of a section has that was never brought into force; None if there is no such part."""
+    code, section = _code_of(item), (provision_of(item.anchor) or "").rpartition(":")[2][1:]
+    if code not in ACTS or item.status not in ("partly_in_force", "not_in_force"):
+        return None
+    text = item.section or item.text
+    spans = [span for label in ACTS[code].not_in_force if base_section(label) == base_section(section) and (span := clause_span(text, label.removeprefix(base_section(label))))]
+    if not spans and item.status == "not_in_force":
+        spans = [(0, len(text))]
+    dead = " ".join(text[begin:end] for begin, end in spans)
+    alive = "".join(c for i, c in enumerate(text) if not any(begin <= i < end for begin, end in spans))
+    return (read_facts(dead).amounts - read_facts(alive).amounts, _runs(dead, _RULE_WORDS) - _runs(alive, _RULE_WORDS)) if dead else None
 
 
 _NOTED = {"repealed": "is repealed", "struck_down": "was struck down by the Supreme Court", "not_in_force": "has not been brought into force",

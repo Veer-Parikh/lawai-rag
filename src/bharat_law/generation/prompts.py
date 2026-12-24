@@ -37,6 +37,8 @@ CITATIONS
 THE STATUS OF THE LAW
 - Every source has a status for the day the question is about. Never say that something is in force, valid or the current law unless its status says so.
 - If a source is repealed, say so when you use it, and name what replaced it if a source tells you.
+- If a note says that a part of a source has not been brought into force, that part is not the law, whatever its text says. Answer with the part that is in
+  force. If you mention the other one, say in the same sentence that it has not been brought into force.
 - A judgment interprets the law and explanatory material describes it. Write "the court held" or "the report says", never "the Act provides", for them.
 
 FORM

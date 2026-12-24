@@ -455,7 +455,7 @@ def test_true_figures_and_names(text):
 
 @pytest.mark.parametrize(("text", "kind"), [
     ("The punishment is imprisonment of between two and three years [4].", "unsupported_figure"), ("The punishment is up to twenty (20) years [4].", "unsupported_figure"),
-    ("There is a fine of Rupees fifty thousand [4].", "unsupported_figure"), ("There is a fine of 5 lacs [4].", "unsupported_figure"), ("The term is a decade [6].", None),
+    ("There is a fine of Rupees fifty thousand [4].", "unsupported_figure"), ("There is a fine of 5 lacs [4].", "unsupported_figure"), ("The term is a decade [4].", None),
     ("The accused is released after three-fourths of the maximum [3].", "unsupported_figure"), ("Mob lynching needs a group of three or more persons [1].", "unsupported_figure"),
     ("The BNS came into force in January 2024 [1].", "unsupported_figure"), ("The BNS came into force in July 2024 [1].", None),
     ("Attempts fall under Sec 109 [1].", "unsupported_reference"), ("Attempts fall under Section No. 109 [1].", "unsupported_reference"), ("Attempts fall under Section *109* [1].", "unsupported_reference"),
@@ -539,3 +539,31 @@ def test_a_section_of_one_code_is_not_given_to_another(text):
 ])
 def test_the_old_number_beside_the_new_one(text):
     assert "unsupported_reference" not in kinds(text)
+
+
+_DEATH_BY_DRIVING = item(6, "act:BNS:s106", "Bharatiya Nyaya Sanhita, 2023 (BNS) \u203a Section 106. Causing death by negligence",
+    "(1) Whoever causes death of any person by doing any rash or negligent act not amounting to culpable homicide, shall be punished with imprisonment of either description for a term which may extend to five "
+    "years, and shall also be liable to fine. (2) Whoever causes death of any person by rash and negligent driving of vehicle not amounting to culpable homicide, and escapes without reporting it to a police "
+    "officer or a Magistrate soon after the incident, shall be punished with imprisonment of either description of a term which may extend to ten years, and shall also be liable to fine.",
+    "partly_in_force", "BNS s. 106(2) has not been brought into force.")
+NEVER = replace(WIDE, evidence=[*EVIDENCE[:2], *WIDE.evidence[2:5], _DEATH_BY_DRIVING])
+
+
+@pytest.mark.parametrize("text", [
+    "A person who causes the death of any person by rash and negligent driving and escapes without reporting it to a police officer or a Magistrate shall be punished with imprisonment for a term which may extend to ten years [6].",
+    "A hit and run is punished with up to ten years [6].", "Causing death by negligence is punished with up to five years [6].\n\n- If the driver flees, up to 10 years [6].",
+    "Whoever escapes without reporting it to a police officer or a Magistrate faces a higher punishment [6].", "If the driver leaves the scene, the term can be ten years.\nThe basic rule is five years [6].",
+])
+def test_a_rule_that_never_came_into_force_is_not_given_as_the_law(text):
+    """Seen with the real model, although the source had the note: "punishment for a hit and run accident"."""
+    assert "wrong_status" in kinds(text, result=NEVER)
+
+
+@pytest.mark.parametrize("text", [
+    "Causing death by a negligent act is punished with imprisonment up to five years and a fine [6].", "Section 106(2) would allow ten years for a driver who escapes, but it has not been brought into force [6].",
+    "The higher punishment of ten years for escaping without reporting it to a police officer is not yet in force [6]. Up to five years is the punishment today [6].",
+    "Culpable homicide not amounting to murder is punished with up to ten years [4]; death by negligence with up to five years [6].", "Culpable homicide is punished with up to ten years [4].",
+    "For a driver who escapes, section 106(2) provides ten years [6]. That sub-section never came into force.",
+])
+def test_the_rest_of_the_section_and_a_rule_named_with_its_status(text):
+    assert "wrong_status" not in kinds(text, result=NEVER)
