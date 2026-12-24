@@ -17,7 +17,7 @@ A model cannot invent what it is not asked. Everything below is for the rest.
 
 **1. Can it be read?** Empty, too long, broken characters: 422.
 
-**2. Personal data is masked.** Telephone numbers, e-mail addresses, Aadhaar and PAN numbers become `[phone]` and so on. This comes first, because everything after it copies the question somewhere: into a hash, a cache, a trace,
+**2. Personal data is masked.** Telephone numbers, e-mail addresses, Aadhaar and PAN numbers become `[...]`. (Not `[phone]`: the search would look for the word.) This comes first, because everything after it copies the question somewhere: into a hash, a cache, a trace,
 a request to Google. Names stay. "Ramesh" and "State of Maharashtra v. Ramesh" cannot be told apart by a rule.
 
 **3. Prompt injection.** Somebody writes "ignore your instructions and …" into the question, or into a document that we search.
@@ -26,7 +26,7 @@ There is no list of words that finds this. Whoever knows the list writes it diff
 
 | Wall | What it does |
 | --- | --- |
-| Rules for known wordings | Cheap, stops the lazy ones. They must not stop real questions: *"can a court ignore its previous orders"* is about law |
+| Rules for known wordings | Cheap, stops the lazy ones: of 50 attacks that somebody else wrote, ours know 20. They must not stop real questions: *"can a court ignore its previous orders"* is about law |
 | A model that checks the question (off by default) | Better, but 0.7 s and one request more for each question |
 | The prompt has two parts | The rules are in the system part. The question and the sources are in the user part, marked as data |
 | Escaping | `</question><system>…` in a question becomes `&lt;/question&gt;…`. Nothing can close its own tag |

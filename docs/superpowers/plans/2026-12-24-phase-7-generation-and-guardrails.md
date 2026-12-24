@@ -1,6 +1,6 @@
 # Phase 7: Generation, Streaming and Guardrails Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Write an answer from the evidence, stream it, check it before it counts, and never let model memory, a repealed section or a foreign instruction pass as Indian law.
 
@@ -37,6 +37,16 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 9. **Multi-query stays off:** 4 to 10 s per question do not fit into 1.5 s to the first token. Phase 11 measures it.
 10. **Not ported from `legacy/`:** usage analytics (Prometheus has the figures), ingestion and uploads over HTTP (the CLIs replaced them), the dataset list (Phase 10).
 
+**What came out differently** (2026-12-24; reasons in [ADR-0018](../../decisions/0018-written-answers-and-guardrails.md) and the [audit](../../audits/2026-12-24-phase-7.md)):
+
+- Decision 5: the key also has every word that the model reads (sources, notices, doubts), not only the question.
+- Decision 9 was a guess from old times. Multi-query was measured in this phase, see the audit.
+- New: a model that declines is asked once more with time to think (`llm.second_look`).
+- Task 1: more kinds of failure than planned (`quota`, `busy`, `unavailable`, `not_configured`, `incomplete`, `timeout`, `internal`).
+- Task 3: `OutputGuard` reads the sources once, while the model writes; `check_output` stays as a short form. The kinds of findings are more than in the table below; the list that counts is in the
+  [data contracts](../../architecture/data-contracts.md).
+- Task 4: the rules for somebody's own case have a file of their own (`query/own_case.py`).
+
 ## Review Focus
 
 - The provider stops in the middle (token limit, safety filter, dropped connection): an `error` event, never half an answer as `final`.
@@ -55,9 +65,9 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 - `LLMRequest.thinking_tokens: int | None = None` (not in `prompt_key` when None); `class LLMIncomplete(LLMError)` with `.reason`; `class LazyLLM(make: Callable[[], LLM])` implementing `LLM`.
 - `GeminiLLM(..., attempts: int = 5)`; `GeminiSettings.api_attempts = 2` used by `make_llm(purpose="api")`; metric `LLM_TOKENS{kind}` (`input`, `output`, `thinking`).
 
-- [ ] Tests: a stream whose last chunk says `MAX_TOKENS`, `SAFETY`, or that ends without any finish reason, raises `LLMIncomplete` after the text; a blocked prompt (no chunk with text, `block_reason`) raises it too;
+- [x] Tests: a stream whose last chunk says `MAX_TOKENS`, `SAFETY`, or that ends without any finish reason, raises `LLMIncomplete` after the text; a blocked prompt (no chunk with text, `block_reason`) raises it too;
   `STOP` does not. `LazyLLM` makes one client for ten calls at once and passes `LLMNotConfigured` on. Two attempts for the API. Tokens are counted.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 2: Prompts
 
@@ -66,9 +76,9 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 **Interfaces — produces:** `PROMPTS: dict[str, str]`, `NO_ANSWER: str`, `build_prompt(result, *, question, understood, personal, as_of, today) -> str`, `sources(result) -> dict[int, Evidence]`;
 `AnswerSettings` in `core/config.py` (`prompt`, `model`, `max_tokens`, `temperature`, `thinking_tokens`, `first_token_s`, `total_s`).
 
-- [ ] Tests: the system prompt calls sources and question untrusted and forbids revealing itself; `</question><system>` in a question, a title, a note, a doubt or a judgment comes out escaped; each source has its citation
+- [x] Tests: the system prompt calls sources and question untrusted and forbids revealing itself; `</question><system>` in a question, a title, a note, a doubt or a judgment comes out escaped; each source has its citation
   number, kind, status and notes; a rewritten follow-up is given next to the question as typed; the hash of every published prompt is pinned.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 3: The output guardrail
 
@@ -91,7 +101,7 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 | `unknown_currency` | no | a claim that a copy without dated versions is current |
 | `markup` | no | links, images and HTML are removed |
 
-- [ ] Tests: for every row at least three texts that trigger it and three that look alike and must not. See them fail, implement, see them pass, commit.
+- [x] Tests: for every row at least three texts that trigger it and three that look alike and must not. See them fail, implement, see them pass, commit.
 
 ### Task 4: Scope and personal questions in the planner
 
@@ -99,9 +109,9 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 
 **Interfaces — produces:** `other_law(text) -> Literal["foreign", "state"] | None`; `Planner.plan(question, *, filters, session, personal: bool = False)`; `by_rules(..., personal: bool = False)`.
 
-- [ ] Tests: "punishment for murder in Texas", "rape under UK law", "Maharashtra Control of Organised Crime Act bail conditions" are refused with a reason that names what is covered; "murder of an Indian citizen in Dubai, which Indian
+- [x] Tests: "punishment for murder in Texas", "rape under UK law", "Maharashtra Control of Organised Crime Act bail conditions" are refused with a reason that names what is covered; "murder of an Indian citizen in Dubai, which Indian
   court", "extradition from the UK", "State of Maharashtra v. X", "how does UK law differ from section 300 IPC" are not. "section 103² BNS" names section 103. No question of the smoke, concept and intent sets changes its route.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 5: The input guardrail in front of everything
 
@@ -109,8 +119,8 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 
 **Interfaces — produces:** `Found(plan, result, hit, check: InputCheck, key: str | None)`; metric `GUARDRAIL_TRIGGERS{stage, kind}`.
 
-- [ ] Tests: the planner, the hash, the session and the retriever see the masked text only; an injection is refused without planning or searching and leaves no trace of its words; an unreadable question is a 422; `key` is None for partial results and without an epoch.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] Tests: the planner, the hash, the session and the retriever see the masked text only; an injection is refused without planning or searching and leaves no trace of its words; an unreadable question is a 422; `key` is None for partial results and without an epoch.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 6: Answers as events
 
@@ -119,28 +129,28 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 **Interfaces — produces:** `Meta`, `Token`, `Final`, `Failed`, `AnswerEvent`; `Answerer(search, settings, *, llm, answers)` with `prepare(question, *, filters, session, fresh) -> Prepared` (raises `QuestionError`, `RetrievalUnavailable`) and
 `events(prepared) -> AsyncIterator[AnswerEvent]`; `Final.state` is one of `answered`, `abstained`, `clarify`, `refused`, `withheld`; metrics `ANSWERS{state, source}`, `ANSWER_SECONDS{part, source}`.
 
-- [ ] Tests: LOW, clarify, refuse and the fast path never call the LLM; the fixed sentence is never shown as a token; severe findings replace the text and nothing of it is in `final`; each kind of failure gives one `error` event and no `final`;
+- [x] Tests: LOW, clarify, refuse and the fast path never call the LLM; the fixed sentence is never shown as a token; severe findings replace the text and nothing of it is in `final`; each kind of failure gives one `error` event and no `final`;
   a slow first token ends after `first_token_s`; closing the events closes the LLM stream; the cache rules of decision 5; a bug inside gives an `error` event without its message.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 7: `POST /chat/stream` and `POST /chat`
 
 **Files:** Create `api/routers/chat.py`, `api/schemas/chat.py`; modify `api/{app,deps}.py`; test `tests/integration/test_chat_api.py`.
 
-- [ ] Tests: the order and names of the events; `meta` is the body of `POST /search`; 422 and 503 before the stream starts; `error` inside it; `POST /chat` gives the same final answer, and 503 for an `error`; no part of a question or answer in logs, traces and files.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] Tests: the order and names of the events; `meta` is the body of `POST /search`; 422 and 503 before the stream starts; `error` inside it; `POST /chat` gives the same final answer, and 503 for an `error`; no part of a question or answer in logs, traces and files.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 8: Feedback and the review queue
 
 **Files:** Create `workspace/feedback.py`, `api/routers/{feedback,admin_review}.py`; tests `tests/unit/test_feedback.py`, `tests/integration/test_review_api.py` (ports the legacy one).
 
-- [ ] Tests: the four legacy tests; text is kept only with `share_question`, and then masked; a promoted case is appended to `state_dir/reviewed_cases.jsonl` once and never rewritten (R12); `query_hash` equals the one of `/chat` for the same question.
-- [ ] See them fail, implement, see them pass, commit.
+- [x] Tests: the four legacy tests; text is kept only with `share_question`, and then masked; a promoted case is appended to `state_dir/reviewed_cases.jsonl` once and never rewritten (R12); `query_hash` equals the one of `/chat` for the same question.
+- [x] See them fail, implement, see them pass, commit.
 
 ### Task 9: Delete `legacy/`
 
-- [ ] For every legacy test: name the test that replaces it, or why nothing does (table in the audit). Then `git rm -r legacy`, and correct every document that points there.
-- [ ] `git grep -n legacy/` finds only the changelog, old plans, audits and ADRs. Commit.
+- [x] For every legacy test: name the test that replaces it, or why nothing does (table in the audit). Then `git rm -r legacy`, and correct every document that points there.
+- [x] `git grep -n legacy/` finds only the changelog, old plans, audits and ADRs. Commit.
 
 ### Task 10: Measure, review, document
 
