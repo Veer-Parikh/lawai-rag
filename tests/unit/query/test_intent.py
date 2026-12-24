@@ -120,3 +120,11 @@ def test_without_an_earlier_question(question, intent):
 def test_what_was_done_under_the_old_law_is_more_than_a_look_at_the_calendar(question):
     entities = read_entities(question, date(2026, 12, 22))
     assert by_rules(entities, question, SearchFilters(), has_history=False) not in ("temporal_status", "exact_lookup")
+
+
+@pytest.mark.parametrize(("question", "personal"), [
+    ("I was arrested yesterday under section 420 IPC, is it bailable", True), ("my FIR says 420 IPC", True),
+    ("theft in a coal mine", False), ("what does our constitution say on arrest", False), ("Me Too cases and section 354A IPC", False), ("explain me section 302 IPC", False),
+])
+def test_somebodys_own_case(question, personal):
+    assert (rules(question) == "advice_seeking") == personal

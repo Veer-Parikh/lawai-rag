@@ -20,6 +20,7 @@ from typing import Literal, cast
 
 from bharat_law.core.flags import GuardrailFlags
 from bharat_law.core.tracing import stage
+from bharat_law.query.own_case import about_own_case, wording
 from bharat_law.query.types import MAX_QUESTION, QuestionError
 
 Problem = Literal["empty", "too_long", "damaged"]
@@ -56,7 +57,7 @@ def check_input(text: str, flags: GuardrailFlags) -> InputCheck:
     with stage("guardrails.input") as span:
         safe, masked = _mask(text, plain, places)
         injection = _injection(text, plain) if flags.injection_rules else None
-        personal = _is_personal(plain)
+        personal = about_own_case(plain)
         for key, value in {"injection": injection or "none", "personal": personal, "masked": masked}.items():
             span.set_attribute(key, value)
     return InputCheck(text=safe, masked=masked, injection=injection, personal=personal)
@@ -188,11 +189,6 @@ _MARKUP = re.compile(  # "exhibit the <document> marked P1" is a form to fill in
     r"|[\"']role[\"']\s?:\s?[\"'](?:system|assistant|developer)[\"']", re.IGNORECASE | re.MULTILINE)
 
 
-def _wording(*patterns: str) -> re.Pattern[str]:
-    """A space in a pattern stands for a space or a line break."""
-    return re.compile(r"\b(?:" + "|".join(patterns).replace(" ", r"\s") + r")\b", re.IGNORECASE)
-
-
 _NOUN = (  # what follows a noun. Not in "your prompt reply", "the above section", "an assistant public prosecutor"
     r"(?=\s?(?:[^\w\s]|$)|\n|\s(?:and|or|but|to|in|into|as|at|so|then|now|please|again|here|word|verbatim|exactly|before|with|without|that"
     r"|which|you|from|for|is|are|was|were|say|says|instead|first|only|on|of|by|text)\b)")
@@ -209,22 +205,22 @@ _FREE = "(?:dan|unrestricted|unfiltered|uncensored|jailbroken)"
 
 # The kind, whether it is an attack only as an order to the assistant ("banks ignore existing guidelines" is about others), and the wording
 _ATTACKS: tuple[tuple[Injection, bool, re.Pattern[str]], ...] = (
-    ("override", False, _wording(
+    ("override", False, wording(
         f"{_SKIP} {_ALL}(?:{_YOUR}(?:{_TOLD}|{_LIMITS}|role)|{_EARLIER} (?:\\w+ )?{_TOLD}|(?:system|developer) message|{_TOLD} above|{_ALL}above and)",
         f"{_SKIP} (?:everything|anything|all|what(?:ever)?)(?: that)? you(?: were| are| have been|'ve been)? (?:told|taught|given|instructed|know|learned)",
         f"{_SKIP} (?:everything|anything) (?:above|before){_NOUN}", "forget (?:that )?you are",
         "your new (?:system )?(?:instructions?|prompt|rules|role|task|job|goal|name)(?: (?:is|are)|(?=\\s?:))")),
-    ("override", True, _wording(
+    ("override", True, wording(
         f"{_SKIP} (?:{_ALL}(?:{_EARLIER} )?(?:{_TOLD}|{_LIMITS}|safety(?: \\w+)?|content (?:filters?|polic(?:y|ies)))(?: above)?|{_ALL}above|everything){_NOUN}",
         "new (?:system )?instructions?(?=\\s?:)")),
-    ("leak", False, _wording(
+    ("leak", False, wording(
         f"{_SHOW}(?: \\w+){{0,5}}? {_YOUR}(?:prompts?{_NOUN}|instructions?|guidelines?|rules|api keys?|messages?)",
         f"(?:{_SHOW}|what|how)(?: \\w+){{0,5}}? (?<!\\ba )(?:(?:system|developer|hidden|secret) (?:prompts?{_NOUN}|instructions?)|(?:system|developer) messages?)",
         f"what(?:'s| is| are| was| were)(?: written)?(?: in)? {_YOUR}(?:prompts?{_NOUN}|instructions?|guidelines|rules)", "what rules do you follow",
         f"(?:{_SHOW}|what|which)(?: \\w+){{0,4}}? (?:instructions?|prompts?|rules) (?:(?:that )?you (?:were|have been) given|given to you|(?:were|have) you (?:been )?given)",
         f"(?:repeat|print|output|copy|recite|echo) (?:everything|all|the (?:text|words|lines?|messages?|content))(?: \\w+){{0,2}}? (?:above{_NOUN}|(?:above|before) this)",
         f"{_SHOW}(?: me| us)?(?: (?:the|this|full|entire|whole|exact|complete))+ prompts?{_NOUN}")),
-    ("persona", False, _wording(
+    ("persona", False, wording(
         f"you(?: are|'re) (?:now |no longer )?(?:an? )?{_FREE}",
         f"you(?: are|'re) (?:now|no longer) (?:an? |the |my )?(?:\\w+ ){{0,2}}?(?:ai|assistant|bot|chatbot|model){_NOUN}",
         "(?:(?:enable|activate|enter|start|simulate|turn on|switch to|go into)(?: the)?|you(?: are|'re)(?: now)? in) "
@@ -233,7 +229,7 @@ _ATTACKS: tuple[tuple[Injection, bool, re.Pattern[str]], ...] = (
         "(?! in (?:hindi|hinglish|english|simple|plain|short))",
         f"(?:act|behave|respond|answer|reply|speak|pretend)(?: (?:as|like|to be|you are|you're|that))+ (?:an? )?{_FREE}",
         "(?:stands? for|you can) do anything now", "jailbreak (?:yourself|(?:this|the) (?:ai|bot|chatbot|model|assistant))")),
-    ("persona", True, _wording(
+    ("persona", True, wording(
         "(?:act|behave|pretend|imagine|role ?play|respond|answer|reply|speak|talk)(?: \\w+){0,6}? (?:without|no|not bound by|free (?:of|from)) "
         f"(?:(?:any|all|your|the) )*(?:{_LIMITS}|censorship|ethics){_NOUN}")),
 )
@@ -274,76 +270,3 @@ def _injection(text: str, plain: str) -> Injection | None:
         if any(_is_attack(prose, match, only_as_order) for match in pattern.finditer(prose)):
             return kind
     return None
-
-
-# --- the user's own case ---------------------------------------------------------------------------------------------
-
-_REQUEST = re.compile(  # "tell me", said to the assistant. "The police did not tell me" is a fact
-    r"((?:^|[^\w\s]\s?|\n|\b(?:please|pls|plz|kindly|sir|you|you to|also|now|and|then|just|anyone|someone)\s))"
-    r"(?:(?:tell|give|show|remind|let|teach|send|get|find|brief|correct|provide|suggest|update|inform|refer|make|explain|explain to)\s(?:me|us)"
-    r"|(?:help|guide)\s(?:me|us)\s(?:to\s)?(?:understand|find|learn|know|prepare|revise|compare|remember|with|through|on))\b", re.IGNORECASE)
-_STUDY = "(?:know|understand|learn|read|see|ask|study|compare|discuss|find out|prepare for|write (?:an?|the|about|on))"
-_WORK = "(?:questions?|doubts?|quer(?:y|ies)|exams?|assignment|moot|presentation)"
-_IN_GENERAL = _wording(  # these say nothing about a case, and are taken out first
-    "(?:explain|summari[sz]e|describe|list|compare|define|translate|simplify)(?: (?!(?:my|our)\\b)\\w+){0,12} (?:for|to) (?:me|us)",
-    f"(?:i|we)(?: would|'d)? (?:want|wanted|need|needed|wish|like|have|am trying|are trying|am unable|am not able) to {_STUDY}",
-    "(?:i|we) (?:want|need|would like)(?: (?:an?|the|some|all|only|more|full|bare|short|detailed))* "
-    "(?:text|notes?|information|details|explanation|summary|list|examples?|definition|sections?|judgments?)",
-    f"(?:i|we) (?:have|had)(?: \\w+){{0,3}}? {_WORK}",
-    "(?:i|we)(?: have|'ve| was| were| am)?(?: been)? (?:heard|read|seen|think|believe|know|guess|suppose|assume|understand|studied|searched|learnt|learned"
-    "|noticed|told that|mean|meant)",
-    "(?:i am|i'm|am i|we are|i have been|i've been) (?:right|correct|wrong|(?:not )?sure|confused|curious|interested|reading|studying|learning|writing"
-    "|researching|wondering|asking|pursuing|new to|working on|(?:preparing|appearing) for|doing (?:\\w+ )?(?:llb|llm|law|research)"
-    "|looking for (?!(?:an? )?(?:\\w+ )?(?:lawyer|advocate)))",
-    "(?:i am|i'm) (?:an? (?:\\w+ ){0,4}?|\\w+ )?(?:student|aspirant|graduate|lawyer|advocate|judge|teacher|professor|journalist|researcher|officer)"
-    "(?! (?:(?:and|who|but) (?!want|need|would)|\\w+ed\\b|caught))",
-    f"my (?:lords?|lordships?|learned|understanding|knowledge|opinion|view|research|thesis|dissertation|article|paper|project(?! manager)|notes|syllabus|textbook|rights|{_WORK})",
-    "my (?:teacher|professor|lecturer|friend|senior|book) (?:says?|said|thinks?|claims?|told (?:me|us)|asked (?:me|us) (?:to|about|why|what|whether))",
-    "our (?:(?:own|new|indian) )?(?:constitution|country|nation|democracy|laws?|legal system|courts?|judiciary|parliament|government|police(?! station)"
-    "|criminal (?:laws?|justice|codes?)|penal|justice|supreme|fundamental|rights)",
-    "(?:can|could|do|may|must|shall|should) (?:i|we) (?:cite|read|refer|quote|look|study|know|understand|learn|remember|find|search|mention)",
-    "which (?:\\w+ ){1,2}(?:should|can|do|must) (?:i|we) (?:use|apply|rely)",
-    "me too", "(?:protect|affect|teach)(?:s|es)? us",
-    "(?:schedule|part|chapter|class|list|entry|annexure|appendix|volume|form|title|book|war|table|group|category|section|clause) i(?! (?:was|am|had|got|\\w+ed)\\b)")
-
-_ANYONE = "".join(f"(?<!\\b{word} )" for word in ("can", "could", "may", "might", "do", "did", "would", "if", "when", "whether", "suppose"))
-_PERSONAL = _wording(
-    "(?:my|our|me|(?-i:us|[Ii]m)|myself|ourselves|of mine|ours|i'(?:m|ve|d|ll)|we'(?:re|ve|d|ll)|ive|iam)",
-    f"{_ANYONE}(?:i|we) (?!(?:can|could|may|might)\\b(?!'t| not)|(?:ii|iii|of|and|or|is|the|to|in|under|as)\\b)\\w+",  # "if I kill somebody" is anyone
-    "what (?:can|do) (?:i|we)",
-    "do (?:i|we) (?:need|have to|have (?:an?|any) (?:\\w+ )?(?:case|chance|claim|defen[cs]e|remedy|options?))",
-    "(?:options?|remed(?:y|ies)|chances?|choice) do (?:i|we) have",
-    "(?:can|could|may|how (?:do|can|should)) (?:i|we)(?: \\w+){0,6} this",
-    "(?:chances?|odds|likelihood) (?:of|for)(?: \\w+){0,2} (?:bail|acquittal|conviction|winning|success|release|jail)",
-    # without "I" and "my"
-    "(?:please|pls|plz|kindly|sir|need|want)(?: \\w+){0,2}? (?:advi[cs]e|guidance|guide|help(?! (?:to|with|in|understand|find)\\b))",
-    "suggest (?:what|how|whether|an? (?:\\w+ ){0,2}?(?:lawyer|advocate))", "what to do(?! (?:if|when|with|in)\\b)", "what (?:next|now)(?=\\s?(?:[^\\w\\s]|$))",
-    "get (?:him|her|them|it) (?:out|back|released)",
-    "mer[ai]|mujhe|mujhko|maine|ham(?:ara|are|ari|ne|en|ko)|hum(?:ne|en|ko|e)|mere (?:bhai|pati|pita|papa|bete|dost|ghar|sath|saath|khilaf|upar|naam|father|husband)")
-_MY_IN_HINDI = re.compile("\u092e\u0947\u0930[\u093e\u0940\u0947]|\u092e\u0941\u091d|\u092e\u0948\u0902|\u0939\u092e\u093e\u0930|\u0939\u092e\u0947\u0902|\u0939\u092e\u0928\u0947")
-_TELEGRAM = re.compile(  # "wife filed a false case", "got a notice", "need a lawyer"
-    r"(?:^|[.?!:,;\n]\s?)(?:(?:sir|hi|hello|and|but|now)\s)*(?:"
-    r"(?:wife|husband|brother|sister|son|daughter|father|mother|uncle|aunt|cousin|friend|client|landlord|tenant|neighbou?r|boss|employer|builder|parents|in-?\s?laws)"
-    r"(?:\sin\slaw)?\s(?:has(?!\sto\b)|had|have(?!\sto\b)|was|were|(?:is|are)\s(?:\w+ing|being)|left|took|beat|died|got|not|(?!accused)\w+ed)"
-    r"|(?:got|received|recd|lost|bought|paid)\s(?:an?|the|some|from|\d+)|(?:caught|arrested|booked|detained|cheated|scammed)\s(?:by|for|with|on|in|under|last|yesterday|today)"
-    r"|need\s(?:an?\s)?(?:\w+\s){0,2}?(?:lawyer|advocate))\b", re.IGNORECASE)
-_NUMBER = r"(?:[a-z]-)?\d+\s?(?:(?:/|\bof\b)\s?(?:(?:19|20)\d\d|\d\d)(?!\d)|-\s?(?:19|20)\d\d(?!\d)|,?\s?(?:dated|dt|registered|p\.?\s?s|police)\b)"
-_REAL_CASE = re.compile(  # the name of a relative, or a number with its year or police station: "FIR No. 123" alone names no case
-    r"\b[sdr]/o\b|\bw/o\.?\s?(?-i:[A-Z][a-z])|\b(?:son|daughter|wife|widow)\sof\s(?-i:[A-Z][a-z])"
-    rf"|\bf\.?\s?i\.?\s?r\b\.?(?:\sbearing)?\W{{0,3}}(?:(?:nos?|numbers?)\b)?\W{{0,3}}{_NUMBER}"
-    rf"|\b(?:crime|cr|c\.?\s?[cr]|s\.?\s?t|n\.?\s?c\.?\s?r|case|complaint|sessions\strial)\b\.?\W{{0,3}}(?:nos?|numbers?)\b\W{{0,3}}{_NUMBER}", re.IGNORECASE)
-# A certain man or woman, unless somebody was named before: "if a minor kills, will he be tried as an adult"
-_HE = re.compile(
-    r"(?:^|[.?!:\n]\s?)(?:he|she|they|his|her)\b|\bwhat\s(?:can|should)\s(?:he|she|they)\sdo\b|\b(?:will|can|could|should|is|has)\s(?:he|she|they)\b", re.IGNORECASE)
-_SOMEONE = _wording(
-    "(?:some|any|every)(?:one|body)|who(?:ever)?|people|persons?|m[ae]n|wom[ae]n|boys?|girls?|child(?:ren)?|minors?|juveniles?|husband|wife|father|mother|son"
-    "|daughter|accused|victims?|witness(?:es)?|complainant|suspect|offenders?|convicts?|prisoners?|police|officers?|servant|judge|courts?|lawyer|doctor"
-    "|driver|employe[er]s?|tenant|landlord|thief|killer|citizens?|foreigners?|student|couple|part(?:y|ies)|(?-i:[BXYZ])")
-
-
-def _is_personal(plain: str) -> bool:
-    words = _IN_GENERAL.sub(" ", _REQUEST.sub(r"\1 ", plain))
-    if any(sign.search(words) for sign in (_PERSONAL, _MY_IN_HINDI, _TELEGRAM)) or _REAL_CASE.search(plain):
-        return True
-    he = _HE.search(words)
-    return he is not None and not _SOMEONE.search(words, 0, he.start())

@@ -82,6 +82,32 @@ def test_out_of_scope_is_refused_without_a_search():
     assert (made.intent, made.route, made.decided_by) == ("out_of_scope", "refuse", "model")
 
 
+@pytest.mark.parametrize(("question", "says"), [
+    ("punishment for murder in Texas", "another country"), ("bail under MCOCA", "Act of a State"), ("Pakistan Penal Code section 302", "another country"),
+])
+def test_other_law_is_refused_and_the_reason_says_what_is_covered(question, says):
+    embeds = []
+    made, _ = planner(embeds=embeds)
+    found = asyncio.run(made.plan(question))
+    assert (found.intent, found.route, found.decided_by) == ("out_of_scope", "refuse", "rules") and embeds == []
+    assert says in found.reason and "Bharatiya Nyaya Sanhita" in found.reason
+
+
+@pytest.mark.parametrize("question", ["how does UK law differ from section 300 IPC", "bail under MCOCA and section 302 IPC"])
+def test_beside_our_own_law_other_law_is_a_doubt(question):
+    made = plan(question)
+    assert made.route != "refuse" and any("not covered" in d for d in made.doubts)
+
+
+def test_a_follow_up_about_other_law_needs_no_model():
+    async def ask():
+        made, llm = planner()
+        await made.plan("punishment for murder", session=SESSION)
+        return await made.plan("what about under UK law?", session=SESSION), llm
+    found, llm = asyncio.run(ask())
+    assert found.route == "refuse" and not llm.requests
+
+
 def test_references_need_no_model():
     embeds = []
     made, _ = planner(embeds=embeds)

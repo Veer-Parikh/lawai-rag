@@ -24,6 +24,7 @@ from bharat_law.query.entities import Entities, read_entities
 from bharat_law.query.fastpath import FAST_INTENTS
 from bharat_law.query.intent import Intent, IntentModel, by_rules, examples, settle
 from bharat_law.query.normalize import clean, standard
+from bharat_law.query.scope import other_law
 from bharat_law.query.sessions import Sessions
 from bharat_law.query.transforms import TransformFailed, Transforms
 from bharat_law.query.types import MAX_QUESTION, QueryPlan, QuestionError, Step, question_hash
@@ -40,7 +41,12 @@ _INDIC = re.compile(r"[\u0900-\u0dff\u0600-\u06ff]")  # Hindi, Bengali, Tamil an
 _NO_TOPIC = "This looks like a follow-up to an earlier question. Please ask it in full."
 _WHICH_ACT = "Which Act is meant? Please name it with the section, for example “section 302 IPC” or “section 302 BNS”."
 _WHICH_OF_TWO = "Is {} meant? Please write the section next to its Act, for example “section 354 of the IPC”."
-_OUT_OF_SCOPE = "This does not look like a question about Indian law, which is all this tool covers."
+_COVERED = ("Covered are the Indian criminal laws (the Bharatiya Nyaya Sanhita, the BNSS, the BSA and the laws before them), other central Acts, reports of the Law "
+            "Commission, and judgments of the Supreme Court and the Delhi High Court.")
+_OUT_OF_SCOPE = f"This does not look like a question about Indian law. {_COVERED}"
+_OTHER_LAW = {"foreign": f"This is about the law of another country. {_COVERED}", "state": f"This is about an Act of a State. {_COVERED}"}
+_NOT_COVERED = {"foreign": "The law of other countries is not covered: this is about Indian law only.",
+                "state": "Acts of a State are not covered: this is about central law only."}
 _ADVICE = "This is general information about the law, not legal advice on your case. For that, please ask a lawyer."
 
 
@@ -75,8 +81,13 @@ class Planner:
         with stage("query.plan", query_hash=question_hash(question)) as span:
             draft = _Draft(text, read_entities(text, self._today()))
             history = self.sessions.history(session) if session else ()
-            intent = by_rules(draft.entities, text, given, has_history=bool(history))
             reason: str | None = None
+            other = other_law(text)
+            if other and not self._names_ours(other.rest):
+                intent, reason = "out_of_scope", _OTHER_LAW[other.kind]
+            else:
+                intent = by_rules(draft.entities, text, given, has_history=bool(history))
+                draft.doubts += [_NOT_COVERED[other.kind]] if other else []
             if intent == "follow_up":
                 intent, reason = await self._complete(draft, given, history)
             decided_by = "rules"
@@ -87,10 +98,10 @@ class Planner:
             if reason is None and draft.entities.either:
                 reason = _WHICH_OF_TWO.format(" or ".join(cite(a) for a in draft.entities.either))
 
-            route: Route = "clarify" if reason else "refuse" if intent == "out_of_scope" else (
+            route: Route = "refuse" if intent == "out_of_scope" else "clarify" if reason else (
                 "fast" if intent in FAST_INTENTS and self._flags.fast_path else "search")
             if route == "refuse":
-                reason = _OUT_OF_SCOPE
+                reason = reason or _OUT_OF_SCOPE
             if intent == "advice_seeking":
                 draft.warnings.append(_ADVICE)
             law, judgments = (given, None) if reason else self._filters(draft, intent, given)
@@ -110,6 +121,10 @@ class Planner:
         return QueryPlan(raw_hash=question_hash(question), text=wording, cited=draft.entities.provisions, unknown_act=draft.entities.unknown_act,
                          filters=law, search_filters=judgments, intent=intent, decided_by=decided_by, route=route, entities=draft.entities,
                          steps=tuple(draft.steps), warnings=tuple(draft.warnings), doubts=tuple(draft.doubts), reason=reason)
+
+    def _names_ours(self, text: str) -> bool:
+        found = read_entities(text, self._today())
+        return bool(found.provisions or found.acts)
 
     async def _complete(self, draft: _Draft, filters: SearchFilters, history: Sequence[str]) -> tuple[Intent | None, str | None]:
         """Make a follow-up complete. Returns its intent, and a reason when the user has to do it."""
