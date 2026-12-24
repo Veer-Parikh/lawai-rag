@@ -73,7 +73,10 @@ src/bharat_law/
                 flags.py (one ablation flag per technique), logging.py (JSON + trace ids), tracing.py (setup_tracing,
                 stage()), metrics.py (bl_stage_seconds, bl_stage_errors_total), clients.py (pooled Qdrant/Redis, health; refuses a Redis that writes to disk)
   generation/   llm.py (LLM protocol, LLMRequest/LLMResult, make_llm), gemini.py (google-genai, retries),
-                rate_limit.py (free-tier spacing + daily budget), llm_cache.py (batch-only disk cache), stub.py
+                rate_limit.py (free-tier spacing + daily budget), llm_cache.py (batch-only disk cache), stub.py,
+                prompts.py (versioned; a published one never changes), stream.py (Answerer: question -> events meta, token, final or error)
+  guardrails/   input.py (unreadable, personal data masked, injection wordings), injection.py (optional check by a model), output.py (what
+                becomes of an answer: severe findings replace it; status notes), facts.py (sections, cases, figures, dates in a text)
   legal/        acts (Act registry + dates), documents/evidence (enums), catalog + store (versioned docs, SQLite),
                 catalog_builder (PDF -> catalog), provisions (section splitter), crosswalk (old<->new, SQLite,
                 seed in legal/data/crosswalk.json), timeline, graph
@@ -87,15 +90,16 @@ src/bharat_law/
                 resumable stages chunk, embed, index (CLIs; index verifies, then moves the alias)
   query/        plan.py (Planner: question -> QueryPlan with a route), normalize, citations, dates, entities (what a question names), intent
                 (rules, then centroids of intent_examples.yaml), transforms (follow-up rewriting, multi-query, HyDE), sessions (in memory),
-                fastpath + textdiff (answers from records, no search), types.py
+                scope (law of other countries and States), own_case (is it about somebody's own case), fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
                 fusion, rerank, evidence with legal status, trim, gate, cite), law_places.py (which sections are shown),
                 clauses.py (sub-section, exception or explanation of some words; central text only), references.py (numbered citations), filters.py (as_of dates), types.py
   cache/        search.py (CachedSearch: plan, stored result or search), keys.py (what must be the same for a hit), results, semantic (Redis vector
-                index + guard), embedding (vectors of questions), store.py (the only code that talks to Redis; outages)
+                index + guard), embedding (vectors of questions), answers (written answers), store.py (the only code that talks to Redis; outages)
   benchmarks/   cache.py (hit times, wrong hits on labelled pairs), smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out),
+                answers.py (the same questions answered by the real Gemini: time to the first word, what becomes of each answer),
                 ann/ (study of the vector index: recall against exact search; builds only in a second, throwaway Qdrant, results in reports/ann)
-  workspace/    matters (saved answers per researcher) + memo (Markdown export)
+  workspace/    matters (saved answers per researcher) + memo (Markdown export), feedback (reports, review queue, reviewed cases)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
 infra/          docker-compose.yml (Qdrant, Redis, Jaeger, Prometheus, Grafana) + their config
@@ -105,7 +109,7 @@ tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```
 
-Planned packages (roadmap): `guardrails/` (Phase 7), `evals/` (Phase 10).
+Planned package (roadmap): `evals/` (Phase 10).
 Request flow and stores: [`docs/architecture/overview.md`](docs/architecture/overview.md),
 [`docs/architecture/data-contracts.md`](docs/architecture/data-contracts.md),
 [`docs/architecture/api-reference.md`](docs/architecture/api-reference.md).
@@ -127,6 +131,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Acquire / normalise / report | `python -I -m bharat_law.ingest.acquire --source t0` (`t0`–`t4`, `--dry-run`, `--limit N`) · `python -I -m bharat_law.ingest.normalize [--tier t3] [--refresh-citations]` · `python -I -m bharat_law.ingest.report --check-provenance` |
 | Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
 | Try the search | `python -I -m bharat_law.benchmarks.smoke [--set concept-dev] [--only ID ...]` (needs the compose stack) · `POST /search` |
+| Try written answers | `python -I -m bharat_law.benchmarks.answers [--set concept-dev] [--only ID ...] [--limit N]` (compose stack and Gemini key; one or two of the 200 free requests a day per answer) · `POST /chat/stream` |
 | Check the caches | `python -I -m bharat_law.benchmarks.cache` (needs the compose stack) |
 | Recall of the vector index | `python -I -m bharat_law.benchmarks.ann prepare`, then `… ann live --filters` (only searches; needs an idle laptop). Builds: [development guide](docs/guides/development.md#index-study-phase-3) |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |

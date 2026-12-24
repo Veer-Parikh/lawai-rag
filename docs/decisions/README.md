@@ -45,5 +45,6 @@ Two decision records exist:
 | [0015](0015-chandigarh-design-and-ask.md) | Accepted | A new design ("Chandigarh"), one page per section, and a conversation built on `/search` |
 | [0016](0016-vector-index-configuration.md) | Accepted | The vector index: a denser graph and 4-bit copies in memory, chosen by measuring recall on our own vectors |
 | [0017](0017-corrections-of-judgments.md) | Accepted | Errors in the published judgments (pages of another case, wrong citations, second copies) are corrected by hand, in one file |
+| [0018](0018-written-answers-and-guardrails.md) | Accepted | Written answers: a draft that is streamed, a check that decides, and an abstention that may look twice |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).
