@@ -257,12 +257,12 @@ async def test_a_part_of_an_answer_is_an_answer(make):
 
 @pytest.mark.parametrize("said", [(5.0, GOOD), (ValueError("400 INVALID_ARGUMENT"),)], ids=["too slow", "not one of ours"])
 async def test_a_second_look_can_go_wrong_in_every_way(make, store, caplog, said):
-    before, errors = count("bl_second_looks_total", result="failed"), count("bl_answer_errors_total", kind="internal")
+    before = count("bl_second_looks_total", result="failed")
     answerer, llm = make(llm=Looks((NO_ANSWER,), said), answer={"first_token_s": .05})
     _, final = await asyncio.wait_for(ask(answerer), 2)
     assert final.state == "abstained" and count("bl_second_looks_total", result="failed") == before + 1 and llm.closed == 2 and not store._client.data
     if isinstance(said[0], ValueError):  # that is our own mistake, and somebody has to hear of it (R6)
-        assert count("bl_answer_errors_total", kind="internal") == errors + 1 and "ValueError" in caplog.text and "INVALID_ARGUMENT" not in caplog.text
+        assert [r.levelname for r in caplog.records] == ["ERROR"] and "ValueError" in caplog.text and "INVALID_ARGUMENT" not in caplog.text
 
 
 async def test_both_looks_together_have_the_time_of_one_answer(make):

@@ -178,7 +178,8 @@ class Answerer:
         except Exception as exc:  # noqa: BLE001  the user must see an error; messages can quote the question, so only the type is kept (R5)
             state, source = "error", "llm"
             record_error(span, exc)
-            kind = _report(exc, f"no answer for {asked.found.plan.raw_hash[:12]}")
+            kind = _logged(exc, f"no answer for {asked.found.plan.raw_hash[:12]}")
+            ANSWER_ERRORS.labels(kind=kind).inc()
             yield Failed(kind, _FAILED[kind])
         finally:
             ANSWERS.labels(state=state, source=source).inc()
@@ -228,7 +229,7 @@ class Answerer:
                 SECOND_LOOKS.labels(result="failed").inc()
                 if shown:
                     raise
-                _report(exc, f"no second look at {asked.found.plan.raw_hash[:12]}")
+                _logged(exc, f"no second look at {asked.found.plan.raw_hash[:12]}")
                 written, certain = first, False
         assert written is not None  # it is the last event
         for flag in written.flags:
@@ -338,10 +339,9 @@ def _repeats(text: str, found: Found) -> bool:
     return any(word in asked and word not in sources for word in (m[0].lower() for m in _NAME_OR_NUMBER.finditer(text)))
 
 
-def _report(exc: Exception, what: str) -> Failure:
-    """Counts and logs it. Messages of others can quote the question, so only the type is kept (R5)."""
+def _logged(exc: Exception, what: str) -> Failure:
+    """Messages of others can quote the question, so only the type is kept (R5)."""
     kind = _kind(exc)
-    ANSWER_ERRORS.labels(kind=kind).inc()
     if kind == "internal":
         logger.error("%s: %s (code %s)\n%s", what, type(exc).__name__, getattr(exc, "code", None), "".join(traceback.format_tb(exc.__traceback__)))
     else:
