@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from difflib import SequenceMatcher
 
 from bharat_law.core.config import Settings
 from bharat_law.ingest.chunking.windows import (
@@ -20,9 +21,11 @@ from bharat_law.ingest.models import Chunked
 _NOISE = re.compile(
     r"^\s*(?:[A-H]|\d{1,4}\s?[A-H]?|.{0,60}SUPREME\s+COURT\s+REPORTS.{0,60}|\[\d{4}\][\s\dA-Za-z.()]{0,20}S\.?\s?C\.?\s?R\.?[\s\dA-H]*)\s*$"
 )
-# "APPELLATl,l JURISDICTION:" and "APPELLATE JuRISDICTION:" are headings in a scan; "a Magistrate having such jurisdiction:" and "Writ jurisdiction: Held" are not
-_BODY_START = re.compile(r"\b[A-Z]+\s+(?-i:JURISDICTION)\s*:|\b(?!(?-i:[a-z]+\s))[A-Z]+\s+(?!(?-i:jurisdiction))JURISDICTION\s*:"
-                         r"|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
+# "APPELLATl,l JURISDICTION:" and "APPELLATE JuRISDICTION:" are headings in a scan; "a Magistrate having such jurisdiction:" and "Review Jurisdiction: Scope" are not
+_BODY_START = re.compile(r"\b[A-Z]+\s+(?-i:JURISDICTION)\s*:|\b(?!(?-i:[a-z]+\s))[A-Z]+\s+(?!(?-i:[Jj]urisdiction))JURISDICTION\s*:"
+                         r"|\b(?:APPELLATE|ORIGINAL|INHERENT)\s+(?-i:J)URISDICTION\s*:|\bJudge?ments?\s+of\s+the\s+Court\s+was\s+delivered", re.IGNORECASE)
+_BEFORE_CASE_NUMBER = re.compile(r"(?<!\S)\S{7,40}(?=\s.{0,80}?\b(?:N[o0]s?|Appeals?|Petitions?)\b)", re.DOTALL)  # the last word of a heading
+_NEXT_CASE = 0.9  # a mark in the last tenth of the text is the heading of the next case in the report, or a quotation
 _PARAGRAPH = re.compile(r"^\s*(\d{1,3})\s*\.\s+(?=[A-Z\"“‘(\[])")
 _NUMBERED_LINE = re.compile(_PARAGRAPH.pattern, re.MULTILINE)
 _MAX_TITLE = 160
@@ -53,10 +56,25 @@ def is_reported(record: DocumentRecord) -> bool:
     return record.tier == "t3"
 
 
+def _is_spoilt_heading(word: str) -> bool:
+    """Whether a word is what a scan made of JURISDICTION: "JuR1so1cnoN", "WRISDICTION", "CIVILAPPELLATEJURISDICTION"."""
+    if sum(letter.isupper() for letter in word) < 3 or "urisdiction" in word:
+        return False
+    letters = re.sub(r"[^A-Z]", "", word.upper().replace("1", "I"))[-12:]
+    return not re.search("JUDIC|JURIDIC", letters) and SequenceMatcher(None, letters, "JURISDICTION").ratio() > 0.6
+
+
 def body_start(pages: list[str], *, reported: bool = True) -> int:
-    """Where the judgment begins after the reporter's headnote, as an offset in the pages joined by line breaks; 0 if that is not marked."""
-    start = _BODY_START.search("\n".join(pages)) if reported else None
-    return start.start() if start else 0
+    """Where the judgment begins after the reporter's headnote, as an offset in the pages joined by line breaks; 0 if that is not marked.
+    One judgment in forty has a heading that only the slower look at single words finds."""
+    if not reported:
+        return 0
+    text = "\n".join(pages)
+    end = int(len(text) * _NEXT_CASE)
+    marked = _BODY_START.search(text)
+    if marked and marked.start() < end:
+        return marked.start()
+    return next((word.start() for word in _BEFORE_CASE_NUMBER.finditer(text) if word.start() < end and _is_spoilt_heading(word[0])), 0)
 
 
 def _begins(number: int, paragraph: int) -> bool:

@@ -71,6 +71,10 @@ It ends at a heading such as "CRIMINAL APPELLATE JURISDICTION:". Running text ca
 Provided that" once made the first 40 passages of a judgment a "headnote". Only the Supreme Court's law report has headnotes, so High Court
 copies are never searched for one.
 
+In one report of forty the scan has spoilt the heading: "JuR1so1cnoN", "WRISDICTION". If nothing clean is found, a second look takes the first word in capitals that
+resembles JURISDICTION (more than 60 % of its letters, `difflib`) and stands before a case number. A mark in the last tenth of a text does not count: it is the heading of the next case
+on the same page. 146 of 38,421 judgments still have no mark. Their headnote, if they have one, counts as the words of the Court.
+
 ## The contextual header
 
 Each chunk is embedded with a line saying where it is from:

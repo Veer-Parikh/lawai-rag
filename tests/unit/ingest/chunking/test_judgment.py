@@ -51,10 +51,44 @@ def test_the_judgment_begins_at_its_heading(heading):
 
 @pytest.mark.parametrize("prose", [
     "forwarded to a Magistrate having such jurisdiction: Provided that no Magistrate shall remand him.", "Scope of revisional jurisdiction: Held: On facts, there was sufficient",
+    "Review Jurisdiction: Scope of review in criminal proceedings", "E Jurisdiction: Limited jurisdiction - When there is", "Issue of Overlapping Jurisdiction: 2.1 Maintenance",
     "Writ jurisdiction: Held: The petition lies.", "in exercise of Jurisdiction: under Article 226", "a court of competent Jurisdiction : merely because",
 ])
 def test_running_text_about_jurisdiction_does_not_begin_the_judgment(prose):
     assert body_start(["Held: The appeal fails.", prose]) == 0
+
+
+@pytest.mark.parametrize("heading", [
+    "CIVIL APPELLATE JuR1so1cnoN : Civil Appeal No. 17 of 1951.", "CIVIL APPELLATE JURISDICTION Civil Appeal No. 9676 of 2003.", "ORIGINAL JuRrsDrcnoN : Petition No. 252 of 1956.",
+    "CIVILAPPELLATEJURISDICTION; Civil Appeals Nos. 3 and 4 of 2008.", "CRIMINAL APPELLATE JURISDICTION of 1974. Criminal Appeal Nos. 416-18", "CIVIL APPELLATE WRISDICTION: Civil Appeal No. 1 of 1997.",
+    "ORIGINAL JUR\\sDiCT\\ON :.Criminal Misc. Petition No. 1740", "CIVIL APPELLATE }UR!SDICTION: Cr. A. No. 190 of 1969",
+])
+def test_a_heading_the_scan_has_spoilt_begins_the_judgment(heading):
+    note = "Held: The appeal fails. [488B]"
+    start = body_start([note, f"{heading}\nAppeal by special leave from the judgment of the High Court.\n1. The facts are short."])
+    assert len(note) < start <= len(note) + 1 + heading.index("J" if "J" in heading else "}" if "}" in heading else "WR")
+
+
+@pytest.mark.parametrize("prose", [
+    "ASHOK PAL SINGH v. U.P. JUDICIAL SERVICES ASSOCIATION (Civil Appeal No. 13 of 2010)", "NARAYANAN v. ADJUDICATING OFFICER, SEBI (Civil Appeal Nos. 4112-4113 of 2013)",
+    "NATIONAL UNIVERSITY OF JURIDICAL SCIENCES (Civil Appeal No. 3085 of 2020)", "Special Leave-Revocation-Jurisdiction of Supreme Court. Appeal No. 4", "Madras Law JourfiDI l/6, referred to. Appeal",
+    "HELD : The JUDGMENT under appeal is set aside, Appeal No. 4",
+])
+def test_other_words_in_capitals_do_not_begin_the_judgment(prose):
+    assert body_start([prose, "1. The facts are short. The appellant was convicted by the Sessions Judge."]) == 0
+
+
+def test_a_clean_heading_counts_before_a_spoilt_one():
+    pages = ["Held: The case of 1951 (CIVIL APPELLATE JuR1so1cnoN, Appeal No. 3) is followed.", "CIVIL APPELLATE JURISDICTION: Civil Appeal No. 9.\n1. The facts are short."]
+    assert body_start(pages) == len(pages[0]) + 1 + len("CIVIL ")
+
+
+def test_a_mark_at_the_very_end_belongs_to_the_next_case():
+    """The last page of a judgment in the law report often has the first lines of the next one."""
+    body = "Held: It fails.\nCML APPELLATE JUR1sorcTioN : Civil Appeal No. 44 of 1950.\n" + "The Court considers the grant. " * 40
+    following = "\nCIVIL APPELLATE JURISDICTION : Civil Appeal No. 75 of 1950."
+    assert body_start([body + following]) == body.index("JUR1sorcTioN")
+    assert body_start(["The Court considers the grant. " * 40 + following]) == 0
 
 
 def test_a_high_court_judgment_has_no_headnote(make_settings, count_tokens):
