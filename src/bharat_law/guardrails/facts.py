@@ -58,7 +58,8 @@ _CLAUSE = r"(?:\s?\((?:\d{1,3}[A-Z]?|[a-z]{1,4})\))"
 _LABEL = rf"\d{{1,3}}(?!\d)(?:-?[A-Z]{{1,2}}(?![A-Za-z]))?{_CLAUSE}*"
 _FIRST_LABEL = _LABEL.replace("{1,3}", "{1,6}", 1)  # no Act has so many sections, which is the point: such a number has to be noticed
 _KEYWORD = r"(?:sections?|secs?\.?|ss?(?:\.|(?=\s?\d))|§+|articles?|arts?\.?|u/ss?\.?)(?:\s*(?:nos?\.?|numbers?)(?=\s*\d))?(?:[\s:\u2013-]*|\s*\((?=\d{2,3}[A-Z]?\)))"
-_LISTED = rf"(?:\s*(?:,|/|&|-|\u2013|\band\b|\bor\b|\bto\b|\bread\s+with\b|\br/w\b)){{1,2}}\s*(?!{FIGURE})(?:{_KEYWORD})?{_LABEL}(?!\s*-?\s*{_UNIT})"
+# not "section 187(3), 60, 90 or more days"
+_LISTED = rf"(?:\s*(?:,|/|&|-|\u2013|\band\b|\bor\b|\bto\b|\bread\s+with\b|\br/w\b)){{1,2}}\s*(?!{FIGURE})(?:{_KEYWORD})?{_LABEL}(?!(?:\s*(?:,|or|and|/)\s*(?:\d{{1,3}}|more)){{0,3}}\s*-?\s*{_UNIT})"
 _SECTIONS = re.compile(rf"(?<![\w.'\u2019])(?<!sub-)(?<!sub )(?:{_KEYWORD})(?!{FIGURE}){_FIRST_LABEL}(?:{_LISTED})*", re.IGNORECASE)
 _SPAN = re.compile(rf"((?<![\w.'\u2019])(?:sections?|ss?\.|articles?)\s*\d{{1,3}}[A-Z]{{0,2}})\s*(?:to|-|\u2013)\s*(?=\d{{1,3}}\b(?!\s*-?\s*{_UNIT}))", re.IGNORECASE)  # "sections 101 to 106"
 _ONE_LABEL = re.compile(_FIRST_LABEL, re.IGNORECASE)
@@ -72,9 +73,10 @@ _NO_PARTY = frozenset(_split("the state union india of and others another ors an
                              "this section act code for but as under government govt smt shri mrs private pvt limited ltd company"))
 _WHOSE = re.compile(r"\b(?:the\s+)?(?:state|union|government|govt\.?|republic)\s+of\b.*|\(.*", re.IGNORECASE)  # "State of U.P." is also "State of Uttar Pradesh"
 _CAPITAL = r"[A-Z][\w.-]+(?:\s+[A-Z][\w.-]+)"
+_HOLDS = r"held|ruled|decided|observed|said|stated|found|explained|clarified|laid\s+down|upheld|struck"
 _SHORT = re.compile(rf"\b[Ii]n\s+(?P<a>{_CAPITAL}{{1,3}})\s*,?\s+(?:the\s+)?(?:(?:Supreme|High|Apex)\s+)?(?:[Cc]ourt|[Bb]ench|it\s+was\s+held)\b"
                     rf"|\b(?P<b>{_CAPITAL}{{0,3}})['\u2019]s\s+case\b|\b[Tt]he\s+(?P<c>{_CAPITAL}{{0,3}})\s+(?:case|judge?ment|ruling|decision|verdict)\b"
-                    rf"|\b[Ii]n\s+[Rr]e:?\s+(?P<d>{_CAPITAL}{{0,3}})")
+                    rf"|\b[Ii]n\s+[Rr]e:?\s+(?P<d>{_CAPITAL}{{0,3}})|\b[Cc]ourt\s+in\s+(?P<e>{_CAPITAL}{{1,3}})\s*,?\s+(?:has\s+)?(?:{_HOLDS})\b|\b(?:{_HOLDS})\s+in\s+(?P<f>{_CAPITAL}{{1,3}})")
 _NO_CASE = _NO_PARTY | frozenset(_split("apex bench constitution constitutional indian penal evidence criminal procedure sanhita adhiniyam law commission parliament article chapter part "
                                         "schedule new delhi pradesh nadu bengal jammu kashmir january february march april may june july august september october november "
                                         "december magistrate sessions division full trial landmark"))
@@ -147,7 +149,8 @@ def _amounts(text: str, *, source: bool) -> set[tuple[float, str]]:
     found = {_unit(_value(m["count"]) + (.5 if m["half"] else 0), m["unit"]) for m in _AMOUNT.finditer(text)}
     found |= {(_value(next(filter(None, m.groups()))), "rupee") for m in _MONEY.finditer(text)}
     found |= {_unit(1, m["unit"]) for m in (_ONE if source else _LONG).finditer(text)}
-    found |= {(_value(next(filter(None, m.groups()))), "person") for pattern in ((_GROUP, _PERSONS) if source else (_GROUP,)) for m in pattern.finditer(text)}
+    people = {(_value(next(filter(None, m.groups()))), "person") for pattern in ((_GROUP, _PERSONS) if source else (_GROUP,)) for m in pattern.finditer(text)}
+    found |= {(count, unit) for count, unit in people if source or count > 1}  # "one or more persons" says nothing
     for m in _MULTIPLE.finditer(text):
         found.add((_value(m["count"]) if m["count"] else 3.0 if m["word"].lower() in ("thrice", "triple") else 2.0, "times"))
     for m in _PART.finditer(text):
@@ -168,6 +171,14 @@ def _dates(text: str) -> tuple[set[date], str]:
                 continue
         text = pattern.sub(" ", text)
     return found, text
+
+
+def first_day(text: str) -> tuple[int, ...] | None:
+    """The day, the month or the year with which a text begins: (2024, 7, 1), (2024, 7) or (2024,)."""
+    for pattern in (*_DATES, _MONTH_ONLY):
+        if m := pattern.match(text):
+            return (int(m["year"]), _month(m["month"]), *([int(m["day"])] if "day" in m.groupdict() else []))
+    return (int(m[0]),) if (m := _YEAR.match(text)) else None
 
 
 def read_facts(text: str, *, source: bool = False, code: str | None = None) -> Facts:

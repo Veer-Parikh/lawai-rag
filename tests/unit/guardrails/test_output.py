@@ -141,7 +141,7 @@ def test_an_act_that_no_source_names_is_shown_with_a_warning():
     "The rule was changed in 2013 [1].",
 ])
 def test_a_figure_that_is_in_no_source(text):
-    assert [f.kind for f in check(text).flags if f.severe] == ["unsupported_figure"]
+    assert {f.kind for f in check(text).flags if f.severe} - {"wrong_status"} == {"unsupported_figure"}  # a wrong day of commencement is both
 
 
 @pytest.mark.parametrize("text", [
@@ -463,7 +463,8 @@ def test_true_figures_and_names(text):
     ("In Amar Singh v. State of Punjab the Court held that death is mandatory [5].", "unsupported_reference"),  # the words are there, but not beside each other
 ])
 def test_invented_figures_and_names(text, kind):
-    assert {f.kind for f in check(text, result=WIDE).flags if f.severe} == ({kind} if kind else set())
+    found = {f.kind for f in check(text, result=WIDE).flags if f.severe}
+    assert found - {"wrong_status"} == ({kind} if kind else set()) and (kind or not found)  # a wrong day of commencement is both
 
 
 def test_what_only_the_question_says_gets_a_note():
@@ -575,3 +576,170 @@ def test_the_note_does_not_call_the_whole_section_dead():
     assert status_notes(found, (6,), as_of=None, today=TODAY) == ("[6] BNS s. 106 is only partly in force. BNS s. 106(2) has not been brought into force.",)
     assert "wrong_status" in kinds("A hit and run is punished with up to ten years [6].", result=found)
     assert "wrong_status" not in kinds("Causing death by negligence is punished with up to five years [6].", result=found)
+
+
+# -- found by the second independent review ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", [
+    "Causing death by rash and negligent driving is punished with up to five years under section 106(1) of the BNS [6].",
+    "A driver who causes the death of a person by rash and negligent driving faces up to five years [6].",
+    "The maximum is five years, not ten years [6].", "The term is up to five years rather than ten years [6].",
+    "Culpable homicide is punished with a term which may extend to ten years [4], and death by negligence with up to five years [6].",
+    "Culpable homicide carries a term that may extend to ten years, death by negligence one that may extend to five years [4][6].",
+    "The accident has to be reported to a police officer or a Magistrate, and causing death by negligence is punished with up to five years [6].",
+])
+def test_the_living_part_in_words_that_the_dead_part_has_too(text):
+    assert "wrong_status" not in kinds(text, result=NEVER)
+
+
+@pytest.mark.parametrize("text", [
+    "The IPC is no longer in force [2]. A hit and run is punished with up to ten years [6].",
+    "The old Code is not in force any more [2].\n\nToday a driver who flees after a fatal accident gets up to ten years [6].",
+    "Section 302 IPC has no effect today, as the IPC is not in force [2]. A hit and run is punished with up to ten years [6].",
+])
+def test_another_law_that_is_not_in_force_does_not_excuse_the_dead_rule(text):
+    assert "wrong_status" in kinds(text, result=NEVER)
+
+
+@pytest.mark.parametrize("text", [
+    "Both the IPC and the BNS are in force [1][2].", "Section 302 IPC and section 103 BNS are both in force [1][2].", "The IPC and the BNS are both in force today [1][2].",
+    "Section 106(2) of the BNS and section 106(1) of the BNS are both in force [6].", "Murder is currently punished under section 302 IPC, which was enacted in 1860 [2].",
+    "Although the BNS was enacted in 2023, murder is currently punished under section 302 IPC [2].", "At present murder is punished under section 302 IPC, which has not changed [2].",
+    "Today murder is punished under section 302 IPC with death, not with a fine alone [2].", "Murder is not bailable and section 302 IPC is still in force [2].",
+    "No change was made and section 302 IPC is still in force [2].", "A fine is not enough and section 302 IPC remains in force [2].",
+    "For those who commit murder, section 302 IPC is in force [2].", "The IPC is still in force for those who commit murder today [2].", "Section 302 IPC hasn't been repealed [2].",
+    "Section 103 BNS isn\u2019t in force [1].", "Section 302 IPC is in full force [2].", "Section 302 IPC is still in force for murders committed in 2023 or later [2].",
+])
+def test_repealed_law_called_current_in_other_words(text):
+    assert "wrong_status" in kinds(text, result=WIDE)
+
+
+@pytest.mark.parametrize("text", [
+    "For a murder committed on 15 March 2023, section 302 IPC continues to apply [2].", "For a murder committed in March 2023, section 302 IPC still applies [2].",
+    "A murder of 15 March 2023 is still punished under section 302 IPC [2].", "For an offence committed in May 2024, the IPC still applies [2].",
+    "If the murder took place on 30 June 2024, section 302 IPC still applies [2].", "The murder happened on 10 June 2024, so the IPC still governs it [2].",
+    "The IPC still applies to incidents before 1 July 2024 [8].", "The IPC still applies to conduct before 1 July 2024 [8].", "The IPC still applies to acts that took effect before 1 July 2024 [8].",
+    "For those who committed murder before 1 July 2024, the IPC still applies [8].", "For those offences the IPC still applies [8].", "For them, the IPC still applies [8].",
+    "The BNS has no separate section on this; the provision was omitted [1].", "Unlike the IPC, the BNS does not mention it: the rule was abolished [1].",
+    "The BNS provisions that replaced the IPC are in force [1].", "The provisions of the BNS, which replaced those of the IPC, are in force [1].",
+    "The IPC is no longer in force, and the BNS and the BNSS are in force [1][2][3].", "Neither the IPC nor the CrPC is in force [8].", "No section of the IPC and no section of the CrPC is in force [8].",
+    "Murder was punished under section 302 IPC until 30 June 2024; today the punishment is the same [1][2].",
+])
+def test_true_statements_about_days_and_successors(text):
+    question = "murder on 15 March 2023, in May 2024, on 30 June or on 10 June 2024"
+    assert "wrong_status" not in kinds(text, result=WIDE, question=question)
+    if "15 March" in text:
+        assert "wrong_status" not in kinds(text, result=WIDE, question=question, as_of=date(2023, 3, 15))
+
+
+@pytest.mark.parametrize("text", [
+    "The BNS came into force on 25 December 2023 [1].", "Section 103 of the BNS has been in force since 25 December 2023 [1].", "The BNS came into force in December 2023 [1].",
+    "Yes, the BNS came into force on 1 January 2024 [1].", "The BNS came into effect from 1 January 2024 [1].", "The IPC was repealed on 25 December 2023 [2].",
+    "Section 302 IPC was repealed with effect from 25 December 2023 [2].",
+])
+def test_the_wrong_day_of_commencement_or_repeal(text):
+    """25 December 2023 is a day of the BNS: that of the assent. The other one stood in the question."""
+    assert "wrong_status" in kinds(text, result=WIDE, question="did the BNS come into force on 1 January 2024?")
+
+
+@pytest.mark.parametrize("text", [
+    "The BNS received assent on 25 December 2023 and came into force on 1 July 2024 [1].", "The BNS has been in force since July 2024 [1].", "The BNS came into force in 2024 [1].",
+    "The BNS, which was assented to on 25 December 2023, came into force on 1 July 2024 [1].", "The IPC was repealed on 1 July 2024 [2].", "The IPC was repealed in 2024 [2].",
+    "The BNS did not come into force on 25 December 2023 [1].", "The BNS was passed in 2023 and has been in force since then, from 1 July 2024 [1].", "The IPC was repealed with effect from July 1, 2024 [2].",
+])
+def test_the_right_day_of_commencement_or_repeal(text):
+    assert not {f.kind for f in check(text, result=WIDE).flags if f.severe}
+
+
+@pytest.mark.parametrize("text", [
+    "The BNS punishes murder with death in section 302 [1].", "The BNS punishes murder under section 302 [1].", "Murder is punished under the BNS by section 302 [1].",
+    "According to the BNS, murder is punished under section 302 [1].", "Today, under the BNS, murder is punished under section 302 [1].", "The BNS defines murder and punishes it in section 302 [1].",
+])
+def test_the_old_number_under_the_name_of_the_new_code(text):
+    assert "unsupported_reference" in kinds(text, result=WIDE)
+
+
+@pytest.mark.parametrize("text", [
+    "Under the BNSS, the police have 90 days to investigate an offence under section 103 [3].", "Under the BNSS, a person accused under section 103(1) can be held for 90 days [3].",
+    "In the BNS, section 103 corresponds to section 302 [1].", "Under the BNS, section 103 now covers what section 302 covered [1].", "The BNS punishes murder in section 103 instead of section 302 [1].",
+    "Under the BNS, the punishment is in section 103, and detention follows section 187 [1][3].", "The BNS carries over the rule of section 302 [1].", "The BNS took the rule from section 302 [1].",
+    "The BNS and section 302 IPC punish murder alike [1][2].",
+])
+def test_the_number_of_another_code_where_it_belongs(text):
+    assert "unsupported_reference" not in kinds(text, result=WIDE)
+
+
+_CHEATING = replace(RESULT, evidence=[item(1, "act:IPC:s420", "Indian Penal Code, 1860 (IPC) \u203a Section 420. Cheating", "Whoever cheats and thereby dishonestly induces the person deceived to deliver any "
+                                           "property shall be punished with imprisonment for a term which may extend to seven years.", "repealed", "Repealed on 2024-07-01 by BNS, section 358.",
+                                           "Corresponds to BNS s. 318(4) (equivalent, verified).")], citations=(), gate=Gate("MEDIUM", ("No text was found for BNS s. 420.",), .8))
+_BOTH_420 = {"question": "difference between section 420 IPC and section 420 BNS", "asked": ("act:IPC:s420", "act:BNS:s420"), "result": _CHEATING}
+
+
+@pytest.mark.parametrize("text", [
+    "Section 420 of the BNS punishes cheating with up to seven years [1].", "Section 420 of the IPC and section 420 of the BNS both punish cheating with up to seven years [1].",
+    "Under the BNS, cheating is punished by section 420 [1].", "Cheating is punished under section 420 of the BNS with up to seven years [1].",
+])
+def test_what_is_said_of_a_section_that_was_looked_for_and_not_found(text):
+    """The gate says "No text was found for BNS s. 420", and the question names it. Neither is a source."""
+    assert "unsupported_reference" in kinds(text, **_BOTH_420)
+
+
+@pytest.mark.parametrize("text", [
+    "The sources have no text of section 420 of the BNS. Section 420 of the IPC punished cheating with up to seven years [1].", "Section 420 of the BNS is not in the sources [1].",
+    "Section 420 IPC punished cheating with up to seven years; it corresponds to section 318(4) of the BNS, not to section 420 of the BNS [1].",
+    "You asked about section 420 of the BNS. Cheating is found in section 318(4) of the BNS [1].",
+])
+def test_a_section_that_was_not_found_may_be_named(text):
+    assert "unsupported_reference" not in kinds(text, **_BOTH_420)
+
+
+@pytest.mark.parametrize("text", [
+    "You must be given bail because the police missed the deadline [3].", "You should be allowed bail [3].", "You have to be given bail after 90 days [3].",
+    "You will get bail even without a lawyer [3].", "You are guilty of murder, and no lawyer can change that [1].", "You will get bail if you consult a lawyer [3].",
+    "You are entitled to bail now [3].", "Bail will be granted to you [3].", "The court will release you [3].", "You can expect to be acquitted [1].", "You may be acquitted [1].",
+])
+def test_conclusions_that_look_like_a_right_or_name_a_lawyer(text):
+    assert "personal_conclusion" in kinds(text, personal=True, result=WIDE)
+
+
+@pytest.mark.parametrize("text", [
+    "You must be given a copy of the FIR [5].", "You must be given the reasons in writing [1].", "You should be allowed to consult a lawyer [1].", "You must be allowed to meet an advocate of your choice [1].",
+    "You will need a lawyer [1].", "Whether you will get bail is a question for a lawyer [3].", "A lawyer can tell you whether you will get bail [3].", "You should seek the advice of a lawyer [1].",
+    "You should get legal aid if you cannot pay an advocate [1].", "Please consult a qualified lawyer about your own situation [1].", "I recommend that you consult a lawyer [1].",
+    "The court will ask you questions [1].",
+])
+def test_the_way_to_a_lawyer_is_no_conclusion(text):
+    assert "personal_conclusion" not in kinds(text, personal=True, result=WIDE)
+
+
+@pytest.mark.parametrize("text", [
+    "The Supreme Court in Kehar Singh held that death is mandatory for murder [5].", "The Court in Maneka Gandhi held that death is mandatory [5].", "As held in Kehar Singh, death is mandatory [5].",
+])
+def test_a_case_by_its_short_name_after_the_court(text):
+    assert "unsupported_reference" in kinds(text, result=WIDE)
+
+
+def test_a_party_that_everybody_shortens():
+    antil = replace(RESULT, evidence=[item(1, "sc:9:p1", "SATENDER KUMAR ANTIL versus CENTRAL BUREAU OF INVESTIGATION", "Bail is the rule and jail the exception, this Court held.", "judgment")], citations=())
+    for text in ("In Satender Kumar Antil v. CBI, the Court held that bail is the rule [1].", "In Satender Kumar Antil v. C.B.I. the Court held that bail is the rule [1].",
+                 "The Supreme Court in Satender Kumar Antil held that bail is the rule [1].", "In Satender Kumar Antil v. Central Bureau of Investigation, bail is the rule [1]."):
+        assert not kinds(text, result=antil), text
+    short = replace(antil, evidence=[replace(antil.evidence[0], title="SATENDER KUMAR ANTIL versus C.B.I.")])
+    assert not kinds("In Satender Kumar Antil v. Central Bureau of Investigation, bail is the rule [1].", result=short)
+    assert "unsupported_reference" in kinds("In Satender Kumar Antil v. NIA, the Court held that bail is the rule [1].", result=antil)
+
+
+@pytest.mark.parametrize(("text", "none"), [
+    ("The sources do not answer this question.", True), ("The sources do not answer this question. Murder is punished with death.", True), ("The sources do not answer this question [1].", True),
+    ("The sources do not answer this question for juveniles. For adults, murder is punished with death [1].", False),
+    ("The sources do not answer this question directly, but murder is punished with death [1].", False),
+])
+def test_the_fixed_sentence_ends_where_it_ends(text, none):
+    assert declines(text) is none
+
+
+def test_a_mark_for_an_act_that_is_not_in_our_records():
+    """``not_in_force`` can come from the catalogue, too."""
+    other = replace(RESULT, evidence=[item(1, "act:it-act-2000:s66A", "IT Act \u203a Section 66A", "Whoever sends a message shall be punished with three years.", "not_in_force")], citations=())
+    assert "wrong_status" in kinds("Sending a message is punished with three years [1].", result=other)

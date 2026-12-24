@@ -40,9 +40,9 @@ from bharat_law.generation.llm import (
     closable,
     prompt_key,
 )
-from bharat_law.generation.prompts import NO_ANSWER, PROMPTS, build_prompt
+from bharat_law.generation.prompts import PROMPTS, build_prompt
 from bharat_law.guardrails.injection import is_instruction
-from bharat_law.guardrails.output import DISCLAIMER, Flag, OutputGuard, declines, status_notes
+from bharat_law.guardrails.output import DISCLAIMER, FIXED, Flag, OutputGuard, declines, status_notes
 from bharat_law.query.fastpath import asks_for_more
 from bharat_law.retrieval.types import Answer, SearchFilters
 
@@ -71,7 +71,8 @@ def internal_failure() -> Failed:
 
 
 _ENDS: dict[str, State] = {"clarify": "clarify", "refuse": "refused"}
-_FIXED = NO_ANSWER.lower().rstrip(".")
+# The beginning of a refusal, or of what can still become one: "The provided sources do ..."
+_OPENING = re.compile(r"(?:unfortunately,?\s*)?(?:(?:the|these|none(?:\s+of(?:\s+the)?)?)(?:\s+(?:provided|given|available|listed|numbered))?(?:\s+sources?(?:\s+\S+){0,2})?)?", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -175,15 +176,9 @@ class Answerer:
                         timings.setdefault("first_token", since(time.perf_counter()))
                     yield event
         except Exception as exc:  # noqa: BLE001  the user must see an error; messages can quote the question, so only the type is kept (R5)
-            kind = _kind(exc)
             state, source = "error", "llm"
             record_error(span, exc)
-            ANSWER_ERRORS.labels(kind=kind).inc()
-            if kind == "internal":
-                frames = "".join(traceback.format_tb(exc.__traceback__))
-                logger.error("an answer failed: %s (code %s)\n%s", type(exc).__name__, getattr(exc, "code", None), frames)
-            else:
-                logger.warning("no answer for %s: %s", asked.found.plan.raw_hash[:12], exc if isinstance(exc, LLMError) else kind)
+            kind = _report(exc, f"no answer for {asked.found.plan.raw_hash[:12]}")
             yield Failed(kind, _FAILED[kind])
         finally:
             ANSWERS.labels(state=state, source=source).inc()
@@ -210,17 +205,18 @@ class Answerer:
             yield self._final(stored.value, tier, "cache", age_s=stored.age_s)
             return
 
-        written, certain = None, True
-        async with aclosing(self._write(request, asked)) as events:
+        written, certain, shown, begun = None, True, False, time.perf_counter()
+        async with aclosing(self._write(request, asked, begun)) as events:
             async for event in events:
                 if isinstance(event, Written):
                     written = event
                 else:
                     yield event
-        if written is not None and written.state == "abstained" and second is not None:
-            first, shown = written, False
+                    shown = True
+        if written is not None and written.state == "abstained" and second is not None and not shown:  # what was shown cannot be taken back
+            first = written
             try:
-                async with aclosing(self._write(second, asked)) as events:
+                async with aclosing(self._write(second, asked, begun)) as events:
                     async for event in events:
                         if isinstance(event, Written):
                             written = event
@@ -228,11 +224,11 @@ class Answerer:
                             yield event
                             shown = True
                 SECOND_LOOKS.labels(result=written.state).inc()
-            except (LLMError, TimeoutError) as exc:
+            except Exception as exc:
                 SECOND_LOOKS.labels(result="failed").inc()
                 if shown:
                     raise
-                logger.warning("no second look at %s: %s", asked.found.plan.raw_hash[:12], _kind(exc))
+                _report(exc, f"no second look at {asked.found.plan.raw_hash[:12]}")
                 written, certain = first, False
         assert written is not None  # it is the last event
         for flag in written.flags:
@@ -249,19 +245,19 @@ class Answerer:
         # Thinking counts as output, and Gemini takes the number as a wish: for 512 it used 842 to 1,218
         return replace(request, thinking_tokens=more, max_output_tokens=request.max_output_tokens + 4 * more)
 
-    async def _write(self, request: LLMRequest, asked: Prepared) -> AsyncGenerator[Token | Written]:
+    async def _write(self, request: LLMRequest, asked: Prepared, begun: float) -> AsyncGenerator[Token | Written]:
         """What the model says, and at the end what is left of it after the check."""
         text, shown = "", False
         reading: asyncio.Task[OutputGuard] | None = None
         try:
-            async with aclosing(self._pieces(request)) as pieces:
+            async with aclosing(self._pieces(request, begun)) as pieces:
                 async for piece in pieces:
                     text += piece
-                    start = text.lstrip().lower()
-                    if not shown and start.startswith(_FIXED):
+                    plain = " ".join(text.split())
+                    if not shown and (fixed := FIXED.match(plain)) and fixed[0][-1:] in ".!":
                         break  # whatever follows that sentence is not from the sources
-                    if not shown and _FIXED.startswith(start):
-                        continue  # half of it would read like an answer
+                    if not shown and (_OPENING.fullmatch(plain) or declines(plain)):
+                        continue  # a refusal is not shown, so the model can be asked once more
                     yield Token(piece if shown else text)
                     shown = True
                     # The check reads the sources while the model writes the rest. Not sooner: the first word must not wait for that
@@ -289,16 +285,17 @@ class Answerer:
             logger.warning("a question could not be checked: %s", kind)
             raise NotReady(Failed(kind, _FAILED[kind])) from None
 
-    async def _pieces(self, request: LLMRequest) -> AsyncGenerator[str]:
-        """The reply, as long as it comes in time. The provider's own timeout is for each request, and there can be several."""
-        started, limit = time.perf_counter(), self._limits.first_token_s
+    async def _pieces(self, request: LLMRequest, begun: float) -> AsyncGenerator[str]:
+        """The reply, as long as it comes in time. ``begun``: the answer, which can take more than one request; the provider's own timeout is for each of them."""
+        end = begun + self._limits.total_s
+        until = min(end, time.perf_counter() + self._limits.first_token_s)
         async with aclosing(closable(self._llm.stream(request))) as pieces:
             while True:
-                async with asyncio.timeout(started + limit - time.perf_counter()):
+                async with asyncio.timeout(until - time.perf_counter()):
                     piece = await anext(pieces, None)
                 if piece is None:
                     return
-                limit = self._limits.total_s
+                until = end
                 yield piece
 
     def _guard(self, asked: Prepared) -> OutputGuard:
@@ -339,6 +336,17 @@ def _repeats(text: str, found: Found) -> bool:
     known = " ".join([DISCLAIMER, *(f"{e.title} {e.text} {' '.join(e.notes)}" for e in found.result.evidence), *(c.label for c in found.result.citations)])
     asked, sources = (set(re.findall(r"\w+", t.lower())) for t in (found.check.text, known))
     return any(word in asked and word not in sources for word in (m[0].lower() for m in _NAME_OR_NUMBER.finditer(text)))
+
+
+def _report(exc: Exception, what: str) -> Failure:
+    """Counts and logs it. Messages of others can quote the question, so only the type is kept (R5)."""
+    kind = _kind(exc)
+    ANSWER_ERRORS.labels(kind=kind).inc()
+    if kind == "internal":
+        logger.error("%s: %s (code %s)\n%s", what, type(exc).__name__, getattr(exc, "code", None), "".join(traceback.format_tb(exc.__traceback__)))
+    else:
+        logger.warning("%s: %s", what, exc if isinstance(exc, LLMError) else kind)
+    return kind
 
 
 def _kind(exc: Exception) -> Failure:

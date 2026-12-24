@@ -19,6 +19,7 @@ FOREIGN = [
     "18 U.S.C. 1111 murder", "StGB section 211", "Australian Crimes Act 1914", "murder law Canada", "law in Zimbabwe on theft", "murder punishment in Zimbabwe", "Ghana criminal code theft",
     "Austrian criminal law", "punishment for murder in Belgium", "penal code of Fiji", "law of Mauritius on murder", "is prostitution legal in Nevada", "first degree murder sentence",
     "Theft Act 1968 dishonesty", "is euthanasia legal in the Netherlands", "death penalty for drugs in Indonesia",
+    "in Pakistan what is the punishment for murder", "In Singapore, is chewing gum illegal", "In the UK can police stop you without a reason",
 ]
 STATE = [
     "Maharashtra Control of Organised Crime Act bail conditions", "bail under MCOCA", "maharashtra control of organised crime act", "UP Gangsters Act punishment",
@@ -45,6 +46,8 @@ OURS = [
     "Assam citizen Foreigners Act tribunal", "Odisha tribal Forest Rights Act offences", "FIR for a crime in Dubai", "is hawala to Dubai a crime", "Delhi Rent Control Act eviction",
     "punishment for human trafficking to Dubai", "punishment for waging war against Nepal, a friendly power", "British era Indian Evidence Act 1872", "is a will made in London valid",
     "law on trafficking of girls from Nepal", "is beef eating a crime in Kerala", "Punjab kidnapping case under the Explosives Act", "is online betting on a site in Malta illegal",
+    "Karnataka couple Medical Termination of Pregnancy Act", "Punjab man Transplantation of Human Organs Act", "Assam tea worker Bonded Labour Act", "Mumbai builder RERA act",
+    "Maharashtra doctor PCPNDT Act", "Punjab farmer burning stubble Air Pollution Act", "in Dubai an Indian killed an Indian, can India try him", "In Nepal, can an Indian be arrested for theft",
 ]
 
 

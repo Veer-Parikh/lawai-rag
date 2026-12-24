@@ -60,7 +60,8 @@ def never_in_force(item: Evidence, text: str) -> list[tuple[int, int]]:
         return []
     code, section = _section(item.anchor)
     base = base_section(section)
-    spans = [span for label in ACTS[code].not_in_force if base_section(label) == base and (span := clause_span(text, label.removeprefix(base)))]
+    dead = ACTS[code].not_in_force if code in ACTS else ()
+    spans = [span for label in dead if base_section(label) == base and (span := clause_span(text, label.removeprefix(base)))]
     return sorted(spans) or ([(0, len(text))] if item.status == "not_in_force" else [])
 
 

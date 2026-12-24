@@ -4,7 +4,7 @@
 
 The text of a question and its answer is kept only if the researcher shares it (rule R5). Without it a report can be looked at, but not become a case. The
 file of cases only grows (rule R12): Phase 10 reads it into a versioned dataset, one JSON object between two "\\n". The database decides what a case is and keeps
-a copy; what is missing in the file is added with the next one.
+a copy; what is missing or was cut off in the file is written with the next one. A line that somebody changed is an error, not a new case.
 """
 from __future__ import annotations
 
@@ -12,12 +12,16 @@ import json
 import os
 import secrets
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+
+from bharat_law.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 Kind = Literal["helpful", "wrong_source", "stale_status", "missing_authority", "poor_explanation"]
 Status = Literal["open", "confirmed", "dismissed", "promoted"]
@@ -165,8 +169,8 @@ class FeedbackStore:
 
     def promote(self, item_id: int, *, by: str) -> dict[str, Any]:
         """Append the report to the reviewed cases."""
-        self._read_cases()  # a damaged file is noticed before the decision
         with self._open(write=True) as db:
+            self._read_cases(self._decided(db))  # a damaged file is noticed before the decision
             item = self._undecided(db, item_id)
             if item.status != "confirmed":
                 raise ValueError("confirm the problem before it becomes an evaluation case")
@@ -183,25 +187,37 @@ class FeedbackStore:
             db.execute("UPDATE feedback SET status = 'promoted', case_id = ?, case_json = ?, resolved_by = ?, resolved_at = ? WHERE id = ?",
                        (case_id, json.dumps(case, ensure_ascii=False), by, _now(), item_id))
         with self._open(write=True) as db:  # one writer at a time for the file, too
-            written = self._read_cases()
-            decided = db.execute("SELECT case_id, case_json FROM feedback WHERE status = 'promoted' ORDER BY resolved_at, id").fetchall()
-            self._append([line for known_id, line in decided if known_id not in written])
+            decided = self._decided(db)
+            written, cut_off = self._read_cases(decided)
+            if cut_off:
+                logger.warning("the last line of %s was cut off and is written again", self._cases.name)
+                os.truncate(self._cases, self._cases.stat().st_size - cut_off)
+            self._append([line for case_id, line in decided.items() if case_id not in written])
         return case
 
-    def _read_cases(self) -> set[str]:
-        """The ids of the cases in the file."""
+    @staticmethod
+    def _decided(db: sqlite3.Connection) -> dict[str, str]:
+        """The lines of the cases that this database knows."""
+        return dict(db.execute("SELECT case_id, case_json FROM feedback WHERE status = 'promoted' ORDER BY resolved_at, id").fetchall())
+
+    def _read_cases(self, decided: Mapping[str, str]) -> tuple[set[str], int]:
+        """The ids of the cases in the file, and the length of a last line that was cut off (the disk was full, the program was stopped)."""
         if not self._cases.exists():
-            return set()
-        *lines, rest = self._cases.read_text(encoding="utf-8").split("\n")  # not ``splitlines``: a question can contain U+2028
+            return set(), 0
+        *lines, rest = self._cases.read_bytes().split(b"\n")  # not ``splitlines``: a question can contain U+2028
         found = set()
-        for number, line in enumerate([*lines, *([rest] if rest else [])], 1):
+        for number, line in enumerate(lines, 1):
             try:
-                found.add(str(json.loads(line)["id"]))
-            except (ValueError, TypeError, KeyError):
+                case = json.loads(line.decode("utf-8"))
+                case_id = str(case["id"])
+            except (ValueError, TypeError, KeyError):  # a wrong encoding is a ValueError, too
                 raise CasesDamaged(f"line {number} of {self._cases.name} is not a case") from None
-        if rest:
+            if case_id in decided and case != json.loads(decided[case_id]):
+                raise CasesDamaged(f"line {number} of {self._cases.name} is not the case that was decided: cases do not change")
+            found.add(case_id)
+        if rest and not any(line.encode().startswith(rest) for case_id, line in decided.items() if case_id not in found):
             raise CasesDamaged(f"line {len(lines) + 1} of {self._cases.name} has no end")
-        return found
+        return found, len(rest)
 
     def _append(self, lines: Sequence[str]) -> None:
         with self._cases.open("a", encoding="utf-8", newline="\n") as file:

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 
 import pytest
 
@@ -121,3 +123,67 @@ def test_praise_is_not_reviewed_and_unknown_items_are_told(store):
             store.resolve(item, status="confirmed", by="Admin")
     with pytest.raises(ValueError):
         store.add(report("rude"))
+
+
+# -- the file of cases, found by an independent review ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("question", ["Is IPC 302 still in force?", "\u0915\u094d\u092f\u093e \u0927\u093e\u0930\u093e 302?"])
+def test_a_line_that_was_cut_off_is_written_again(store, tmp_path, monkeypatch, question):
+    """The disk was full in the middle of a line. The next case must not wait for somebody who repairs the file."""
+    path = tmp_path / "state" / "reviewed_cases.jsonl"
+    store.promote(confirmed(store, question="First").id, by="Admin")
+    with monkeypatch.context() as patch:
+        def cut_off(self, lines):
+            whole = "".join(lines).encode()
+            with path.open("ab") as file:
+                file.write(whole[:whole.index(b'"question"') + 14])  # in the middle of a letter of three bytes
+            raise OSError("disk full")
+        patch.setattr(FeedbackStore, "_append", cut_off)
+        with pytest.raises(OSError):
+            store.promote(confirmed(store, question=question).id, by="Admin")
+    store.promote(confirmed(store, question="Third").id, by="Admin")
+    assert [c["question"] for c in cases(tmp_path)] == ["First", question, "Third"]
+
+
+@pytest.mark.parametrize("content", [b'{"id": "review-x", "question": "\x93Is it\x94"}\n', '{"id": "review-x"}\n'.encode("utf-16"), b'\xef\xbb\xbf{"id": "review-x"}\n'])
+def test_a_file_in_another_encoding_is_damaged_and_no_decision_of_the_reviewer(store, tmp_path, content):
+    path = tmp_path / "state" / "reviewed_cases.jsonl"
+    path.write_bytes(content)
+    with pytest.raises(CasesDamaged):
+        store.promote(confirmed(store).id, by="Admin")
+    assert path.read_bytes() == content and store.get(1).status == "confirmed"
+
+
+def test_a_case_that_somebody_changed_in_the_file_is_noticed(store, tmp_path):
+    path = tmp_path / "state" / "reviewed_cases.jsonl"
+    store.promote(confirmed(store).id, by="Admin")
+    path.write_bytes(path.read_bytes().replace(b"act:BNS:s103", b"act:BNS:s999"))
+    with pytest.raises(CasesDamaged, match="line 1"):
+        store.promote(confirmed(store).id, by="Admin")
+    assert store.get(2).status == "confirmed"
+
+
+def test_other_line_ends_are_no_change(store, tmp_path):
+    path = tmp_path / "state" / "reviewed_cases.jsonl"
+    store.promote(confirmed(store).id, by="Admin")
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    store.promote(confirmed(store).id, by="Admin")
+    assert len(cases(tmp_path)) == 2
+
+
+def test_two_administrators_do_not_write_a_case_twice(store, tmp_path, monkeypatch):
+    """While one of them writes the file, the other one waits."""
+    first, second = confirmed(store).id, confirmed(store).id
+    other, append, waiting = FeedbackStore(tmp_path / "state" / "feedback.sqlite3", cases=tmp_path / "state" / "reviewed_cases.jsonl"), FeedbackStore._append, []
+
+    def slowly(self, lines):
+        if self is store:
+            waiting.append(threading.Thread(target=other.promote, args=(second,), kwargs={"by": "B"}))
+            waiting[0].start()
+            time.sleep(.2)
+        append(self, lines)
+    monkeypatch.setattr(FeedbackStore, "_append", slowly)
+    store.promote(first, by="A")
+    waiting[0].join(5)
+    assert len(cases(tmp_path)) == 2 == len({c["id"] for c in cases(tmp_path)})

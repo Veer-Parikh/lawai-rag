@@ -204,8 +204,9 @@ class Looks(Pieces):
 
     async def stream(self, req):
         self.script = self.scripts.pop(0)
-        async for piece in super().stream(req):
-            yield piece
+        async with aclosing(super().stream(req)) as pieces:
+            async for piece in pieces:
+                yield piece
 
 
 async def test_a_model_that_declines_is_asked_once_more_with_time_to_think(make):
@@ -225,8 +226,58 @@ async def test_two_refusals_are_an_abstention(make):
     assert final.state == "abstained" and len(llm.requests) == 2
 
 
-async def test_the_second_answer_is_checked_like_the_first(make):
+async def test_the_second_answer_is_checked_like_the_first(make, store):
+    before = count("bl_second_looks_total", result="withheld")
     assert (await ask(make(llm=Looks((NO_ANSWER,), (WRONG,)))[0]))[-1].state == "withheld"
+    assert count("bl_second_looks_total", result="withheld") == before + 1 and not store._client.data
+
+
+@pytest.mark.parametrize("pieces", [
+    ("The sources do not contain ", "any information on this."), ("The provided sources", " do not say anything about it."), ("None of the sources ", "answers this. ", "The sources do not mention it."),
+])
+async def test_a_refusal_in_other_words_is_not_shown_and_asked_again(make, pieces):
+    answerer, llm = make(llm=Looks(pieces, (GOOD,)))
+    _, *tokens, final = await ask(answerer)
+    assert (final.state, final.text) == ("answered", GOOD) and "".join(t.text for t in tokens) == GOOD and len(llm.requests) == 2
+
+
+async def test_two_drafts_are_never_joined(make):
+    """What was shown cannot be taken back, so after it nobody is asked again."""
+    answerer, llm = make(llm=Looks(("Murder is punished with a fine only. ", "The sources do not give more."), (GOOD,)))
+    _, *tokens, final = await ask(answerer)
+    assert final.state == "abstained" and len(llm.requests) == 1 and GOOD not in "".join(t.text for t in tokens)
+
+
+async def test_a_part_of_an_answer_is_an_answer(make):
+    text = "The sources do not answer this question for juveniles. For adults, murder is punished with death [1]."
+    answerer, llm = make(llm=Pieces(text[:41], text[41:70], text[70:]))
+    _, *tokens, final = await ask(answerer)
+    assert (final.state, final.text) == ("answered", text) and "".join(t.text for t in tokens) == text and len(llm.requests) == 1
+
+
+@pytest.mark.parametrize("said", [(5.0, GOOD), (ValueError("400 INVALID_ARGUMENT"),)], ids=["too slow", "not one of ours"])
+async def test_a_second_look_can_go_wrong_in_every_way(make, store, caplog, said):
+    before, errors = count("bl_second_looks_total", result="failed"), count("bl_answer_errors_total", kind="internal")
+    answerer, llm = make(llm=Looks((NO_ANSWER,), said), answer={"first_token_s": .05})
+    _, final = await asyncio.wait_for(ask(answerer), 2)
+    assert final.state == "abstained" and count("bl_second_looks_total", result="failed") == before + 1 and llm.closed == 2 and not store._client.data
+    if isinstance(said[0], ValueError):  # that is our own mistake, and somebody has to hear of it (R6)
+        assert count("bl_answer_errors_total", kind="internal") == errors + 1 and "ValueError" in caplog.text and "INVALID_ARGUMENT" not in caplog.text
+
+
+async def test_both_looks_together_have_the_time_of_one_answer(make):
+    answerer, llm = make(llm=Looks((.5, NO_ANSWER), ("Murder ", .3, "is ", .4, "punished with death [1].")), answer={"first_token_s": .9, "total_s": 1.0})
+    events = await asyncio.wait_for(ask(answerer), 4)
+    assert isinstance(events[-1], Failed) and events[-1].kind == "timeout" and llm.closed == 2
+
+
+async def test_who_leaves_during_the_second_look_stops_it(make, store):
+    answerer, llm = make(llm=Looks((NO_ANSWER,), ("Murder ", "is ", 5.0, "punished")))
+    async with aclosing(answerer.events(await answerer.prepare(QUESTION))) as events:
+        async for event in events:
+            if isinstance(event, Token):
+                break
+    assert llm.closed == 2 and not store._client.data
 
 
 @pytest.mark.parametrize("error", [LLMBusy("wait"), LLMUnavailable("503"), DailyBudgetExceeded("200"), LLMIncomplete("MAX_TOKENS")])
@@ -252,7 +303,7 @@ async def test_when_there_is_no_second_look(make, settings):
 async def test_an_answer_that_begins_with_what_is_missing_is_read_to_its_end(make):
     answerer, _ = make(llm=Pieces("The sources do not", " answer whether bail is granted, but murder ", "is punished with death or imprisonment for life [1]."))
     _, *tokens, final = await ask(answerer)
-    assert final.state == "answered" and len(tokens) == 2 and tokens[0].text.startswith("The sources do not answer whether")
+    assert final.state == "answered" and [t.text for t in tokens] == [final.text]  # nothing before the first source: it could still be a refusal
 
 
 async def test_words_that_only_begin_like_it_are_shown(make):

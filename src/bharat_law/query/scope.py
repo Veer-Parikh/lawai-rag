@@ -40,6 +40,7 @@ _THEIR_LAW = re.compile(
 _THERE = re.compile(
     rf"\b(?:punish\w*|penalt(?:y|ies)|sentenced?|legal(?!\s+notice)|illegal|bail|jail|prison|allowed|banned|manslaughter|{_LAW})(?:\s+(?:{_LINK}|{_CRIME}))*\s+(?:in|of)\s+(?:the\s+)?{_COUNTRY}(?!\w)"
     rf"|\b(?:is|are|was)\s[^?.;]{{1,60}}?\b(?:crimes?|offen[cs]es?)\s+in\s+(?:the\s+)?{_COUNTRY}(?!\w)"
+    rf"|^\W*in\s+(?:the\s+)?{_COUNTRY}\s*,?\s+(?:what|which|how|is|are|can|does|do)\b"
     rf"|\b(?:does|do|did)\s+(?:the\s+)?{_COUNTRY}\s+(?:have|allow|permit|punish|ban)\b"
     rf"|(?:^|\b(?:and|so)\s+)(?:can|may)\s+(?:you|one|people)\s+(?:[\w-]+\s+){{1,5}}in\s+(?:the\s+)?{_COUNTRY}\W*$|\bwhat\s+happens\s+to\s+(?:[\w-]+\s+){{1,3}}in\s+(?:the\s+)?{_COUNTRY}\W*$",
     re.IGNORECASE)
@@ -61,7 +62,9 @@ _CENTRAL = re.compile(r"\b(?:special\s+marriage|hindu\s+(?:marriage|succession|a
                       r"|public\s+gambling|foreigners|citizenship|forest\s+(?:rights|conservation)|indian\s+forest|special\s+powers|explosives|representation\s+of\s+the\s+people|passports?"
                       r"|wild\s*life(?:\s+\(?protection\)?)?|environment(?:\s+\(?protection\)?)?|contempt\s+of\s+courts|companies|income[- ]tax|customs|prisons?|police|right\s+to\s+information|rti|consumer\s+protection"
                       r"|registration\s+of\s+births\s+and\s+deaths|transfer\s+of\s+property|land\s+acquisition|national\s+security|nia|national\s+investigation\s+agency|epidemic\s+diseases|disaster\s+management"
-                      r"|cruelty\s+to\s+animals|drugs\s+and\s+cosmetics|food\s+safety(?:\s+and\s+standards)?|copyright|cinematograph|telegraph|railways?|limitation|specific\s+relief|contract)\s+$", re.IGNORECASE)
+                      r"|cruelty\s+to\s+animals|drugs\s+and\s+cosmetics|food\s+safety(?:\s+and\s+standards)?|copyright|cinematograph|telegraph|railways?|limitation|specific\s+relief|contract"
+                      r"|medical\s+termination\s+of\s+pregnancy|mtp|human\s+organs(?:\s+and\s+tissues)?|bonded\s+labou?r(?:\s+system)?(?:\s+\(?abolition\)?)?|child\s+labou?r|air\s+pollution|(?:control\s+of\s+)?pollution\)?"
+                      r"|rera|real\s+estate|pc-?pndt|pndt|manual\s+scavengers?|maternity\s+benefit|minimum\s+wages|motor\s+vehicles)\s+$", re.IGNORECASE)
 _KNOWN_STATE_ACT = re.compile(
     r"\b(?:mcoca|kcoca|upcoca|gujctoc|gujcoca|mpda|kaapa|mpid|(?:goondas?|gangsters?)\s+act|abkari\s+act|delhi\s+excise\s+act|ranbir\s+penal\s+code|state\s+amendments?"
     r"|(?:jammu\s+(?:and|&)\s+kashmir|j\s?&\s?k)\s+(?:public\s+safety\s+act|psa)|uttarakhand\s+(?:uniform\s+civil\s+code|ucc))\b", re.IGNORECASE)
