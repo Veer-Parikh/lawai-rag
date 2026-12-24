@@ -13,7 +13,7 @@ cd frontend-next; npm run typecheck; npm run lint; npm test; npm run build
 ```
 
 Markers: `infra` (needs the compose stack), `network` (needs the internet), `slow`. The default
-`addopts` deselect `infra` and `network`. `legacy/` is never collected.
+`addopts` deselect `infra` and `network`.
 
 ## How the suite is isolated
 
@@ -55,4 +55,4 @@ Markers: `infra` (needs the compose stack), `network` (needs the internet), `slo
 
 - `pytest`: 104 passed, 6 deselected. `pytest -m infra`: 6 passed with the stack up.
 - `ruff check src tests` and `mypy`: clean.
-- The legacy evaluation runner is in `legacy/evals/`; the golden set and its runner are Phase 10.
+- The golden set and its runner are Phase 10.

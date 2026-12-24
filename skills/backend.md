@@ -4,7 +4,7 @@
 
 Keep FastAPI as the initial API boundary while the retrieval and ingestion
 internals evolve. Public endpoints should expose typed schemas and explicit
-evidence status, not provider-specific Pinecone objects.
+evidence status, not objects of a provider (Qdrant, Redis, Gemini).
 
 ## Core contracts
 
@@ -47,9 +47,7 @@ Every answer-capable request and response should be traceable to:
 ## Observability
 
 Use correlated OpenTelemetry-compatible spans and metrics for request,
-ingestion, retrieval, LLM, citation validation, and failure paths. Retain the
-existing JSONL logger only as a compatibility or local fallback, not as the
-sole production observability layer.
+ingestion, retrieval, LLM, citation validation, and failure paths.
 
 At minimum record latency, tokens, cost estimate, error type, index/config
 versions, retrieval stage, citation warnings, and abstention reason without

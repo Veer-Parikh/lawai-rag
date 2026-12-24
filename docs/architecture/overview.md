@@ -44,7 +44,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 - `acts.py`: hand-curated registry of the six Acts (BNS, BNSS, BSA, IPC, CrPC, IEA) with assent,
   commencement instrument, repeal and not-in-force provisions. Drives status and timelines.
 - `catalog_builder.py` → `catalog.py` / `store.py`: one versioned document per Act built from the India Code
-  copy in the document registry (`indiacode:<CODE>`, falling back to the legacy corpus path), split into
+  copy in the document registry (`indiacode:<CODE>`, falling back to the file at `data_dir / act.pdf_path`), split into
   sections by `provisions.py`. Stored in `state_dir/catalog.sqlite3`.
 - `crosswalk.py`: old↔new correspondences (`equivalent|modified|omitted|new`), seeded from
   `legal/data/crosswalk.json` (1,496 rows, built by `sources/crosswalk_tables.py`) into SQLite; admins

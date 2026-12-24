@@ -1,4 +1,4 @@
-"""Ported from legacy/tests/unit/test_change_watch.py, test_refresh.py and test_source_registry.py."""
+"""The change watch: what counts as a change, what is recorded, and which sources are watched."""
 from datetime import date
 
 import httpx

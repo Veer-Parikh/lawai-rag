@@ -12,6 +12,6 @@ Start at [`AGENTS.md`](../AGENTS.md), the rulebook for every assistant, then rea
 - **Runbooks:** [first run](runbooks/first-run.md)
 - **Plans:** [plans index](plans/README.md)
 - **Learn notes:** [observability](learn/observability.md) · [data and provenance](learn/data-and-provenance.md) · [chunking](learn/chunking.md) · [embeddings and indexing](learn/embeddings-and-indexing.md)
-- **Evals:** legacy [evaluation sets](../legacy/evals/README.md); the golden set arrives in Phase 10
+- **Evals:** the golden set arrives in Phase 10; [two cases from before the revamp](data/eval-cases-before-the-revamp.json) wait for it, and so do the reviewed reports of researchers (`state_dir/reviewed_cases.jsonl`)
 - **Audits:** [audit index](audits/README.md)
 - **Memory:** [how memory works](../memory/README.md) · [changelog](../memory/changelog/)

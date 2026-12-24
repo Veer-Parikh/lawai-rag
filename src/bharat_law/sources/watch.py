@@ -1,4 +1,4 @@
-"""Watch official sources for changes and keep a change log (ported from legacy/ingestion/change_watch.py).
+"""Watch official sources for changes and keep a change log.
 
 A check fetches each watched page with the polite client, fingerprints its meaningful text and records an
 outcome: ``new`` (first successful fetch), ``changed``, ``unchanged`` or ``failed``. The log feeds the public

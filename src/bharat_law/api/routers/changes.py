@@ -1,4 +1,4 @@
-"""Change feed for researchers, source watch for administrators (ported from legacy/api/routers/changes.py)."""
+"""Change feed for researchers, source watch for administrators."""
 from __future__ import annotations
 
 import asyncio
