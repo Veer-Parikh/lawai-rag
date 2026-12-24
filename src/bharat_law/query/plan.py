@@ -47,6 +47,7 @@ _OUT_OF_SCOPE = f"This does not look like a question about Indian law. {_COVERED
 _OTHER_LAW = {"foreign": f"This is about the law of another country. {_COVERED}", "state": f"This is about an Act of a State. {_COVERED}"}
 _NOT_COVERED = {"foreign": "The law of other countries is not covered: this is about Indian law only.",
                 "state": "Acts of a State are not covered: this is about central law only."}
+_INDIA = re.compile(r"\bindian?s?\b|\blaw\s+commission\b", re.IGNORECASE)
 _ADVICE = "This is general information about the law, not legal advice on your case. For that, please ask a lawyer."
 
 
@@ -92,6 +93,9 @@ class Planner:
                 draft.doubts += [_NOT_COVERED[other.kind]] if other else []
             if intent == "follow_up":
                 intent, reason = await self._complete(draft, given, history)
+                other = other_law(draft.text)  # "and in Texas?"
+                if other and not self._names_ours(other.rest):
+                    intent, reason = "out_of_scope", _OTHER_LAW[other.kind]
             decided_by = "rules"
             if intent is None:
                 intent, decided_by = await self._by_wording(standard(draft.text))  # the text that is searched, so the model runs once
@@ -126,7 +130,7 @@ class Planner:
 
     def _names_ours(self, text: str) -> bool:
         found = read_entities(text, self._today())
-        return bool(found.provisions or found.acts)
+        return bool(found.provisions or found.acts or _INDIA.search(text))
 
     async def _complete(self, draft: _Draft, filters: SearchFilters, history: Sequence[str]) -> tuple[Intent | None, str | None]:
         """Make a follow-up complete. Returns its intent, and a reason when the user has to do it."""

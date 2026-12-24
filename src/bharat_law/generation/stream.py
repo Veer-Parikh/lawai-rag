@@ -27,7 +27,7 @@ from bharat_law.cache.store import keep, look
 from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
 from bharat_law.core.metrics import ANSWER_ERRORS, ANSWER_SECONDS, ANSWERS, GUARDRAIL_TRIGGERS
-from bharat_law.core.tracing import record_error
+from bharat_law.core.tracing import record_error, stage
 from bharat_law.generation.llm import (
     LLM,
     DailyBudgetExceeded,
@@ -42,7 +42,7 @@ from bharat_law.generation.llm import (
 )
 from bharat_law.generation.prompts import NO_ANSWER, PROMPTS, build_prompt
 from bharat_law.guardrails.injection import is_instruction
-from bharat_law.guardrails.output import DISCLAIMER, Flag, check_output, declines, status_notes
+from bharat_law.guardrails.output import DISCLAIMER, Flag, OutputGuard, declines, status_notes
 from bharat_law.query.fastpath import asks_for_more
 from bharat_law.retrieval.types import Answer, SearchFilters
 
@@ -210,17 +210,24 @@ class Answerer:
             return
 
         text, shown = "", False
-        async with aclosing(self._pieces(request)) as pieces:
-            async for piece in pieces:
-                text += piece
-                start = text.lstrip().lower()
-                if not shown and start.startswith(_FIXED):
-                    break  # whatever follows that sentence is not from the sources
-                if not shown and _FIXED.startswith(start):
-                    continue  # half of it would read like an answer
-                yield Token(piece if shown else text)
-                shown = True
-        written = await asyncio.to_thread(self._checked, text, asked)
+        reading: asyncio.Task[OutputGuard] | None = None
+        try:
+            async with aclosing(self._pieces(request)) as pieces:
+                async for piece in pieces:
+                    text += piece
+                    start = text.lstrip().lower()
+                    if not shown and start.startswith(_FIXED):
+                        break  # whatever follows that sentence is not from the sources
+                    if not shown and _FIXED.startswith(start):
+                        continue  # half of it would read like an answer
+                    yield Token(piece if shown else text)
+                    shown = True
+                    # The check reads the sources while the model writes the rest. Not sooner: the first word must not wait for that
+                    reading = reading or asyncio.create_task(asyncio.to_thread(self._guard, asked))
+            written = await asyncio.to_thread(self._checked, text, asked, await reading if reading else None)
+        finally:
+            if reading:
+                reading.cancel()
         for flag in written.flags:
             GUARDRAIL_TRIGGERS.labels(stage="output", kind=flag.kind).inc()
         if key and written.state != "withheld" and not _repeats(written.text, asked.found):
@@ -257,13 +264,17 @@ class Answerer:
                 limit = self._limits.total_s
                 yield piece
 
-    def _checked(self, text: str, asked: Prepared) -> Written:
+    def _guard(self, asked: Prepared) -> OutputGuard:
+        found = asked.found
+        with stage("guardrails.read_sources"):
+            return OutputGuard(found.result, f"{found.check.text}\n{found.plan.text}", found.plan.cited, found.plan.filters.as_of, self._today())
+
+    def _checked(self, text: str, asked: Prepared, guard: OutputGuard | None) -> Written:
         found = asked.found
         if declines(text):
             return Written("abstained", _ABSTAINED)
         as_of, today = found.plan.filters.as_of, self._today()
-        check = check_output(text, found.result, question=f"{found.check.text}\n{found.plan.text}", asked=found.plan.cited, personal=asked.personal,
-                             system=PROMPTS[self._limits.prompt], as_of=as_of, today=today)
+        check = (guard or self._guard(asked)).check(text, personal=asked.personal, system=PROMPTS[self._limits.prompt])
         if not check.ok:
             return Written("withheld", _WITHHELD, flags=check.flags)
         return Written("answered", check.text, check.cited, check.flags, status_notes(found.result, check.cited, as_of=as_of, today=today))

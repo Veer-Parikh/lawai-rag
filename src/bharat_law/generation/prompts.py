@@ -58,7 +58,7 @@ _ON = {
     "explanatory": "explanatory material: not the law",
 }
 _KINDS = {"notification": "notification", "judgment": "judgment", "explanatory": "explanatory"}
-_PERSONAL = ("The question is about somebody's own case. Explain the law in general. Do not say what will happen to them, whether they are guilty or liable, "
+PERSONAL = ("The question is about somebody's own case. Explain the law in general. Do not say what will happen to them, whether they are guilty or liable, "
              "or what they should do.")
 
 
@@ -79,7 +79,7 @@ def build_prompt(result: RetrievalResult, *, question: str, understood: str, per
     parts.append("</sources>")
     parts += [f"<doubt>{_safe(reason)}</doubt>" for reason in result.gate.reasons]
     if personal:
-        parts.append(f"<task>{_PERSONAL}</task>")
+        parts.append(f"<task>{PERSONAL}</task>")
     parts.append(f"<question>{_safe(question)}</question>")
     if understood != question:
         parts.append(f"<understood_as>{_safe(understood)}</understood_as>")
