@@ -89,8 +89,8 @@ Qdrant chooses between the last two by itself. Our numbers for all vectors, with
 
 ![Searching inside a filter](../../reports/ann/filters_build_m32_turbo4_256.png)
 
-The hardest filter is not the narrowest one but the one in the middle: too many points to compare them all, too few for the graph to stay connected. **ACORN** also looks at the neighbours of the neighbours that were
-filtered out. It lifts that row to 0.998, and needs 278 ms for it. We leave it off.
+The narrowest filters are the easiest, because Qdrant compares all of their points or nearly all. The one in the middle takes the most time, and in this build it finds the least. **ACORN** also looks at the neighbours of
+the neighbours that were filtered out. It lifts that row to 0.998, and needs 278 ms for it. We leave it off.
 
 ## Traps we met
 

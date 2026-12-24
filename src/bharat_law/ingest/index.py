@@ -177,6 +177,13 @@ class Indexer:
         ensure_payload_indexes(self.client, self.collection)
         return False
 
+    def _check_ledger(self) -> None:
+        """Refuses to touch a large collection that was filled from another data folder, such as the live one from a checkout without `.env`."""
+        there = self.client.count(self.collection, exact=True).count
+        if there > _BULK_POINTS and 2 * (known := sum(map(self.store.chunk_count, self._upserted()))) < there:  # a run that was killed leaves far fewer unknown
+            raise ValueError(f"the ledger in {self.settings.paths.state_dir} knows {known} of the {there} points in {self.collection}, so it was filled from another "
+                             "folder. Nothing was changed")
+
     def _upsert_group(self, group: list[tuple[DocumentRecord, str]], chunks: list[Chunk], *, replace: bool) -> None:
         found = self.vectors.get([c.text_hash for c in chunks])
         lost = {c.doc_id for c in chunks if c.text_hash not in found}
@@ -244,6 +251,8 @@ class Indexer:
         """Bring the collection up to date with every document that has vectors."""
         report = IndexReport(self.collection)
         new = self._ensure_collection()
+        if not new:
+            self._check_ledger()
         records = list(self.registry.iter(tier=tier))
         pending = self._pending(records, report)[:limit]
         self._withdraw(report, written={record.doc_id for record, _ in pending},
@@ -260,8 +269,6 @@ class Indexer:
             raise
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
-        if not new and not self._upserted():
-            raise ValueError(f"the ledger in {self.settings.paths.state_dir} knows no document of {self.collection}, so these are not its files. Its index was left alone")
         with _timed(report, "hnsw"):
             apply_index_config(self.client, self.collection, self.settings)
             enable_indexing(self.client, self.collection)  # also after a run that was killed before this line

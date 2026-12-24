@@ -42,6 +42,7 @@ def test_only_points_of_a_text_that_changed_are_withdrawn(indexer, written, with
 
 def test_what_a_limit_leaves_over_is_not_taken_for_written(indexer, monkeypatch):
     gone, wrote = [], []
+    indexer.client = SimpleNamespace(count=lambda *_, **__: SimpleNamespace(count=30))
     monkeypatch.setattr(indexer, "_ensure_collection", lambda: False)
     monkeypatch.setattr(indexer, "_wait_until_indexed", lambda: None)
     monkeypatch.setattr(index, "enable_indexing", lambda *_: None)
@@ -55,6 +56,7 @@ def test_what_a_limit_leaves_over_is_not_taken_for_written(indexer, monkeypatch)
 def writing(indexer, monkeypatch) -> list[str]:
     """What a run does to building graphs, in order."""
     calls: list[str] = []
+    indexer.client = SimpleNamespace(count=lambda *_, **__: SimpleNamespace(count=30))
     monkeypatch.setattr(indexer, "_ensure_collection", lambda: False)
     monkeypatch.setattr(indexer, "_wait_until_indexed", lambda: calls.append("wait"))
     monkeypatch.setattr(indexer, "_upsert", lambda *_, **__: calls.append("upsert"))
@@ -88,6 +90,7 @@ def test_a_run_that_stops_leaves_building_switched_on(indexer, writing, monkeypa
 def test_every_run_brings_the_index_into_line_with_the_settings(indexer, monkeypatch):
     """Before the wait: Qdrant says `green` until it is told what changed, and what is checked afterwards has to be the new index."""
     order = []
+    indexer.client = SimpleNamespace(count=lambda *_, **__: SimpleNamespace(count=30))
     monkeypatch.setattr(indexer, "_ensure_collection", lambda: False)
     monkeypatch.setattr(indexer, "_upsert", lambda *_, **__: order.append("upsert"))
     monkeypatch.setattr(index, "delete_documents", lambda *_: None)
@@ -98,16 +101,25 @@ def test_every_run_brings_the_index_into_line_with_the_settings(indexer, monkeyp
     assert order == ["upsert", ("chunks_v1", True), "wait"]
 
 
-def test_the_index_is_left_alone_if_the_ledger_does_not_know_it(indexer, writing, monkeypatch):
-    """A checkout without `.env` has an empty ledger, but finds the live collection. Before, it rebuilt that for half an hour and only then said that something is wrong."""
-    changed = []
-    monkeypatch.setattr(index, "apply_index_config", lambda *_: changed.append("index"))
-    for doc_id in ("same", "text", "gone"):
-        indexer.ledger.forget("upsert", f"{doc_id}@{indexer.collection}")
-        indexer.ledger.forget("chunk", f"{doc_id}@{indexer.settings.index.corpus_version}")
-    with pytest.raises(ValueError, match="ledger"):
+@pytest.mark.parametrize("known", [0, 3])
+def test_the_index_is_left_alone_if_the_ledger_does_not_know_it(indexer, writing, monkeypatch, known):
+    """A checkout without `.env` has an empty ledger, or that of a small sample, but finds the live collection. It would rebuild that for half an hour, or mix the sample in."""
+    monkeypatch.setattr(index, "apply_index_config", lambda *_: writing.append("index"))
+    monkeypatch.setattr(index, "delete_documents", lambda *_: writing.append("delete"))
+    if not known:
+        indexer.ledger.forget("upsert", f"@{indexer.collection}")
+    indexer.client = SimpleNamespace(count=lambda *_, **__: SimpleNamespace(count=1_700_000))
+    with pytest.raises(ValueError, match=f"knows {10 * known} of the 1700000 points"):
         indexer.build()
-    assert changed == [] and "on" not in writing
+    assert writing == []
+
+
+def test_a_first_run_that_was_killed_early_goes_on(indexer, writing):
+    """Its first points are there, but the ledger does not know them yet."""
+    indexer.ledger.forget("upsert", f"@{indexer.collection}")
+    indexer.client = SimpleNamespace(count=lambda *_, **__: SimpleNamespace(count=2_000))
+    indexer.build()
+    assert writing == ["upsert", "on", "wait"]
 
 
 def test_a_rebuild_that_a_restart_stopped_goes_on(indexer, monkeypatch):

@@ -53,7 +53,7 @@ And for the code:
 
 9. **A search always says what to do with a copy** (`search_params`): use it with rescoring, or ignore it. Qdrant's own defaults differ from kind to kind.
 10. **`ingest.index` brings the collection into line with the settings** (`apply_index_config`), and its checks fail while the dense vectors are not in a graph. That keeps a new collection from being published. For one
-    that is live already the checks are a report, since it goes on serving. If the ledger knows no document of the collection, the run stops before it changes anything: it has the wrong data folder.
+    that is live already the checks are a report, since it goes on serving. If the ledger knows fewer than half of the points of a large collection, the run stops before it changes anything: it has the wrong data folder.
 11. **A run that writes more than 50,000 points switches graph building off and on again,** also after an error or Ctrl+C. If Qdrant itself is gone at that moment, the next run does it. On 2026-12-24 this was done by hand;
     without it Qdrant built graphs over and over (120 instead of 300 to 500 points/s).
 12. **The state of the index is part of the epoch** in the cache keys (graph, copy, and whether Qdrant is still building; ADR-0013). Otherwise results of the old graph would be served until midnight.
@@ -73,7 +73,7 @@ And for the code:
 
 ## Alternatives considered
 
-- **`int8`:** as good, with more memory. It is the older and better known method. If TurboQuant should turn out to be unreliable, this is the replacement: one setting and a rebuild.
+- **`int8`:** as good without a filter, better inside the medium one (0.976 instead of 0.942 for the judgments that cite IPC 302), with half as much memory again. It is the older and better known method. If TurboQuant should turn out to be unreliable, this is the replacement: one setting and a rebuild.
 - **1 bit and 2 bits:** 0.71 and 0.91 at best on 300,000 vectors, with four times as many candidates. 384 dimensions are too few for that.
 - **Only a larger `hnsw_ef` on the old graph:** 512 would reach 0.967, in 12 ms and with 2.9 GB. It needs no rebuild, and it is what we would do if the index could not be changed.
 - **Cells instead of a graph (IVF, IVF-PQ in FAISS):** 0.893 and 0.876 at best on 300,000 vectors with ten results asked for, where graphs reach 0.943. They need less time to build, which is not our problem.
