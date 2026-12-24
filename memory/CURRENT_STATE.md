@@ -1,13 +1,13 @@
 # Current state
 
-_Last updated: 2026-12-24 16:20 IST by Claude Opus 5.6_
+_Last updated: 2026-12-24 22:36 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
-[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0018). All revamp work happens on
-one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 were also pushed to main on 2026-12-24. Phase 7 and the frontend upgrade were pushed separately on their own branches.
+[roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0021). All revamp work happens on
+one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 were also pushed to main on 2026-12-24. Phases 7 and 8 are finished on their own branches and wait for the owner; what GitHub has of these two branches is older.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
   clients, Gemini interface, the ported legal layer and API.
@@ -74,13 +74,6 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - the reply says when a result was stored (`cache`), and `fresh: true` searches again. Written answers are stored since Phase 7 (`cache.exact`);
   - Audit: [`docs/audits/2026-12-23-phase-6.md`](../docs/audits/2026-12-23-phase-6.md); learn note `docs/learn/caching.md`.
 
-- **Phase 8 (web app)** is merged into `main`, ahead of its turn (2026-12-24, from the branch `phase-8-frontend-upgrade`):
-  - Next.js 16.5.3, a typed client for the served API, and a new design, "Chandigarh" (ADR-0015, owner's request);
-  - `/ask` is a conversation on `POST /search` with numbered sources, follow-ups and saving to a matter. Written answers wait for `/chat`;
-  - every section of the six codes has a page of its own; Crosswalk, Timeline and Compare are gone, their addresses are redirected;
-  - feedback, corpus, review, usage figures and evaluations say "not available yet";
-  - tried in the browser only against an API with its own state folder.
-
 - **Phase 7 (written answers, streaming, guardrails)** is done on the branch `phase-7-input-guardrails`, **not merged yet** (2026-12-24):
   - `POST /chat/stream` sends the sources, then a draft while Gemini writes it, and at the end one checked answer or one error. `POST /chat` gives the same as one JSON body;
   - nobody is answered from the model's memory: LOW never reaches it, a section, case or figure that no source has withholds the answer, and our records say what is in force (ADR-0018);
@@ -92,6 +85,16 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - `legacy/` is deleted. It is in the git history before 2026-12-24;
   - **limits:** the check of the answer compares words, not meanings; every question to `/chat` goes to Google's free tier (personal numbers masked, names not);
   - Audit: [`docs/audits/2026-12-24-phase-7.md`](../docs/audits/2026-12-24-phase-7.md); learn notes `docs/learn/streaming.md`, `docs/learn/guardrails.md`.
+
+- **Phase 8 (web app)** is done on the branch `phase-8-frontend-upgrade`, **not merged yet** (2026-12-24). Its first part, the design and the pages of the codes, is in `main`:
+  - Next.js 16.5.3, a typed client for the served API, and a design of its own, "Chandigarh" (ADR-0015, owner's request);
+  - `/ask` is a conversation on `POST /chat/stream`: the sources first, then a draft that says that it is one, then the checked text (ADR-0020). Filters, "How this was found", feedback,
+    saving to a matter;
+  - a page for every section of the six codes and for every judgment (ADR-0019), old and new law side by side, two versions of one Act;
+  - for administrators: the state of the service, the caches, the crosswalk, the review queue, the study of the index (ADR-0021), what the corpus has and how a document gets in;
+  - **not there:** usage figures (Phase 9, Grafana), evaluations (Phase 10), and starting corpus jobs from the browser (open decision O10);
+  - **not tried:** Firefox, Safari, a screen reader, a real printer;
+  - Audit: [`docs/audits/2026-12-24-phase-8.md`](../docs/audits/2026-12-24-phase-8.md).
 
 ## Local environment (this machine)
 
@@ -116,6 +119,9 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 - `phase-3-ann-study` (2026-12-24): 2,215 unit and integration tests pass, and 56 infra tests. Two of the cache tests among those fail now and then while the laptop is busy (Redis gets 0.5 s to answer; seen three times, passed when repeated); `ruff` and `mypy` clean. Three independent reviews; the live index measured after the switch.
 - `data-refresh` (2026-12-24): 2,010 unit and integration, 42 infra and 4 network tests pass; `ruff` and `mypy` clean. The live index was checked by `index` itself, by questions through the API and with the 134 trial questions.
 
+- `phase-8-frontend-upgrade` (2026-12-24, with `main` and Phase 7 in it): 3,719 unit, 121 integration and 44 infra tests pass (12 of the index study skipped, they need a second Qdrant); `ruff` and `mypy` clean; 198 tests of the web app,
+  types, lint and build clean. Every page tried in the production build. One independent review; the corrected legal statuses and the print came after it.
+
 ## Blockers
 
 1. **Owner spot check of the crosswalk:** tick the 20 rows in
@@ -124,7 +130,8 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 ## Next
 
 1. **Merge Phase 7** (`phase-7-input-guardrails`; the owner decides). It contains `main`. What GitHub has of this branch (`f2c223e`) is older than its second review.
-   Then the web app uses it: the branch `phase-8-frontend-upgrade` builds the pages for `/chat/stream`, `/feedback` and `/admin/review`.
+   **Then merge Phase 8** (`phase-8-frontend-upgrade`), which contains both `main` and Phase 7 and needs its routes. Or merge Phase 8 alone: it brings Phase 7 with it.
+   Before the web app is used with `main`: set `BL_AUTH__ADMIN_PASSWORD` in `.env` if the administration is wanted.
 2. The choice of sections with the full corpus, once there is a larger set of questions (Phase 10). A limit of 2 to 4 chunks per judgment in the reranker's pool was tried: better on one set, worse on
    the other, not adopted. Never change code because of a held-out question.
 3. **30 or more Supreme Court judgments are missing:** they are the second case in the PDF of another one ([`docs/data/t3.md`](../docs/data/t3.md), ADR-0017). Give them records of their own.
@@ -139,5 +146,5 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 ## Open decisions
 
 See [`docs/decisions/open-decisions.md`](../docs/decisions/open-decisions.md).
-- O1 and O2 closed by ADR-0005. Still open: O5 (auth policy) and O6 (judgment curation).
+- O1 and O2 closed by ADR-0005. Still open: O5 (auth policy), O6 (judgment curation) and O10 (are corpus jobs ever started from the browser? Proposal: no).
 - Closed today: O3, O4, O7, O8 and O9.

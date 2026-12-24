@@ -4,14 +4,8 @@
     {
       "name": "web",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd frontend-next && set NEXT_PUBLIC_API_URL=http://localhost:8017&& start /belownormal /b /wait node node_modules/next/dist/bin/next dev -p 3017"],
-      "port": 3017
-    },
-    {
-      "name": "web-built",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd frontend-next && start /belownormal /b /wait node node_modules/next/dist/bin/next start -p 3017"],
-      "port": 3017
+      "runtimeArgs": ["/c", "cd frontend-next && npm run dev"],
+      "port": 3000
     }
   ]
 }

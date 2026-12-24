@@ -15,3 +15,4 @@ a result you did not observe.
 - [2026-12-24 Data refresh: corrected citations and headnotes, Delhi High Court](2026-12-24-data-refresh.md)
 - [2026-12-24 Phase 3 vector index exit check](2026-12-24-phase-3.md)
 - [2026-12-24 Phase 7 written answers and guardrails exit check](2026-12-24-phase-7.md)
+- [2026-12-24 Phase 8 web app exit check](2026-12-24-phase-8.md)
