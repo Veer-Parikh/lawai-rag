@@ -261,6 +261,8 @@ export type Provision = {
   page_anchor: string | null;
   status: LegalStatus;
   status_label: string;
+  /** What the official copy says of a section that was repealed before its Act: "Rep. by the A. O. 1937." */
+  gone: string | null;
   source_url: string;
   extracted_from: string;
 };
@@ -274,6 +276,8 @@ export type TimelineEvent = {
   section: string | null;
   instrument: string | null;
   url: string | null;
+  /** The judgment, if the event is a ruling. */
+  document_id: string | null;
 };
 
 export type Timeline = {
@@ -283,6 +287,10 @@ export type Timeline = {
   heading: string | null;
   status: LegalStatus;
   status_label: string;
+  /** The reasons, in the words that a search uses. */
+  status_notes: string[];
+  /** What the official copy says of a section that was repealed before its Act: "Rep. by the A. O. 1937." */
+  gone: string | null;
   source_url: string;
   text: string | null;
   page_anchor: string | null;

@@ -9,7 +9,7 @@ from bharat_law.legal.acts import provision_status
 from bharat_law.legal.catalog_builder import build_catalog
 from bharat_law.legal.crosswalk import CrosswalkStore, base_section, row_id
 from bharat_law.legal.store import DocumentStore
-from bharat_law.legal.timeline import build_timeline
+from bharat_law.legal.timeline import Standing, build_timeline
 
 
 @pytest.fixture
@@ -86,6 +86,28 @@ def test_timeline_marks_excluded_sub_section(store):
 
     assert timeline["status"] == "partly_in_force"
     assert any(e["kind"] == "exception" and e["section"] == "106(2)" for e in timeline["events"])
+
+
+def test_a_ruling_is_part_of_the_history_on_every_day(store):
+    for day in (date(2018, 9, 26), date(2025, 1, 1)):
+        events = build_timeline("IPC", "497", crosswalk=store, on=day)["events"]
+        ruling = next(event for event in events if event["kind"] == "struck_down")
+        assert (ruling["date"], ruling["title"]) == ("2018-09-27", "IPC section 497 struck down by the Supreme Court")
+        assert (ruling["instrument"], ruling["document_id"]) == ("Joseph Shine v. Union of India", "sc:2018_11_765_950")
+
+
+def test_a_ruling_that_narrowed_a_section_says_what_is_left_out(store):
+    narrowed = next(event for event in build_timeline("IPC", "377", crosswalk=store)["events"] if event["kind"] == "narrowed")
+    assert narrowed["title"] == "IPC section 377 narrowed by the Supreme Court" and narrowed["detail"].startswith("It no longer covers")
+
+
+def test_a_section_that_was_gone_before_its_act_is_not_repealed_with_it(store):
+    copy = "Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."
+    timeline = build_timeline("IPC", "161", crosswalk=store, standing=Standing("repealed", (f"The official copy says: {copy}",), copy))
+
+    assert (timeline["status"], timeline["gone"]) == ("repealed", copy) and timeline["status_notes"] == [f"The official copy says: {copy}"]
+    end = next(event for event in timeline["events"] if event["kind"] == "repealed")
+    assert end["title"] == "Indian Penal Code, 1860 repealed" and copy in end["detail"] and "gone before" in end["detail"]
 
 
 def test_build_catalog_skips_missing_and_empty_pdfs(tmp_path):

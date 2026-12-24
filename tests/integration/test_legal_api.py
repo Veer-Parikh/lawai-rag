@@ -64,6 +64,54 @@ def test_timeline_includes_text_and_predecessor(isolated, client):
     assert client.get("/timeline/XYZ/1").status_code == 404
 
 
+@pytest.fixture
+def old_code(isolated):
+    """What the official copy of the Indian Penal Code prints for some sections that were gone, narrowed or inserted before 2024."""
+    texts = {
+        "161": "Public servant taking gratification.] Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31.",
+        "302": "Whoever commits murder shall be punished with death.", "303": "Whoever, being under sentence of imprisonment for life, commits murder.",
+        "377": "Whoever voluntarily has carnal intercourse against the order of nature.", "497": "Whoever has sexual intercourse with the wife of another man.",
+        "498A": "Whoever subjects a woman to cruelty.",
+    }
+    catalog_store(isolated).upsert(LegalDocument(
+        document_id="ipc-1860", title="Indian Penal Code, 1860", act_code="IPC", source_url="https://www.indiacode.nic.in/", publisher="Legislative Department",
+        status=DocumentStatus.REPEALED, provisions=[ProvisionVersion(f"ipc-1860-s{n}", n, "", text, date(1862, 1, 1), page_anchor="page 1") for n, text in texts.items()],
+        source_authority="india_code",
+    ))
+    return isolated
+
+
+@pytest.mark.parametrize(("section", "on", "status", "note"), [
+    ("302", "2024-06-30", "in_force", None),
+    ("302", "2024-07-01", "repealed", "Repealed on 2024-07-01 by BNS, section 358."),
+    ("303", "1983-04-06", "in_force", None),
+    ("303", "1983-04-07", "struck_down", "Struck down by the Supreme Court on 1983-04-07 (Mithu v. State of Punjab)."),
+    ("497", "2018-09-26", "in_force", None),
+    ("497", "2018-09-27", "struck_down", "Struck down by the Supreme Court on 2018-09-27 (Joseph Shine v. Union of India)."),
+    ("497", "2024-06-30", "struck_down", "Struck down by the Supreme Court on 2018-09-27 (Joseph Shine v. Union of India)."),
+    ("497", "2024-07-01", "repealed", "Struck down by the Supreme Court on 2018-09-27 (Joseph Shine v. Union of India)."),
+    ("377", "2018-09-05", "in_force", None),
+    ("377", "2018-09-06", "in_force", "Narrowed by the Supreme Court on 2018-09-06 (Navtej Singh Johar v. Union of India). It no longer covers consensual sexual acts of adults in private."),
+    ("161", "2020-01-01", "undated", "The official copy says: \u201cRep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31.\u201d From which day is not recorded here: its status on 2020-01-01 is unknown."),
+    ("161", None, "repealed", "The official copy says: \u201cRep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31.\u201d"),
+    ("498A", "2020-01-01", "undated", "Inserted into the IPC later, on a date not recorded here: its status on 2020-01-01 is unknown."),
+])
+def test_the_status_of_a_section_is_the_one_that_a_search_gives(old_code, client, section, on, status, note):
+    body = client.get(f"/timeline/IPC/{section}", params={"on": on} if on else {}).json()
+
+    assert body["status"] == status and body["status_label"]
+    assert body["status_notes"][-1:] == ([note] if note else [])
+
+
+def test_a_section_that_was_gone_before_its_act_says_what_the_copy_says(old_code, client):
+    copy = "Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."
+    for path in ("/provisions/IPC/161", "/timeline/IPC/161"):
+        body = client.get(path).json()
+        assert (body["status"], body["gone"]) == ("repealed", copy), path
+    assert client.get("/provisions/IPC/302").json()["gone"] is None
+    assert "IPC section 161 repealed" not in [event["title"] for event in client.get("/timeline/IPC/161").json()["events"]]
+
+
 def test_only_admins_can_verify_crosswalk_rows(isolated, client):
     row_id = client.get("/crosswalk", params={"q": "IPC 302"}).json()["rows"][0]["id"]
     demo = {"Authorization": f"Bearer {client.post('/auth/demo').json()['token']}"}

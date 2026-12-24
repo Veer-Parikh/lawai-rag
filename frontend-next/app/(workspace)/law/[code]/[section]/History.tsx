@@ -3,10 +3,12 @@
 import Link from "next/link";
 import type { Timeline, TimelineEvent } from "../../../../api";
 import { toCode } from "../../../../_lib/acts";
-import { useActs, useMender, useTimeline } from "../../../../_lib/data";
+import { useMender, useTimeline } from "../../../../_lib/data";
 import { isDate, longDate } from "../../../../_lib/dates";
-import { baseSection, insertedLater, listSections, refText, sectionHref, type SectionRef } from "../../../../_lib/sections";
-import { type Sign as SignName, statusLabel } from "../../../../_lib/status";
+import { judgmentHref } from "../../../../_lib/judgment";
+import { baseSection, insertedLater, refText, sectionHref, type SectionRef } from "../../../../_lib/sections";
+import { cleaned, standingOf } from "../../../../_lib/standing";
+import type { Sign as SignName } from "../../../../_lib/status";
 import { Loading, Note, Problem } from "../../../../_components/basics";
 import { Sign } from "../../../../_components/Sign";
 import styles from "./section.module.css";
@@ -14,22 +16,20 @@ import styles from "./section.module.css";
 /** The day before the new laws, and their first day: the two dates that decide which law applies to an act. */
 const TURN = ["2024-06-30", "2024-07-01"] as const;
 
-const EVENT: Record<string, SignName> = { in_force: "full", repealed: "barred", omitted: "gone", exception: "dashed", predecessor_repealed: "barred" };
+const EVENT: Record<string, SignName> = {
+  in_force: "full", repealed: "barred", omitted: "gone", exception: "dashed", predecessor_repealed: "barred", struck_down: "crossed", narrowed: "half",
+};
 
 function Verdict({ history, of, on, now }: { history: Timeline; of: SectionRef; on: string; now: string }) {
-  const { data: acts } = useActs();
-  const act = acts?.find((item) => item.code === history.code);
-  // A section with a letter came later than its Act, and the service does not know when (see insertedLater).
-  const unsure = insertedLater(of) && history.status === "in_force";
-  const { label, sign } = statusLabel(history.status);
-  const missing = act?.not_in_force.filter((clause) => baseSection(clause) === baseSection(of.section)) ?? [];
+  const { sign, title, day, reasons, limit } = standingOf(history, of, on, now);
   return (
     <div className={styles.verdict} aria-live="polite">
       <p className="finding">
-        <Sign name={unsure ? "half" : sign} />
-        <span><strong>{label}</strong> {on === now ? `today, ${longDate(on)}` : `on ${longDate(on)}`}{unsure && ", if it had been inserted by then"}</span>
+        <Sign name={sign} />
+        <span>{day}: <strong>{title}</strong></span>
       </p>
-      {history.status === "partly_in_force" && missing.length > 0 && <p>{listSections(missing)} has not been brought into force.</p>}
+      {reasons.map((reason) => <p key={reason}>{reason}</p>)}
+      {limit && <p className="muted">{limit}</p>}
       {on !== now && <p className="muted">Only the last consolidated text is kept here, so the wording on that date may have been different from the one above.</p>}
       {insertedLater(of) && (
         <Note>
@@ -46,15 +46,17 @@ function Rail({ events, on, now, of, onChange }: { events: TimelineEvent[]; on: 
   const item = (event: TimelineEvent, index: number, later: boolean) => {
     const code = toCode(event.code);
     const other = code && event.section && (code !== of.code || baseSection(event.section) !== baseSection(of.section)) ? { code, section: event.section } : null;
+    const judgment = judgmentHref(event.document_id);
     return (
       <li key={`${later}${index}`} data-later={later || undefined}>
         <Sign name={EVENT[event.kind] ?? "open"} />
         <button type="button" onClick={() => onChange(event.date === now ? null : event.date)} title="Show the law as on this date">{longDate(event.date)}</button>
         <div>
           <p><strong>{event.title}</strong></p>
-          {event.detail && <p>{mend(event.detail).replace(/\b0(\d [A-Z])/g, "$1")}</p>}
+          {event.detail && <p>{cleaned(mend(event.detail)).replace(/\b0(\d [A-Z])/g, "$1")}</p>}
           {event.instrument && !event.detail.includes(event.instrument) && <p>{event.url ? <a href={event.url} target="_blank" rel="noreferrer">{event.instrument}</a> : event.instrument}</p>}
           {other && <p><Link href={sectionHref(other)}>Open {refText({ code: other.code, section: baseSection(other.section) })}</Link></p>}
+          {judgment && <p><Link href={judgment}>Read the judgment</Link></p>}
         </div>
       </li>
     );

@@ -42,6 +42,7 @@ class ProvisionResponse(BaseModel):
     page_anchor: str | None
     status: str
     status_label: str
+    gone: str | None = None  # what the official copy says of a section that was repealed before its Act: "Rep. by the A. O. 1937."
     source_url: str
     extracted_from: str
 
@@ -55,6 +56,7 @@ class TimelineEvent(BaseModel):
     section: str | None
     instrument: str | None
     url: str | None
+    document_id: str | None = None  # a judgment of the corpus, to be read with GET /judgments/{doc_id}
 
 
 class TimelineResponse(BaseModel):
@@ -64,6 +66,8 @@ class TimelineResponse(BaseModel):
     heading: str | None
     status: str
     status_label: str
+    status_notes: list[str] = []  # the reasons, in the words that a search uses
+    gone: str | None = None  # what the official copy says of a section that was repealed before its Act: "Rep. by the A. O. 1937."
     source_url: str
     text: str | None
     page_anchor: str | None

@@ -120,8 +120,9 @@ export function useSpread(of: SectionRef | null): SpreadData {
 }
 
 /** "In force since 1 July 2024, except 106(2)", from the status and the dates that the service gave. */
-export function StatusLine({ provision, act }: { provision: Pick<Provision, "status" | "section">; act?: ActSummary }) {
-  const { status, section } = provision;
+export function StatusLine({ provision, act }: { provision: Pick<Provision, "status" | "section" | "gone">; act?: ActSummary }) {
+  const { status, section, gone } = provision;
+  if (gone && status === "repealed") return <StatusTag status={status}>Repealed before the Act itself</StatusTag>;
   if (!act) return <StatusTag status={status} />;
   if (status === "repealed" && act.repealed_on) return <StatusTag status={status}>Repealed on {longDate(act.repealed_on)}</StatusTag>;
   const missing = act.not_in_force.filter((clause) => baseSection(clause) === baseSection(section));

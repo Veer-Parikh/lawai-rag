@@ -21,10 +21,11 @@ from bharat_law.api.schemas.legal import (
     TimelineResponse,
 )
 from bharat_law.core.config import Settings
-from bharat_law.legal.acts import ACTS, Act, get_act, provision_status
+from bharat_law.legal.acts import ACTS, Act, get_act
 from bharat_law.legal.crosswalk import SEED_PATH, base_section
-from bharat_law.legal.documents import LegalDocument
-from bharat_law.legal.timeline import STATUS_LABELS, build_timeline
+from bharat_law.legal.documents import LegalDocument, ProvisionVersion
+from bharat_law.legal.timeline import STATUS_LABELS, Standing, build_timeline
+from bharat_law.retrieval.evidence import legal_status, spent
 
 router = APIRouter()
 
@@ -96,6 +97,18 @@ def _act_or_404(code: str) -> Act:
         raise HTTPException(status_code=404, detail=f"Unknown Act code '{code}'. Use one of: {', '.join(ACTS)}") from None
 
 
+def _find(document: LegalDocument | None, section: str) -> ProvisionVersion | None:
+    return next((p for p in document.provisions if p.section_number.upper() == base_section(section)), None) if document else None
+
+
+def _standing(act: Act, section: str, text: str, on: date | None) -> Standing:
+    """By the rule that gives the evidence of a search its status, so that the page of a section and Ask cannot disagree."""
+    section = section.strip().upper().replace(" ", "")
+    payload = {"tier": "t0", "authority": "india_code", "inserted_later": base_section(section)[-1:].isalpha()}
+    status, notes = legal_status(payload, f"act:{act.code}:s{section}", [], as_of=on, today=date.today(), text=text)
+    return Standing(status, tuple(notes), spent(text))
+
+
 @router.get("/acts", response_model=list[ActSummary])
 async def list_acts(settings: Settings = Depends(get_app_settings)) -> list[ActSummary]:
     summaries = []
@@ -147,11 +160,10 @@ async def provision(code: str, section: str, settings: Settings = Depends(get_ap
             status_code=404,
             detail=f"The {act.code} text is not in the catalog yet. An administrator can build it from Corpus and ingestion.",
         )
-    wanted = base_section(section)
-    match = next((p for p in document.provisions if p.section_number.upper() == wanted), None)
+    match = _find(document, section)
     if match is None:
-        raise HTTPException(status_code=404, detail=f"Section {wanted} was not found in the {act.code} text.")
-    status = provision_status(act.code, section.upper())
+        raise HTTPException(status_code=404, detail=f"Section {base_section(section)} was not found in the {act.code} text.")
+    standing = _standing(act, section, match.text, None)
     return ProvisionResponse(
         code=act.code,
         section=match.section_number,
@@ -159,8 +171,9 @@ async def provision(code: str, section: str, settings: Settings = Depends(get_ap
         heading=match.heading or None,
         text=match.text,
         page_anchor=match.page_anchor,
-        status=status,
-        status_label=STATUS_LABELS[status],
+        status=standing.status,
+        status_label=STATUS_LABELS[standing.status],
+        gone=standing.gone,
         source_url=act.source_url,
         extracted_from="Gazette of India PDF" if document.source_authority == "gazette" else "Official consolidated PDF",
     )
@@ -174,5 +187,7 @@ async def timeline(
     settings: Settings = Depends(get_app_settings),
 ) -> TimelineResponse:
     act = _act_or_404(code)
-    result = build_timeline(act.code, section, crosswalk=crosswalk_store(settings), catalog=_CachedCatalog(settings), on=on)
+    found = _find(_catalog_document(settings, act.document_id), section)
+    standing = _standing(act, section, found.text if found else "", on)
+    result = build_timeline(act.code, section, crosswalk=crosswalk_store(settings), catalog=_CachedCatalog(settings), on=on, standing=standing)
     return TimelineResponse(**result)

@@ -20,7 +20,7 @@ checks and Prometheus scrapes never use up a client's budget.
 | GET | `/acts` | public | legal | Acts in scope with status, dates and catalog build time |
 | GET | `/crosswalk` | public | legal | Old↔new section correspondences (`q`, `code`, `relation`), with a source note |
 | GET | `/provisions/{code}/{section}` | public | legal | Provision text from the catalog |
-| GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision (`on` = status on that date) |
+| GET | `/timeline/{code}/{section}` | public | legal | Dated history of one provision (`on` = status on that date; below) |
 | POST | `/search` | public | search | Understands a question, then answers it from the records or returns evidence (below). An LLM is used only to rewrite follow-ups. 422 for an empty, broken or over-long (2,000 characters) question, an unknown filter or a future `as_of`; 503 with the reason when Qdrant, the index or the chunk store is missing |
 | GET | `/documents` | public | documents | Document versions in the legal catalog |
 | GET | `/documents/{document_id}` | public | documents | One document summary |
@@ -66,6 +66,15 @@ digits, `-` or `_`; a new random UUID for each conversation, needed for follow-u
 
 **Traces:** a request may bring a `traceparent` header (W3C Trace Context); the service then records its steps under that name. The web app sends one with each
 search, so that an administrator can open the trace of a question in Jaeger.
+
+### `GET /timeline/{code}/{section}` and `GET /provisions/{code}/{section}`
+
+`status` follows the rule that gives the evidence of a search its status (`retrieval/evidence.py`, `legal_status`), so the page of a section and an answer cannot disagree:
+`in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `struck_down`, or `undated` when a section was inserted or taken out on a day that is not recorded.
+`gone` is what the official copy says of a section that was repealed before its Act ("Rep. by the Prevention of Corruption Act, 1988 (49 of 1988), s. 31."), else null.
+
+The timeline also has `status_notes` (the reasons, with dates as `YYYY-MM-DD`) and `events`. A ruling of the Supreme Court is an event of the kind `struck_down` or `narrowed`, and its
+`document_id` can be read with `/judgments/{doc_id}`. The rulings are curated by hand in `legal/acts.py` (R11) and are **not a complete list**. `/provisions` gives the status of today only.
 
 ### `GET /judgments/{doc_id}`
 

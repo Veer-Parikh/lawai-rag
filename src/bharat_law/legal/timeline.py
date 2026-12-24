@@ -1,10 +1,11 @@
-"""Dated history of a single provision: enactment, commencement, exceptions, repeal, replacement."""
+"""Dated history of a single provision: enactment, commencement, exceptions, court rulings, repeal, replacement."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
 
-from bharat_law.legal.acts import Act, get_act, provision_status
+from bharat_law.legal.acts import RULINGS, Act, get_act, provision_status
 from bharat_law.legal.crosswalk import CrosswalkStore, base_section
 from bharat_law.legal.documents import LegalDocument
 
@@ -18,11 +19,23 @@ STATUS_LABELS = {
     "not_in_force": "Not in force",
     "not_yet_in_force": "Not yet in force",
     "repealed": "Repealed",
+    "struck_down": "Struck down",
+    "undated": "Dates not recorded",
 }
 
 
+@dataclass(frozen=True)
+class Standing:
+    """The status of a section on a day and the reasons for it. ``gone``: what the copy says of a section that was repealed before its Act."""
+
+    status: str
+    notes: tuple[str, ...] = ()
+    gone: str | None = None
+
+
 def _event(day: date, kind: str, title: str, *, detail: str = "", act: Act | None = None,
-           section: str | None = None, instrument: str | None = None, url: str | None = None) -> dict[str, Any]:
+           section: str | None = None, instrument: str | None = None, url: str | None = None,
+           document_id: str | None = None) -> dict[str, Any]:
     return {
         "date": day.isoformat(),
         "kind": kind,
@@ -32,10 +45,22 @@ def _event(day: date, kind: str, title: str, *, detail: str = "", act: Act | Non
         "section": section,
         "instrument": instrument,
         "url": url,
+        "document_id": document_id,
     }
 
 
-def _act_events(act: Act, section: str) -> list[dict[str, Any]]:
+def _ruling_events(act: Act, section: str) -> list[dict[str, Any]]:
+    """What the Supreme Court decided about the section. ``RULINGS`` is curated by hand and not a complete list."""
+    label = f"{act.code} section {base_section(section)}"
+    return [
+        _event(ruling.decided_on, ruling.effect,
+               f"{label} {'struck down' if ruling.effect == 'struck_down' else 'narrowed'} by the Supreme Court",
+               detail=ruling.note, act=act, section=base_section(section), instrument=ruling.case, document_id=ruling.document_id)
+        for ruling in RULINGS if (ruling.code, ruling.section) == (act.code, base_section(section))
+    ]
+
+
+def _act_events(act: Act, section: str, gone: str | None) -> list[dict[str, Any]]:
     label = f"{act.code} section {section}"
     events = [
         _event(act.assented_on, "enacted", f"{act.title} enacted",
@@ -56,10 +81,12 @@ def _act_events(act: Act, section: str) -> list[dict[str, Any]]:
             ))
     events.append(_event(act.in_force_from, "in_force", f"{label} in force", act=act, section=section,
                          instrument=act.commencement.label if act.commencement else None))
+    events += _ruling_events(act, section)
     if act.repealed_on:
         events.append(_event(
-            act.repealed_on, "repealed", f"{label} repealed",
-            detail=f"Repealed by {act.repealed_by}, with savings for things done before repeal.",
+            act.repealed_on, "repealed", f"{act.title} repealed" if gone else f"{label} repealed",
+            detail=f"Section {section} was gone before, from a day that is not recorded here. The official copy says: \u201c{gone}\u201d" if gone
+            else f"Repealed by {act.repealed_by}, with savings for things done before repeal.",
             act=act, section=section, instrument=act.repealed_by,
         ))
     return events
@@ -72,13 +99,15 @@ def build_timeline(
     crosswalk: CrosswalkStore,
     catalog: CatalogReader | None = None,
     on: date | None = None,
+    standing: Standing | None = None,
 ) -> dict[str, Any]:
+    """``standing`` comes from the rule that a search uses; without it only the dates of the Act count."""
     act = get_act(code)
     section = section.strip().upper().replace(" ", "")
-    status = provision_status(act.code, section, on=on)
+    standing = standing or Standing(provision_status(act.code, section, on=on))
     related = crosswalk.for_section(act.code, section)
 
-    events = _act_events(act, section)
+    events = _act_events(act, section, standing.gone)
     for row in related:
         if row.relation == "omitted" and row.from_code == act.code:
             events.append(_event(act.repealed_on or date.today(), "omitted",
@@ -97,6 +126,7 @@ def build_timeline(
         else:
             events.append(_event(other.in_force_from, "predecessor",
                                  f"Predecessor {other.code} section {other_section} in force", act=other, section=other_section))
+            events += _ruling_events(other, other_section)
             if other.repealed_on:
                 events.append(_event(other.repealed_on, "predecessor_repealed",
                                      f"{other.code} section {other_section} repealed", detail=f"Repealed by {other.repealed_by}.",
@@ -128,8 +158,10 @@ def build_timeline(
         "section": section,
         "act_title": act.title,
         "heading": heading,
-        "status": status,
-        "status_label": STATUS_LABELS[status],
+        "status": standing.status,
+        "status_label": STATUS_LABELS[standing.status],
+        "status_notes": list(standing.notes),
+        "gone": standing.gone,
         "source_url": act.source_url,
         "text": provision.text if provision else None,
         "page_anchor": provision.page_anchor if provision else None,
