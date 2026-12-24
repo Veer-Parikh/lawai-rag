@@ -8,18 +8,19 @@ import { errorText } from "../../_lib/data";
 import type { Authority } from "../../_lib/evidence";
 import { PROBLEMS, toFeedback } from "../../_lib/feedback";
 import { say } from "../../_lib/say";
+import { forgetUnsent, hasUnsent, useUnsent } from "../../_lib/unsent";
 import { BusyButton, Loading, Problem } from "../../_components/basics";
 import { Dialog, FIRST } from "../../_components/Dialog";
-import { ResearcherSignIn } from "../../_components/SignIn";
+import { ResearcherSignIn, SESSION_ENDED } from "../../_components/SignIn";
 import styles from "./forms.module.css";
 
 type Props = { turn: Turn; list: readonly Authority[] };
 const KINDS = Object.keys(PROBLEMS) as ProblemKind[];
 
+const wordsOf = ({ id }: Turn) => `report ${id}`;
+
 function Report({ turn, list, onSent, onCancel }: Props & { onSent: () => void; onCancel: () => void }) {
-  const [kind, setKind] = useState<ProblemKind | null>(null);
-  const [comment, setComment] = useState("");
-  const [share, setShare] = useState(false);
+  const [{ kind, comment, share }, change] = useUnsent(wordsOf(turn), () => ({ kind: null as ProblemKind | null, comment: "", share: false }));
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -50,7 +51,7 @@ function Report({ turn, list, onSent, onCancel }: Props & { onSent: () => void; 
         {KINDS.map((key, index) => (
           <label key={key}>
             <input
-              type="radio" name="kind" checked={kind === key} onChange={() => { setKind(key); setMissing(false); }}
+              type="radio" name="kind" checked={kind === key} onChange={() => { change({ kind: key }); setMissing(false); }}
               {...(index === 0 && { id: firstId, ...FIRST })}
             />
             <span><strong>{PROBLEMS[key].label}</strong><small>{PROBLEMS[key].hint}</small></span>
@@ -60,10 +61,10 @@ function Report({ turn, list, onSent, onCancel }: Props & { onSent: () => void; 
       {missing && <p id={missingId} className="field-error">Choose what is wrong.</p>}
       <div className="field">
         <label htmlFor={commentId}>What should it be? <span className="muted">(optional)</span></label>
-        <textarea id={commentId} className="input" rows={3} maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)} />
+        <textarea id={commentId} className="input" rows={3} maxLength={500} value={comment} onChange={(event) => change({ comment: event.target.value })} />
       </div>
       <label className={styles.check}>
-        <input type="checkbox" checked={share} onChange={(event) => setShare(event.target.checked)} />
+        <input type="checkbox" checked={share} onChange={(event) => change({ share: event.target.checked })} />
         <span>Let the reviewers read the question and the answer<small>Phone numbers and the like are taken out. Otherwise they see the sources and your words here, but not what you asked.</small></span>
       </label>
       <Problem error={error} />
@@ -86,6 +87,7 @@ export function Rate({ turn, list }: Props) {
   const [error, setError] = useState<unknown>(null);
   const [sent, setSent] = useState(false);
   const close = () => {
+    forgetUnsent(wordsOf(turn));
     setOpen(null);
     setSent(false);
     setError(null);
@@ -123,7 +125,7 @@ export function Rate({ turn, list }: Props) {
             </>
           )
         ) : !session ? (
-          <ResearcherSignIn>{WHY_SIGN_IN}</ResearcherSignIn>
+          <ResearcherSignIn>{hasUnsent(wordsOf(turn)) ? SESSION_ENDED : WHY_SIGN_IN}</ResearcherSignIn>
         ) : sent ? (
           <>
             <p role="status">The report is in the review queue. The answer stays as it is until somebody has looked at it.</p>

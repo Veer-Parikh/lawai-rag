@@ -7,24 +7,24 @@ import { useSession } from "../../auth";
 import { useMatters } from "../../_lib/data";
 import type { Question } from "../../_lib/filters";
 import { toSavedAnswer } from "../../_lib/saved-answer";
+import { forgetUnsent, hasUnsent, useUnsent } from "../../_lib/unsent";
 import type { Shown } from "../../_lib/written";
 import { BusyButton, Loading, Problem } from "../../_components/basics";
 import { Dialog, FIRST } from "../../_components/Dialog";
-import { ResearcherSignIn } from "../../_components/SignIn";
+import { ResearcherSignIn, SESSION_ENDED } from "../../_components/SignIn";
 import styles from "./forms.module.css";
 
-type Props = { open: boolean; onClose: () => void; asked: Question; found: Shown };
+type Props = { /** Of the turn whose result is saved. */ id: string; open: boolean; onClose: () => void; asked: Question; found: Shown };
 
 /** Where the result went, so that the matter can open with it. */
 type Saved = { matter: Matter; entryId: string };
 
 const NEW = "new";
+const wordsOf = (id: string) => `save ${id}`;
 
-function Form({ asked, found, onSaved, onCancel }: Omit<Props, "open" | "onClose"> & { onSaved: (saved: Saved) => void; onCancel: () => void }) {
+function Form({ id, asked, found, onSaved, onCancel }: Omit<Props, "open" | "onClose"> & { onSaved: (saved: Saved) => void; onCancel: () => void }) {
   const { data: matters, error: loadError, mutate } = useMatters();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
+  const [{ chosen, title, note }, change] = useUnsent(wordsOf(id), () => ({ chosen: null as string | null, title: "", note: "" }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [missing, setMissing] = useState(false);
@@ -44,11 +44,11 @@ function Form({ asked, found, onSaved, onCancel }: Omit<Props, "open" | "onClose
     setBusy(true);
     setError(null);
     try {
-      const matter = matters.find(({ id }) => id === target) ?? (await createMatter({ title: title.trim() }));
+      const matter = matters.find((one) => one.id === target) ?? (await createMatter({ title: title.trim() }));
       // If saving fails now, the matter is there already and must not be created twice.
       if (target === NEW) {
         await mutate();
-        setChosen(matter.id);
+        change({ chosen: matter.id });
       }
       const entry = await saveEntry(matter.id, { question: asked.question, as_of: found.plan.as_of, answer: toSavedAnswer(found, asked), note: note.trim() });
       void mutate();
@@ -67,12 +67,12 @@ function Form({ asked, found, onSaved, onCancel }: Omit<Props, "open" | "onClose
           <legend>Matter</legend>
           {matters.map((matter, index) => (
             <label key={matter.id}>
-              <input type="radio" name="matter" checked={target === matter.id} onChange={() => setChosen(matter.id)} {...(index === 0 && FIRST)} />
+              <input type="radio" name="matter" checked={target === matter.id} onChange={() => change({ chosen: matter.id })} {...(index === 0 && FIRST)} />
               <span><strong>{matter.title}</strong>{matter.reference && <small>{matter.reference}</small>}</span>
             </label>
           ))}
           <label>
-            <input type="radio" name="matter" checked={target === NEW} onChange={() => setChosen(NEW)} />
+            <input type="radio" name="matter" checked={target === NEW} onChange={() => change({ chosen: NEW })} />
             <span>A new matter</span>
           </label>
         </fieldset>
@@ -83,7 +83,7 @@ function Form({ asked, found, onSaved, onCancel }: Omit<Props, "open" | "onClose
           <input
             id={titleId} className="input" maxLength={200} value={title} placeholder="State v. Sharma"
             aria-invalid={missing} aria-describedby={missing ? errorId : undefined}
-            onChange={(event) => { setMissing(false); setTitle(event.target.value); }}
+            onChange={(event) => { setMissing(false); change({ title: event.target.value }); }}
             {...(matters.length === 0 && FIRST)}
           />
           {missing && <p id={errorId} className="field-error">Give the new matter a title.</p>}
@@ -91,7 +91,7 @@ function Form({ asked, found, onSaved, onCancel }: Omit<Props, "open" | "onClose
       )}
       <div className="field">
         <label htmlFor={noteId}>Note <span className="muted">(optional)</span></label>
-        <textarea id={noteId} className="input" rows={3} maxLength={5_000} value={note} onChange={(event) => setNote(event.target.value)} />
+        <textarea id={noteId} className="input" rows={3} maxLength={5_000} value={note} onChange={(event) => change({ note: event.target.value })} />
       </div>
       <p className="field-hint">The question and its sources are stored by the service with the matter, until you delete them.</p>
       <Problem error={error} />
@@ -107,13 +107,14 @@ export function SaveDialog({ open, onClose, ...rest }: Props) {
   const { session } = useSession();
   const [saved, setSaved] = useState<Saved | null>(null);
   const close = () => {
+    forgetUnsent(wordsOf(rest.id));
     setSaved(null);
     onClose();
   };
   return (
     <Dialog title={saved ? "Saved" : "Save to a matter"} open={open} onClose={close}>
       {!session ? (
-        <ResearcherSignIn />
+        <ResearcherSignIn>{hasUnsent(wordsOf(rest.id)) ? SESSION_ENDED : undefined}</ResearcherSignIn>
       ) : saved ? (
         <>
           <p role="status">The result is now in <strong>{saved.matter.title}</strong>, as it stands here.</p>

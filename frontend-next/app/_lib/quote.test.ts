@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { excerpt, locateQuote } from "./quote.ts";
+import { excerpt, locateQuote, quotedIn } from "./quote.ts";
 
 const TEXT = "(1) Whoever commits murder shall be punished with death or  imprisonment for life. (2) When a group of five or more persons commits it, each member is liable.";
 const found = (quote: string) => locateQuote(TEXT, quote).map((mark) => TEXT.slice(mark.start, mark.end));
@@ -34,4 +34,14 @@ test("a short text is shown whole, and a quote is never cut", () => {
   const marks = [{ kind: "mark" as const, start: 900, end: 1100 }];
   const { start, end } = excerpt(text, marks, 100);
   assert.ok(start <= 900 && end >= 1100 && start > 700 && end < 1300);
+});
+
+test("words are quoted from a source only if one source has them all, in their order", () => {
+  const quoted = quotedIn(["Whoever commits murder shall be punished with\ndeath IndiaCode or imprisonment for life, and shall also be liable to fine.", "No other text says this."]);
+  assert.equal(quoted("whoever commits murder shall be punished with death or imprisonment for life."), true);
+  assert.equal(quoted("Whoever commits murder … shall also be liable to fine"), true);
+  assert.equal(quoted("liable to fine … Whoever commits murder"), false);
+  assert.equal(quoted("shall also be liable to fine … No other text"), false, "from two sources");
+  assert.equal(quoted("theft after dark"), false);
+  assert.equal(quoted("…"), false);
 });

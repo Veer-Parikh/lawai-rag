@@ -3,10 +3,11 @@
 import { type ReactNode, useMemo, useState } from "react";
 import type { ChatFound, SearchResponse } from "../../api";
 import { domainOf } from "../../_lib/acts";
-import { talk, type Turn, useAsk } from "../../_lib/conversation";
+import { talk, type Turn, useAsk, useCompletes } from "../../_lib/conversation";
 import { useSectionIndex } from "../../_lib/data";
 import { isNarrowed, SCOPES, scopeWords } from "../../_lib/filters";
 import { readings, sameSearch } from "../../_lib/follow-up";
+import { searchedAs } from "../../_lib/inspect";
 import { toSavedAnswer } from "../../_lib/saved-answer";
 import { nameAct, parseSection } from "../../_lib/sections";
 import { verdict } from "../../_lib/status";
@@ -39,12 +40,12 @@ function Masked({ kinds }: { kinds: readonly string[] }) {
 
 /** What the question was taken to mean, whenever that is not what was typed. */
 function ReadAs({ turn, result }: { turn: Turn; result: SearchResponse }) {
-  const rewritten = result.plan.steps.some((step) => step.name === "rewrite") ? result.plan.text : "";
-  const text = rewritten || (turn.sent !== turn.question ? turn.sent : "");
-  if (!text || sameSearch(text, turn.question)) return null;
+  const completedHere = useCompletes() && turn.sent !== turn.question;
+  const full = searchedAs(turn.sent, result);
+  if (sameSearch(full, turn.question)) return null;
   return (
     <p className={styles.readAs}>
-      Read as “{text}”{turn.sent !== turn.question && <> <button type="button" className="link" onClick={() => askAgain(turn, { sent: turn.question })}>Search it as typed</button></>}
+      Read as “{full}”{completedHere && <> <button type="button" className="link" onClick={() => askAgain(turn, { sent: turn.question })}>Search it as typed</button></>}
     </p>
   );
 }
@@ -113,10 +114,11 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
   const answered = state !== "clarify" && state !== "refused";
   const done = answered && !writing;
   const scope = beside ? "source" : turn.id;
+  const full = searchedAs(turn.sent, result); // what is taken away from here has to stand alone
 
   const copied = () => {
     const { answer, citations } = toSavedAnswer(found, turn);
-    return [turn.sent, answer, citations.map(({ text }) => text).join("\n"), found.written?.disclaimer].filter(Boolean).join("\n\n");
+    return [full, answer, citations.map(({ text }) => text).join("\n"), found.written?.disclaimer].filter(Boolean).join("\n\n");
   };
   const cite = (number: number) => {
     talk.point(turn.id, number);
@@ -132,8 +134,8 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
       <ReadAs turn={turn} result={result} />
       <Masked kinds={result.guardrails.masked} />
       <Unwritten turn={turn} />
-      <Answer found={found} list={list} scope={scope} onCite={cite} writing={writing ? turn.id : undefined}>
-        {!answered && <WhichAct question={turn.sent} />}
+      <Answer found={found} list={list} asOf={result.plan.as_of} scope={scope} onCite={cite} writing={writing ? turn.id : undefined}>
+        {!answered && <WhichAct question={full} />}
         {!answered && <WhichSection question={turn.sent} before={before} />}
         {state === "abstained" && turn.scope !== "all" && (
           <p>
@@ -162,7 +164,7 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
       )}
       {!beside && below && <Sources list={list} asOf={result.plan.as_of} scope={scope} open={open} onOpen={setOpen} />}
       {done && <HowFound turn={turn} result={result} />}
-      <SaveDialog open={saving} onClose={() => setSaving(false)} asked={{ ...turn, question: turn.sent }} found={found} />
+      <SaveDialog id={turn.id} open={saving} onClose={() => setSaving(false)} asked={{ ...turn, question: full }} found={found} />
     </>
   );
 }

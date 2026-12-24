@@ -56,7 +56,7 @@ test("one row for each passage that was ranked, with its place in every search",
     { bm25: [hit("b"), hit("a")], dense: [hit("a"), hit("c"), hit("a")], statutes: [] },
     [hit("a", 0.9), hit("b", 0.4)],
   );
-  assert.deepEqual(searches.map(({ name, found }) => [name, found]), [["dense", 2], ["bm25", 2]]);
+  assert.deepEqual(searches.map(({ name }) => name), ["dense", "bm25"]);
   assert.deepEqual(rows.map(({ anchor, score, places }) => [anchor, score, places]), [["a", 0.9, [1, 2]], ["b", 0.4, [null, 1]]]);
   assert.deepEqual(others.map(({ anchor, places }) => [anchor, places]), [["c", [2, null]]]);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Judgment, JudgmentPassage } from "../api.ts";
-import { citedByAct, citeCase, findPlace, judgmentHref, layoutPassage, missingPlace, partiesOf } from "./judgment.ts";
+import { citedByAct, citeCase, findPlace, judgmentHref, layoutPassage, missingPlace, partiesOf, pointAt, wordsFor } from "./judgment.ts";
 
 const passage = (anchor: string, text: string, more: Partial<JudgmentPassage> = {}): JudgmentPassage => ({
   anchor, text, paragraph: /^p\d/.test(anchor) ? Number(anchor.slice(1)) : null, page: 1, headnote: false, ...more,
@@ -26,7 +26,17 @@ test("the paragraph with the quoted words is the one that is meant, not the one 
   assert.equal(findPlace(passages, "pg1", "the appeal fails"), 0);
   assert.equal(findPlace(passages, "pg1", ""), 1, "the court's own words before the summary of the editors");
   assert.equal(findPlace(passages, "p9", ""), -1);
+  assert.equal(findPlace(passages, "pg4", "The accused was not heard."), 3, "a few places go by another name in the index: then the words lead there");
   assert.equal(findPlace(passages, "", ""), -1);
+});
+
+test("the quoted words belong to the place that the source led to, and to no other", () => {
+  pointAt("sc:2024_1_114_139:p12", "was not heard");
+  assert.equal(wordsFor("sc:2024_1_114_139", "p12"), "was not heard");
+  assert.equal(wordsFor("sc:2024_1_114_139", "p5"), "", "a paragraph that the reader went to");
+  assert.equal(wordsFor("sc:2011_8_83_104", "p12"), "", "another judgment");
+  pointAt("act:IPC:s302", "Whoever commits murder");
+  assert.equal(wordsFor("sc:2024_1_114_139", "p12"), "");
 });
 
 test("a link to a place that the text does not have says which one it meant", () => {
@@ -34,6 +44,7 @@ test("a link to a place that the text does not have says which one it meant", ()
   assert.equal(missingPlace(passages, "p99"), "paragraph 99");
   assert.equal(missingPlace(passages, "pg7"), "page 7");
   for (const fine of ["", "p2", "pg1", "text-title"]) assert.equal(missingPlace(passages, fine), "", fine);
+  assert.equal(missingPlace(passages, "pg7", "The appeal fails"), "", "it was found by its words");
 });
 
 test("lines of the PDF become paragraphs, and no word is changed or lost", () => {

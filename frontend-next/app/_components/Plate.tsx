@@ -4,7 +4,7 @@ import { domainOf } from "../_lib/acts";
 import { useSectionIndex } from "../_lib/data";
 import type { PlateText } from "../_lib/plate";
 import { refKey, sectionHref, type SectionRef } from "../_lib/sections";
-import { isWithdrawn } from "../_lib/status";
+import { isWithdrawn, statusOn } from "../_lib/status";
 import { StatusTag } from "./basics";
 import styles from "./Plate.module.css";
 
@@ -18,7 +18,7 @@ export function Plate({ big, small, domain, withdrawn, quiet }: PlateText) {
 }
 
 /** A section as a large plate that opens its page: what an answer about one or two sections is about. */
-export function SectionPlate({ of, status, note }: { of: SectionRef; status?: string | null; note?: ReactNode }) {
+export function SectionPlate({ of, status, asOf, note }: { of: SectionRef; status?: string | null; /** The day of the status, if it is not today. */ asOf?: string | null; note?: ReactNode }) {
   const heading = useSectionIndex().find((entry) => refKey(entry) === refKey(of))?.heading;
   const withdrawn = isWithdrawn(status);
   return (
@@ -26,7 +26,7 @@ export function SectionPlate({ of, status, note }: { of: SectionRef; status?: st
       <span className={styles.act}>{of.code}</span>
       <strong className={styles.number}>{of.section}</strong>
       <span className={styles.name}>{heading}</span>
-      {status && <StatusTag status={status} />}
+      {status && <StatusTag status={status}>{statusOn(status, asOf)}</StatusTag>}
       {note && <span className={styles.note}>{note}</span>}
     </Link>
   );

@@ -8,6 +8,7 @@ import { useDraft } from "../_lib/conversation";
 import { type Authority, readable } from "../_lib/evidence";
 import { plateOf } from "../_lib/plate";
 import { type Block, proseOf } from "../_lib/prose";
+import { quotedIn } from "../_lib/quote";
 import { sameSection, sectionHref } from "../_lib/sections";
 import { bears, statusLabel, verdict } from "../_lib/status";
 import { noticesOf, pointsOf } from "../_lib/written";
@@ -51,7 +52,7 @@ export function Prose({ blocks, cite, draft = false }: { blocks: Block[]; cite: 
 
 function Draft({ turn, known, cite }: { turn: string; known: readonly number[]; cite: Cite }) {
   const text = useDraft(turn);
-  const blocks = useMemo(() => proseOf(text, known, true), [text, known]);
+  const blocks = useMemo(() => proseOf(text, known, null), [text, known]);
   return (
     <>
       {blocks.length > 0 && <Prose blocks={blocks} cite={cite} draft />}
@@ -70,8 +71,8 @@ function Notices({ found, list, cite }: { found: Found; list: readonly Authority
   return (
     <ul className={styles.notices}>
       {notices.map(({ number, text }) => {
-        const item = list.find((authority) => number !== null && authority.number === number)?.item;
-        return <li key={`${number} ${text}`}><Sign name={statusLabel(item?.status).sign} /><span>{text}{number !== null && <>{GLUE}{cite(number)}</>}</span></li>;
+        const status = list.find((authority) => number !== null && authority.number === number)?.status;
+        return <li key={`${number} ${text}`}><Sign name={/\bpartly in force\b/.test(text) ? "half" : statusLabel(status).sign} /><span>{text}{number !== null && <>{GLUE}{cite(number)}</>}</span></li>;
       })}
     </ul>
   );
@@ -80,6 +81,8 @@ function Notices({ found, list, cite }: { found: Found; list: readonly Authority
 type Props = {
   found: Found;
   list: readonly Authority[];
+  /** The day that was asked for, if it is not today. */
+  asOf: string | null;
   /** Begins the addresses of the sources; different for each result on a page. */
   scope: string;
   /** Shows the source with this number. Without it, the numbers are plain links to the list on the page. */
@@ -94,12 +97,13 @@ type Props = {
  * A result as it can be relied on: what the records say, what was written from the sources, and how far both go. What a language model wrote says so.
  * Where nothing was written, the sources speak for themselves, word for word.
  */
-export function Answer({ found, list, scope, onCite, writing, children }: Props) {
-  const { answer, warnings, written, citations } = found;
+export function Answer({ found, list, asOf, scope, onCite, writing, children }: Props) {
+  const { answer, warnings, written, citations, evidence } = found;
   const known = useMemo(() => citations.map(({ number }) => number), [citations]);
   const result = verdict(found);
   const { state, title, detail, sign } = result;
   const prose = written?.state === "answered" ? written : null;
+  const blocks = useMemo(() => (prose ? proseOf(prose.text, known, quotedIn(evidence.map(({ text }) => text))) : []), [prose, known, evidence]);
   const plates = platesOf(found, list);
   const quoted = answer || prose || !bears(result) ? [] : list.filter(({ citation, item }) => citation?.quote && item).slice(0, 4);
   const diff = answer?.diff ?? [];
@@ -116,7 +120,7 @@ export function Answer({ found, list, scope, onCite, writing, children }: Props)
           {answer.statements.map(({ text, citations: numbers }) => <p key={text}>{text}{numbers.map((number) => <Fragment key={number}>{GLUE}{cite(number)}</Fragment>)}</p>)}
         </div>
       )}
-      {prose && <Prose blocks={proseOf(prose.text, known)} cite={cite} />}
+      {prose && <Prose blocks={blocks} cite={cite} />}
       {writing ? <Draft turn={writing} known={known} cite={cite} /> : (
         <>
           <Notices found={found} list={list} cite={cite} />
@@ -135,7 +139,7 @@ export function Answer({ found, list, scope, onCite, writing, children }: Props)
       )}
       {plates.length > 0 && (
         <div className={styles.plates} data-many={plates.length > 2 || undefined}>
-          {plates.map(({ ref, item }) => <SectionPlate key={ref!.code + ref!.section} of={ref!} status={item!.status} />)}
+          {plates.map(({ ref, item }) => <SectionPlate key={ref!.code + ref!.section} of={ref!} status={item!.status} asOf={asOf} />)}
         </div>
       )}
       {!writing && quoted.length > 0 && (

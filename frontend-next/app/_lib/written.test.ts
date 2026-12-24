@@ -95,6 +95,21 @@ test("a repeal that the records have told already is not told again", () => {
   assert.equal(noticesOf({ answer: said("IPC s. 30 is not in force: it was repealed on 1 July 2024 by BNS, section 358."), written: kept(notices) }).length, 1);
 });
 
+test("a note does not repeat what the records have just told about the copy", () => {
+  const copy = "Our copy was downloaded on 22 December 2026. Up to which day it is amended is not recorded here.";
+  const answer = { ...RECORDS, statements: [{ text: `COI art. 21: ${copy}`, sources: [], citations: [1] }] };
+  const notice = `[1] COI art. 21 comes from a copy without dates: whether it is in force was not checked. ${copy.replace("22 December 2026", "2026-12-22")}`;
+  assert.deepEqual(noticesOf({ answer, written: kept([notice]) }), [{ number: 1, text: "COI art. 21 comes from a copy without dates: whether it is in force was not checked." }]);
+  assert.match(noticesOf({ answer: null, written: kept([notice]) })[0].text, /not recorded here\.$/);
+});
+
+test("a point that the records have told already is not told again", () => {
+  const answer = { ...RECORDS, statements: [{ text: "BNS s. 103 was not in force before 1 July 2024.", sources: [], citations: [1] }] };
+  const gate = { tier: "LOW", reasons: ["BNS s. 103 was not in force before 2024-07-01.", "The mapping has not been verified."], top_score: null } as const;
+  assert.deepEqual(pointsOf({ answer, gate: { ...gate, reasons: [...gate.reasons] } }), ["The mapping has not been verified."]);
+  assert.equal(pointsOf({ answer: null, gate: { ...gate, reasons: [...gate.reasons] } }).length, 2);
+});
+
 test("passages without an answer do not claim to support one", () => {
   assert.match(verdict(result()).title, /passages/i);
   assert.match(verdict(result({ gate: { tier: "MEDIUM", reasons: [], top_score: 1 } })).title, /passages/i);

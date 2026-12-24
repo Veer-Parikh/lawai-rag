@@ -3,6 +3,8 @@
 import type { Feedback, FeedbackKind, ProblemKind } from "../api.ts";
 import type { Turn } from "./conversation.ts";
 import type { Authority } from "./evidence.ts";
+import { sameSearch } from "./follow-up.ts";
+import { searchedAs } from "./inspect.ts";
 import { toldOf } from "./written.ts";
 
 /** In the order in which they do harm. */
@@ -18,21 +20,26 @@ type Said = { kind: FeedbackKind; comment?: string; /** Whether the reviewers ma
 /** All that was read: what the records say comes before what was written. */
 function answerOf({ result, written }: Pick<Turn, "result" | "written">): string {
   const told = result && written?.source !== "records" ? toldOf(result) : [];
-  return [...told, written?.text ?? ""].filter(Boolean).join("\n\n").slice(0, 12_000);
+  return [...told, written?.text ?? ""].filter(Boolean).join("\n\n");
 }
 
-/** The question goes along in any case: the service finds the answer by it, and forgets it unless it is shared (rule R5). */
-export function toFeedback({ sent, result, written }: Pick<Turn, "sent" | "result" | "written">, list: readonly Authority[], { kind, comment = "", share = false }: Said): Feedback {
+/**
+ * The question goes along in any case: the service finds the answer by it, and forgets it unless it is shared (rule R5). A follow-up is shared as the
+ * question that it was completed to. It would mean nothing to a reviewer without that, and a test case has nothing before it.
+ */
+export function toFeedback({ question, sent, result, written }: Pick<Turn, "question" | "sent" | "result" | "written">, list: readonly Authority[], { kind, comment = "", share = false }: Said): Feedback {
+  const full = result ? searchedAs(sent, result) : sent;
+  const typed = sameSearch(full, question) ? "" : `The question was typed as “${question}”.\n\n`;
   const model = written?.source === "llm" || written?.source === "cache";
   return {
-    query: sent,
+    query: share ? full : sent,
     kind,
     comment: comment.trim() || null,
     share_question: share,
-    answer: (share && answerOf({ result, written })) || null,
-    sources: list.slice(0, 30).map(({ label, item, citation }) => ({ label: label.slice(0, 300), anchor: item?.anchor ?? citation?.anchor ?? null, status: item?.status ?? null })),
+    answer: (share && `${typed}${answerOf({ result, written })}`.trim().slice(0, 12_000)) || null,
+    sources: list.slice(0, 30).map(({ label, item, citation, status }) => ({ label: label.slice(0, 300), anchor: item?.anchor ?? citation?.anchor ?? null, status })),
     tier: result?.gate.tier ?? null,
-    state: written?.state ?? null,
+    state: written?.state ?? (result?.answer ? "answered" : null),
     model: (model && result?.model) || null,
     prompt_version: (model && result?.prompt_version) || null,
     config_hash: result?.config_hash ?? null,

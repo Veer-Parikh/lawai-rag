@@ -58,6 +58,7 @@ const NEXT_HEADING = new RegExp(
 export function centralLength(text: string): number {
   const dry = (words: string) => words.replace(/\s*\bIndiaCode\s*$/, "").trimEnd();
   const own = dry(text.slice(0, statesFrom(text)));
+  if (own.endsWith("…")) return own.length; // It was cut, so the next heading is not there.
   return dry(own.slice(0, NEXT_HEADING.exec(own)?.index)).length;
 }
 

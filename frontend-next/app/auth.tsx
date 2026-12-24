@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import useSWR from "swr";
+import { forgetAllUnsent } from "./_lib/unsent";
 import { fetchMe, readSession, type Session, signInAdmin, signInDemo, storeSession, subscribeToSession } from "./api";
 
 const never = () => () => {};
@@ -14,7 +15,7 @@ export function useSession(): { session: Session | null; ready: boolean } {
   return { session, ready: useHydrated() };
 }
 
-/** Asks the service once whether it still knows this session. If not, the client drops it (see `send` in api.ts). */
+/** Asks the service once whether it still knows this session. If not, the client drops it (see `call` in api.ts). */
 export function useSessionCheck() {
   const { session } = useSession();
   useSWR(session ? ["session", session.token] : null, fetchMe, { shouldRetryOnError: false });
@@ -23,6 +24,9 @@ export function useSessionCheck() {
 export function useSignIn() {
   const asDemo = useCallback(async () => storeSession(await signInDemo()), []);
   const asAdmin = useCallback(async (password: string) => storeSession(await signInAdmin(password)), []);
-  const signOut = useCallback(() => storeSession(null), []);
+  const signOut = useCallback(() => {
+    forgetAllUnsent();
+    storeSession(null);
+  }, []);
   return { asDemo, asAdmin, signOut };
 }

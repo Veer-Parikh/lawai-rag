@@ -16,16 +16,31 @@ export function typedPlace(anchor: string): string {
   return name ? `${name} ${place}` : anchor;
 }
 
-/** What a source stands for as an expectation: its section, or the whole judgment and not one passage of it. */
-export const placeOf = (anchor: string | null) => anchor && (/^act:/.test(anchor) ? anchor : anchor.replace(/:pg?\d+$/, ""));
+/** What a source stands for as an expectation: its section or article, or the whole judgment and not one passage of it. */
+export const placeOf = (anchor: string | null) => (!anchor || /^act:[^:]+:(?![as]\d)/.test(anchor) ? null : /^act:/.test(anchor) ? anchor : anchor.replace(/:pg?\d+$/, ""));
 
 const ARTICLE = /^(?:the\s+)?(constitution(?:\s+of\s+india)?\s+)?(art(?:icle|\.)?\s*)?(\d+[a-z]*(?:\([^)]*\))*)(\s+(?:of\s+)?(?:the\s+)?constitution(?:\s+of\s+india)?)?$/i;
 
+/** An address that was cut off can end in the middle of a sign, "sc%3": then it names nothing. */
+function decoded(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
+
 function read(part: string, before: string | null): { act: string | null; anchor: string } | null {
   const judgment = /\/judgment\/([^\s#?/]+)/.exec(part);
-  if (judgment) return { act: null, anchor: decodeURIComponent(judgment[1]) };
+  if (judgment) {
+    const id = decoded(judgment[1]);
+    return id ? { act: null, anchor: id } : null;
+  }
   const law = /\/law\/([^\s#?/]+)\/([^\s#?/]+)/.exec(part);
-  if (law && isCode(law[1])) return { act: law[1], anchor: `act:${law[1]}:s${decodeURIComponent(law[2])}` };
+  if (law && isCode(law[1])) {
+    const section = decoded(law[2]);
+    return section ? { act: law[1], anchor: `act:${law[1]}:s${section}` } : null;
+  }
   if (/^(?:act:[^:\s]+:[as]\d\S*|(?:sc|hc|doc):\S+)$/.test(part)) return { act: null, anchor: part };
 
   const article = ARTICLE.exec(part);

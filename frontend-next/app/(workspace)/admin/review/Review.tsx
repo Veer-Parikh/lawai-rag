@@ -12,6 +12,7 @@ import { placeHref, placeName } from "../../../_lib/inspect";
 import { proseOf } from "../../../_lib/prose";
 import { notACase, placeOf, readPlaces, typedPlace } from "../../../_lib/review";
 import { sameSection } from "../../../_lib/sections";
+import { forgetUnsent, hasUnsent, useUnsent } from "../../../_lib/unsent";
 import type { Sign } from "../../../_lib/status";
 import { CiteLink, Prose } from "../../../_components/Answer";
 import { BusyButton, Empty, Loading, Problem, StatusTag, Tag } from "../../../_components/basics";
@@ -71,7 +72,7 @@ function Reported({ report, expect }: { report: Report; expect?: (anchor: string
       {answer && (
         <section className={styles.answer}>
           <h4>The answer</h4>
-          <Prose blocks={proseOf(answer, sources.map((_, index) => index + 1))} cite={(at) => <CiteLink number={at} href={`#${number(at)}`} />} />
+          <Prose blocks={proseOf(answer, sources.map((_, index) => index + 1), () => false)} cite={(at) => <CiteLink number={at} href={`#${number(at)}`} />} />
         </section>
       )}
       <section>
@@ -203,11 +204,13 @@ function Decided({ report, onDecided, onChange }: { report: Report; onDecided: (
   );
 }
 
+const draftOf = (report: Report): Draft => ({ places: report.expected_anchors.map(typedPlace).join(", "), abstain: report.must_abstain, note: report.reviewer_note ?? "" });
+
 function ReportItem({ report, list, startOpen, onDecided }: { report: Report; list: ReportStatus; startOpen: boolean; onDecided: (report: Report) => void }) {
-  const [open, setOpen] = useState(startOpen);
-  const [changing, setChanging] = useState(false);
-  const [draft, setDraft] = useState<Draft>(() => ({ places: report.expected_anchors.map(typedPlace).join(", "), abstain: report.must_abstain, note: report.reviewer_note ?? "" }));
-  const change = (part: Partial<Draft>) => setDraft((before) => ({ ...before, ...part }));
+  const words = `review ${report.id}`;
+  const [open, setOpen] = useState(startOpen || hasUnsent(words));
+  const [changing, setChanging] = useState(hasUnsent(words));
+  const [draft, change] = useUnsent(words, () => draftOf(report));
   const { id, kind, question, comment, status, created_at: reported } = report;
   const deciding = status === "open" || changing;
   const panel = `report-${id}`;
@@ -222,7 +225,13 @@ function ReportItem({ report, list, startOpen, onDecided }: { report: Report; li
     setChanging(to);
     setTurned((times) => times + 1);
   };
+  const leave = () => {
+    change(draftOf(report));
+    forgetUnsent(words);
+    turn(false);
+  };
   const decided = (next: Report) => {
+    forgetUnsent(words);
     onDecided(next);
     turn(false);
   };
@@ -250,7 +259,7 @@ function ReportItem({ report, list, startOpen, onDecided }: { report: Report; li
           <Reported report={report} expect={deciding && question ? expect : undefined} />
           <div ref={decision} className={styles.decision} tabIndex={-1} role="group" aria-label={deciding ? "Decide" : "The decision"}>
             {deciding ? (
-              <DecisionForm key={status} report={report} draft={draft} change={change} onDecided={decided} onCancel={changing ? () => turn(false) : undefined} />
+              <DecisionForm key={status} report={report} draft={draft} change={change} onDecided={decided} onCancel={changing && status !== "open" ? leave : undefined} />
             ) : (
               <Decided report={report} onDecided={decided} onChange={() => turn(true)} />
             )}

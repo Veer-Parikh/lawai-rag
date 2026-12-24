@@ -39,4 +39,5 @@ checked, and that may be withheld a moment later. Other products hide this. Here
 - The page needs a service with Phase 7. There is no way back to `/search` for older ones: page and service are one repository, and a second path would be tested by nobody.
 - `_lib/follow-up.ts` stays: it completes plain follow-ups when the service has no language model.
 - A new state of an answer needs a sign, a sentence for the screen, one for the matter and one for the memo (`_lib/status.ts`, `_lib/saved-answer.ts`).
-- The memo of the service calls a withheld answer "Not answered: the corpus did not contain enough evidence" (`workspace/memo.py`). The text below it is right, the line is not.
+- The memo of the service (`workspace/memo.py`, Phase 7) reads `found.written.state` of a saved result to say why an answer was withheld, unclear or refused. A saved result keeps that field.
+- The question of a shared report is the full one, also for a follow-up: "Is it bailable?" alone would tell a reviewer nothing. The words that were typed stand above the answer.

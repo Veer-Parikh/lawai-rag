@@ -83,7 +83,7 @@ function Kept({ found, asOf, scope }: { found: Found; asOf: string | null; scope
   const [named, others] = [list.filter(({ used }) => used), list.filter(({ used }) => !used)];
   return (
     <>
-      <Answer found={found} list={list} scope={scope} />
+      <Answer found={found} list={list} asOf={asOf} scope={scope} />
       {named.length > 0 && <Sources list={named} asOf={asOf} scope={scope} open="all" />}
       {others.length > 0 && (
         <details className={`${styles.others} no-print`}>

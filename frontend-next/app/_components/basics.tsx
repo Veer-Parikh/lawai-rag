@@ -39,9 +39,9 @@ const Spinner = () => <CircleNotch className="spin" size={16} aria-hidden="true"
  * A button that needs a moment for its work. Meanwhile it ignores presses but keeps the focus: a disabled button drops it,
  * and whoever works with the keyboard or a screen reader would lose their place.
  */
-export function BusyButton({ busy, spinner = true, type = "button", onClick, children, ...rest }: ComponentProps<"button"> & { busy: boolean; spinner?: boolean }) {
+export function BusyButton({ busy, spinner = true, type = "button", onClick, children, "aria-disabled": off, ...rest }: ComponentProps<"button"> & { busy: boolean; spinner?: boolean }) {
   return (
-    <button {...rest} type={type} aria-disabled={busy || undefined} data-busy={busy || undefined} onClick={busy ? (event) => event.preventDefault() : onClick}>
+    <button {...rest} type={type} aria-disabled={busy || off || undefined} data-busy={busy || undefined} onClick={busy ? (event) => event.preventDefault() : onClick}>
       {busy && spinner && <Spinner />}{children}
     </button>
   );

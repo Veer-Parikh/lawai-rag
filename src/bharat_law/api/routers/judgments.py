@@ -42,15 +42,16 @@ def judgment(doc_id: JudgmentId, settings: Settings = Depends(get_app_settings))
         except (OSError, sqlite3.Error) as exc:
             logger.warning("the corpus could not be read (%s)", type(exc).__name__)
             raise HTTPException(status_code=503, detail="The corpus of judgments is not available on this machine") from exc
-        if record is None:
-            raise HTTPException(status_code=404, detail="No judgment with this name is in the corpus")
         try:
-            passages = passages_of(read_pages(record, settings), reported=is_reported(record))
+            passages = passages_of(read_pages(record, settings), reported=is_reported(record)) if record else []
         except (OSError, UnicodeDecodeError) as exc:
             logger.warning("no text of %s: %s", doc_id, type(exc).__name__)
             raise HTTPException(status_code=503, detail="The text of this judgment could not be read") from exc
+    if record is None:
+        raise HTTPException(status_code=404, detail="No judgment with this name is in the corpus")
     return JudgmentOut(
         doc_id=doc_id, title=record.title, court=record.court, citation=record.citation, case_id=record.case_id, decided_on=record.decision_date,
         judge=record.extra.get("judge"), cited_sections=list(record.cited_sections), source=record.publisher, url=record.source_url,
         file=record.raw_member, licence=record.licence, retrieved_on=record.retrieved_at.date(), passages=[PassageOut(**asdict(p)) for p in passages],
+        unmarked_headnote=is_reported(record) and not any(p.headnote for p in passages),
     )

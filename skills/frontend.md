@@ -38,19 +38,23 @@ Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) 
 5. **Questions are private (R5).** Never in an address, a page title, a log or browser storage. The conversation lives in memory and ends with the
    tab. Saving to a matter is the opt-in. A link to a judgment names the paragraph; the quoted words travel in memory (`_lib/judgment.ts`).
 6. **No second legal pipeline here.** The service decides state, evidence and citations. The browser may arrange texts and complete a follow-up
-   (`_lib/follow-up.ts`), and then shows the question as it was read, with a way back to the words that were typed.
+   (`_lib/follow-up.ts`), and then shows the question as it was read, with a way back to the words that were typed. Asked again after later questions, a follow-up goes out in full, because the
+   conversation behind it is no longer the same.
 7. **No secrets in the browser** (R7). Only `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_JAEGER_URL` are configurable.
 8. **Quotes are verbatim.** Only the watermark "IndiaCode" and the heading of the next chapter are left out of a text (`_lib/bare-act.ts`). Headings and notes of the official
    table of correspondences are no quotes of the law: words that its print broke at the end of a line are joined (`_lib/broken-words.ts`), and only those.
 9. **A filter that a source cannot have is not offered** (`_lib/filters.ts`): an Act has no year, a judgment no subject, and most reports no year in the index. A
    limit that finds nothing would read as "there is nothing".
 10. **A headnote is not the judgment.** It is closed until it is opened, and its citation says "headnote".
+    In about 90 old reports its end was not recognised (`unmarked_headnote`): the page says that the beginning may not be the words of the court.
 11. **A draft is not an answer.** Until the service has checked it, a text is quieter, says that it is a draft, and cannot be copied, saved or rated. The checked
     text takes its place. A draft that was cut off or stopped is thrown away.
 12. **The model can fail while the search works.** Then the sources and what the records say stay, with the reason beside them.
 13. **Whoever uses the keyboard keeps the place.** A control that goes away when it is used says where the focus goes: to what takes its place, to the next one in the list, or to
     the heading above. A wrong field gets it as soon as it is wrong. A bar at the top that stays in view has the class `stays`, or reaching it would move the page.
 14. **The question and the answer of a report are kept only if the researcher allows it** (`_lib/feedback.ts`). Sources, evidence, model and settings always go along.
+15. **What is being typed outlives the session.** A report, a review and the form for saving are kept in the memory of the page while somebody signs in again (`_lib/unsent.ts`), and forgotten when they
+    are sent or when somebody signs out.
 
 ## Checks
 

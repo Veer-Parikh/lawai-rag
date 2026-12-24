@@ -25,20 +25,23 @@ function noticeOf(notice: string): Notice {
   return { number: number === null ? null : Number(number), text: readable(text).replace(/ is repealed\. Repealed on /, " was repealed on ") };
 }
 
-/** The status of the cited law, unless the answer from the records has just told it. */
+/** The status of the cited law, without the sentences that the answer from the records has just told. */
 export function noticesOf({ answer, written }: Pick<Found, "answer" | "written">): Notice[] {
   const told = ({ text }: Notice) => {
     const [, law, repeal] = /^(.+?) was (repealed on .+?)\.?$/.exec(text) ?? [];
     return law && answer?.statements.some((statement) => statement.text.startsWith(`${law} `) && readable(statement.text).includes(repeal));
   };
-  return written?.state === "answered" ? written.notices.map(noticeOf).filter((notice) => !told(notice)) : [];
+  const news = (sentence: string) => !answer?.statements.some((statement) => readable(statement.text).includes(sentence.trim()));
+  return (written?.state === "answered" ? written.notices : []).map(noticeOf).filter((notice) => !told(notice))
+    .map(({ number, text }) => ({ number, text: text.split(/(?<=\.)(?=\s+[A-Z])/).filter(news).join("").trim() })).filter(({ text }) => text);
 }
 
-/** What has to be known before the answer is relied on. */
+/** What has to be known before the answer is relied on, unless the answer from the records has just told it. */
 export function pointsOf({ gate, answer, written }: Pick<Found, "gate" | "answer" | "written">): string[] {
   const { state, flags = [] } = written ?? {};
   if (state === "refused") return [];
-  if (answer && state === "withheld") return [...gate.reasons, "An explanation was written and withheld: it could not be confirmed from the sources."];
-  if (answer && state === "abstained") return [...gate.reasons, "The sources do not say more about it."];
-  return [...gate.reasons, ...flags.map(({ message }) => message)];
+  const reasons = gate.reasons.filter((reason) => !answer?.statements.some(({ text }) => text.includes(readable(reason))));
+  if (answer && state === "withheld") return [...reasons, "An explanation was written and withheld: it could not be confirmed from the sources."];
+  if (answer && state === "abstained") return [...reasons, "The sources do not say more about it."];
+  return [...reasons, ...flags.map(({ message }) => message)];
 }

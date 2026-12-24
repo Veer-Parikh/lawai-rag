@@ -1,7 +1,7 @@
 // Turns what a search found into the list of authorities that a page prints: names as a brief writes them, where to look
 // them up, and what the words of the source are. Nothing here judges the law.
 
-import type { Citation, Evidence, Found } from "../api.ts";
+import type { Citation, Evidence, Found, LegalStatus } from "../api.ts";
 import { ACT, isCode } from "./acts.ts";
 import { longDate } from "./dates.ts";
 import type { SectionRef } from "./sections.ts";
@@ -24,6 +24,8 @@ export type Authority = {
   ref: SectionRef | null;
   citation: Citation | null;
   item: Evidence | null;
+  /** On the day that was asked for. A source without a passage of its own can name a section that is shown under another number. */
+  status: LegalStatus | null;
   /** A written answer need not name everything that was found. */
   used: boolean;
 };
@@ -81,15 +83,15 @@ function referenceOf(citation: Citation | null, name: string): string {
   return citation.text.startsWith(name) ? citation.text.slice(name.length).replace(/^[\s,.]+/, "") : citation.text;
 }
 
-function describe(citation: Citation | null, item: Evidence | null, headings: (ref: SectionRef) => string): Omit<Authority, "number" | "citation" | "item" | "used"> {
+function describe(citation: Citation | null, item: Evidence | null, headings: (ref: SectionRef) => string): Omit<Authority, "number" | "citation" | "item" | "status" | "used"> {
   const ref = sectionOf(item?.anchor ?? citation?.anchor);
   const title = item?.title ?? citation?.label ?? "";
   if (item && item.anchor.startsWith("act:")) {
     const [act, place = ""] = title.split(" › ");
-    const [, section = "", heading = ""] = /^Section\s+(\S+?)(?:\.\s+(.*))?$/.exec(place) ?? [];
+    const [, section = "", heading = ""] = /^(?:Section|Article)\s+(\S+?)(?:\.\s+(.*))?$/.exec(place) ?? [];
     const from = ref ? ACT[ref.code].title : act.replace(/^The\s+/, "");
     // The service labels other Acts by the name of their file: "POCSO ACT 2012 s. 6(1)".
-    const at = /\bs\. .+$/.exec(citation?.label ?? "")?.[0] ?? `s. ${section}`;
+    const at = /\b(?:s|art)\. .+$/.exec(citation?.label ?? "")?.[0] ?? (section ? `s. ${section}` : place);
     return { kind: "statute", from, section, title: heading || (ref ? headings(ref) : ""), label: ref ? `${ref.code} ${at}` : `${from}, ${at}`, reference: citation?.text ?? "", ref };
   }
   if (item?.status === "judgment") {
@@ -114,7 +116,8 @@ export function authorities({ citations, evidence, answer, written }: Pick<Found
     .sort((a, b) => a.number - b.number)
     .map((citation) => ({ number: citation.number as number | null, citation: citation as Citation | null, item: evidence.find((item) => item.citation === citation.number) ?? null }));
   const others = evidence.filter((item) => !cited.some((entry) => entry.item === item)).map((item) => ({ number: null, citation: null, item }));
-  return [...cited, ...others].map((entry) => ({ ...entry, ...describe(entry.citation, entry.item, headings), used: !named || (entry.number !== null && named.includes(entry.number)) }));
+  const statusOf = ({ citation, item }: (typeof cited)[number]) => (item ?? evidence.find(({ anchor }) => anchor === citation?.anchor))?.status ?? null;
+  return [...cited, ...others].map((entry) => ({ ...entry, ...describe(entry.citation, entry.item, headings), status: statusOf(entry), used: !named || (entry.number !== null && named.includes(entry.number)) }));
 }
 
 /** "Controller of Publications, Government of India (The Gazette of India)" is known by its last three words. */

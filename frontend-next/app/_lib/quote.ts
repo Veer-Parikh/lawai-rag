@@ -32,6 +32,19 @@ export function locateQuote(text: string, quote: string): Mark[] {
   return marks;
 }
 
+/**
+ * Whether one of these texts has the words of a quotation, apart from capitals, spaces and the stop at its end. The watermark of India Code can stand
+ * between the words of a section.
+ */
+export function quotedIn(texts: readonly string[]): (words: string) => boolean {
+  const plain = (text: string) => squeeze(text.replace(/\bIndiaCode\b/g, "")).text.toLowerCase();
+  const sources = texts.map(plain);
+  return (words) => {
+    const parts = words.split(/…|\.\.\./).map((part) => plain(part).replace(/[.,;:]+$/, "")).filter(Boolean);
+    return parts.length > 0 && sources.some((source) => parts.reduce((from, part) => (from < 0 ? from : source.indexOf(part, from)), 0) >= 0);
+  };
+}
+
 /** Where a sentence may start: after a stop and a space, at a capital letter, a number or a quotation mark. */
 const SENTENCE = /(?<=[.!?;:][”"’)\]]?\s)(?=[“"‘(\[]?[A-Z0-9])/g;
 

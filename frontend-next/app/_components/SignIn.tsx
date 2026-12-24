@@ -28,6 +28,9 @@ function useAttempt(onDone?: () => void) {
   return { busy, error, attempt };
 }
 
+/** Instead of what the sign-in is for, when it comes in between. */
+export const SESSION_ENDED = "Your session has ended. Sign in again and go on: what you wrote is still there.";
+
 /** `children`: what the sign-in is for, where that is not a matter. */
 export function ResearcherSignIn({ onDone, children }: { onDone?: () => void; children?: ReactNode }) {
   const { asDemo } = useSignIn();

@@ -9,7 +9,7 @@ import { useTalk } from "../../../_lib/conversation";
 import { useJudgment } from "../../../_lib/data";
 import { longDate, shortDate } from "../../../_lib/dates";
 import { caseName, sourceName } from "../../../_lib/evidence";
-import { citedByAct, citeCase, findPlace, layoutPassage, missingPlace, partiesOf, wordsFor } from "../../../_lib/judgment";
+import { citedByAct, citeCase, findPlace, forgetWords, layoutPassage, missingPlace, partiesOf, wordsFor } from "../../../_lib/judgment";
 import { locateQuote } from "../../../_lib/quote";
 import { sectionHref } from "../../../_lib/sections";
 import { Empty, Loading, Note, Problem } from "../../../_components/basics";
@@ -109,7 +109,7 @@ function Passage({ passage, id, meant, words, newPage, judgment }: { passage: Ju
   return (
     <div id={id} className={styles.passage} data-meant={meant || undefined} tabIndex={-1}>
       <div className={styles.margin}>
-        {paragraph && <a href={`#${id}`} aria-label={`Paragraph ${paragraph}`}>{paragraph}</a>}
+        {paragraph && <a href={`#${id}`} aria-label={`Paragraph ${paragraph}`} onClick={forgetWords}>{paragraph}</a>}
         {newPage && <span>page {page}</span>}
       </div>
       <div className={styles.words}>
@@ -143,6 +143,7 @@ function GoTo({ passages }: { passages: JudgmentPassage[] }) {
     if (!known.includes(wanted)) return setProblem(`There is no ${what} ${wanted} in this text. The last one is ${last}.`);
     setProblem("");
     const address = `${numbered ? "p" : "pg"}${wanted}`;
+    forgetWords();
     window.location.hash = address;
     showPassage(document.getElementById(address), true);
   };
@@ -159,8 +160,9 @@ function GoTo({ passages }: { passages: JudgmentPassage[] }) {
 function Text({ judgment }: { judgment: Judgment }) {
   const { passages, doc_id: id } = judgment;
   const place = useHash();
-  const words = wordsFor(id);
-  const meant = useMemo(() => findPlace(passages, place.replace(/-note$/, ""), words), [passages, place, words]);
+  const anchor = place.replace(/-note$/, "");
+  const words = wordsFor(id, anchor);
+  const meant = useMemo(() => findPlace(passages, anchor, words), [passages, anchor, words]);
   const inHeadnote = passages[meant]?.headnote ?? false;
   const [open, setOpen] = useState(inHeadnote);
   const [followed, setFollowed] = useState(place);
@@ -198,7 +200,8 @@ function Text({ judgment }: { judgment: Judgment }) {
         </details>
       )}
       <section className="plane" aria-labelledby="text-title">
-        <h2 id="text-title" className="heading">Judgment</h2>
+        <h2 id="text-title" className="heading">{judgment.unmarked_headnote ? "Headnote and judgment" : "Judgment"}</h2>
+        {judgment.unmarked_headnote && <p className={styles.small}>The law report puts a summary by its editors before the judgment. Where it ends was not recognised in this text, so the beginning may not be the words of the court.</p>}
         <div className={styles.text} lang="en-IN">{drawn.slice(from)}</div>
       </section>
     </>
@@ -214,7 +217,7 @@ export function JudgmentView({ id }: { id: string }) {
   }, [name]);
   const unknown = isStatus(error, 404);
   const place = useHash();
-  const missing = data && missingPlace(data.passages, place);
+  const missing = data && missingPlace(data.passages, place, wordsFor(id, place));
   return (
     <div className="page">
       <nav className={`${styles.top} no-print`} aria-label="Back">
@@ -231,7 +234,7 @@ export function JudgmentView({ id }: { id: string }) {
       {!data && !error && <div className="plane"><Loading label="Loading the judgment" /></div>}
       {data && (
         <>
-          {missing && <div role="status"><Note>The link leads to {missing}, but the text here has no {missing}. It may have been changed or cut short. The judgment is shown from its beginning.</Note></div>}
+          {missing && <div role="status"><Note>The link leads to {missing}, which was not found in this text. The judgment is shown from its beginning.</Note></div>}
           <Head judgment={data} />
           <Cited anchors={data.cited_sections} />
           <Text judgment={data} />

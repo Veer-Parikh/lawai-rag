@@ -6,13 +6,13 @@ import { useMemo, useState } from "react";
 import type { Citation, Found } from "../api";
 import { ACT, domainOf } from "../_lib/acts";
 import { useSectionIndex } from "../_lib/data";
-import { longDate, shortDate } from "../_lib/dates";
+import { shortDate } from "../_lib/dates";
 import { authorities, type Authority, readable, sourceLink, sourceName } from "../_lib/evidence";
 import { judgmentHref, pointAt } from "../_lib/judgment";
 import { plateOf } from "../_lib/plate";
 import { excerpt, locateQuote } from "../_lib/quote";
 import { refKey, sectionHref, type SectionRef } from "../_lib/sections";
-import { statusLabel } from "../_lib/status";
+import { statusOn } from "../_lib/status";
 import { StatusTag, Tag } from "./basics";
 import { CopyButton } from "./CopyButton";
 import { LawText } from "./LawText";
@@ -113,22 +113,17 @@ export function Sources({ list, asOf, scope, open, onOpen }: Props) {
   return (
     <ol>
       {list.map((authority, index) => {
-        const { kind, item, citation, number, ref, label, title, from, used } = authority;
+        const { kind, item, citation, status, number, ref, label, title, from, used } = authority;
         const isOpen = open === "all" || open === index;
         const id = sourceId(scope, authority, index);
         const statute = kind === "statute";
-        const status = item && (
-          <StatusTag status={item.status}>
-            {statusLabel(item.status).label}{statute && asOf && item.status !== "consolidated_text" && ` on ${longDate(asOf)}`}
-          </StatusTag>
-        );
         const head = (
           <>
             <Plate {...plateOf(authority)} />
             <span className={styles.name}>
               <strong>{statute ? title || label : label}</strong>
               <span>{statute ? label : from}</span>
-              {status}
+              {status && <StatusTag status={status}>{statusOn(status, statute || ref ? asOf : null)}</StatusTag>}
             </span>
             {number !== null && <span className={styles.number} data-unused={!used || undefined}><span className="sr-only">Source </span>{number}{!used && <span className="sr-only">, not named in the answer</span>}</span>}
           </>

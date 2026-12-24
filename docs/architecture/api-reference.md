@@ -70,7 +70,9 @@ search, so that an administrator can open the trace of a question in Jaeger.
 ### `GET /judgments/{doc_id}`
 
 `doc_id` is that of the evidence, `sc:2024_1_114_139` or `hc:7_26:DLHC010863282025_1_2025-11-06`. Fields: `doc_id`, `title`, `court`, `citation`, `case_id`, `decided_on`,
-`judge`, `cited_sections` (anchors such as `act:IPC:s302`), `source`, `url`, `file` (the PDF where `url` is an archive), `licence`, `retrieved_on` and `passages`:
+`judge`, `cited_sections` (anchors such as `act:IPC:s302`), `source`, `url`, `file` (the PDF where `url` is an archive), `licence`, `retrieved_on`,
+`unmarked_headnote` (true for a judgment from the law report in which the end of the editors' summary was not recognised, about 90: its beginning may not be the
+words of the court) and `passages`:
 
 | Field | Meaning |
 | --- | --- |

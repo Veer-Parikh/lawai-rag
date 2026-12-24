@@ -22,32 +22,36 @@ export const isJudgmentId = (value: string) => JUDGMENT.test(value) && value.len
 // ── The quoted words ─────────────────────────────────────────────────────────
 
 /** Which words brought the reader here. Kept in memory: the address of a page never says what was asked (rule R5). */
-let pointed: { id: string; words: string } | null = null;
+let pointed: { id: string; place: string; words: string } | null = null;
 
 export function pointAt(anchor: string, words: string) {
-  const id = JUDGMENT.exec(anchor)?.[1];
-  pointed = id ? { id, words } : null;
+  const [, id, place = ""] = JUDGMENT.exec(anchor) ?? [];
+  pointed = id ? { id, place, words } : null;
 }
 
-export const wordsFor = (id: string) => (pointed?.id === id ? pointed.words : "");
+/** Whoever goes to a paragraph by its number means that paragraph. */
+export const forgetWords = () => void (pointed = null);
+
+/** They say more exactly which place a source meant. */
+export const wordsFor = (id: string, place: string) => (pointed?.id === id && pointed.place === place ? pointed.words : "");
 
 /**
  * The passage that is meant. A source is named after the paragraph where its text begins, and the quoted words may stand
- * in a later one. The page before paragraph 1 can have two passages: the court's own words come before the editors'.
+ * in a later one. The page before paragraph 1 can have two passages: the court's own words come before the editors'. In one judgment of a thousand the
+ * index and this page do not agree where a paragraph begins, and only the words can tell.
  */
 export function findPlace(passages: readonly JudgmentPassage[], place: string, words: string): number {
   const first = passages.findIndex(({ anchor }) => anchor === place);
-  if (first < 0) return -1;
   const quoted = words ? passages.findIndex(({ text }, index) => index >= first && locateQuote(text, words).length > 0) : -1;
-  if (quoted >= 0) return quoted;
+  if (quoted >= 0 || first < 0) return quoted;
   const own = passages.findIndex(({ anchor, headnote }) => anchor === place && !headnote);
   return own < 0 ? first : own;
 }
 
 /** "paragraph 99" if the address names a place that the text does not have, so that the page can say so. */
-export function missingPlace(passages: readonly JudgmentPassage[], place: string): string {
+export function missingPlace(passages: readonly JudgmentPassage[], place: string, words = ""): string {
   const [, kind, number] = /^(pg?)(\d+)$/.exec(place) ?? [];
-  if (!kind || passages.some(({ anchor }) => anchor === place)) return "";
+  if (!kind || findPlace(passages, place, words) >= 0) return "";
   return `${kind === "p" ? "paragraph" : "page"} ${number}`;
 }
 

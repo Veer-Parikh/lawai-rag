@@ -7,10 +7,11 @@ import { randomId } from "./compat";
 import { useHealth } from "./data";
 import { keepFor, PLAIN, type Question, scopeWords, toFilters } from "./filters";
 import { complete } from "./follow-up";
+import { searchedAs } from "./inspect";
 
 export type Turn = Question & {
   id: string;
-  /** What was sent, when the question leaned on the one before and was completed here. */
+  /** What was sent. It is not what was typed when the question leaned on the one before, and was completed here or asked again in full. */
   sent: string;
   /** The name of its trace in Jaeger; a new one each time it is asked. */
   trace: string;
@@ -77,11 +78,11 @@ const read = (reader: () => void) => {
 /** Nobody has checked it yet, and it is gone as soon as the answer is there. */
 export const useDraft = (turn: string) => useSyncExternalStore(read, () => drafts.get(turn) ?? "", () => "");
 
-async function send(id: string, turn: Turn, fresh: boolean) {
+async function send(id: string, turn: Turn, { fresh = false, last = true } = {}) {
   const request = new AbortController();
   running.set(turn.id, request);
   try {
-    const question = { query: turn.sent, filters: toFilters(turn), session_id: id, ...(fresh ? { fresh } : {}) };
+    const question = { query: turn.sent, filters: toFilters(turn), ...(last && { session_id: id }), ...(fresh && { fresh }) };
     for await (const { name, data } of chat(question, turn.trace, request.signal)) {
       if (name === "meta") update(id, turn.id, { state: "writing", result: data });
       else if (name === "token") write(turn.id, data.text);
@@ -100,7 +101,7 @@ export const talk = {
     set({ draft: { ...draft, narrow: keepFor(draft.scope, draft.narrow) } });
   },
 
-  /** `completes`: the service has no language model, so questions that lean on the one before are completed here. */
+  /** `completes`: see `useCompletes`. */
   ask(patch: Partial<Question>, { completes = false, inNew = false } = {}) {
     const draft = { ...state.draft, ...patch };
     const question = draft.question.trim();
@@ -117,20 +118,24 @@ export const talk = {
       shown: { turn: turn.id, source: null },
     });
     change(id, (turns) => [...turns, turn]);
-    void send(id, turn, false);
+    void send(id, turn);
   },
 
-  /** The same question again: after a failure, exactly as typed, elsewhere, or past what the service has kept. */
+  /**
+   * The same question again: after a failure, exactly as typed, elsewhere, or past what the service has kept. The service completes a question from the last
+   * ones of the conversation, and by now others can have followed: so this one is sent in full, and only the last one becomes what the next question leans on.
+   */
   again(id: string, patch: Partial<Question & { sent: string }> = {}, fresh = false) {
     const open = current();
     const old = open?.turns.find((turn) => turn.id === id);
     if (!open || !old || running.has(id)) return;
-    const turn: Turn = { ...old, ...patch, trace: randomId(), state: "asking", ...BLANK };
+    const sent = old.result ? searchedAs(old.sent, old.result) : old.sent;
+    const turn: Turn = { ...old, sent, ...patch, trace: randomId(), state: "asking", ...BLANK };
     update(open.id, id, turn);
     // A filter that was taken off this question stays off for the next one, unless others were chosen since.
     const draft = scopeWords(state.draft) === scopeWords(old) ? { ...state.draft, scope: turn.scope, narrow: turn.narrow } : state.draft;
     set({ shown: { turn: id, source: null }, draft });
-    void send(open.id, turn, fresh);
+    void send(open.id, turn, { fresh, last: open.turns.at(-1)?.id === id });
   },
 
   stop: () => current()?.turns.forEach((turn) => running.get(turn.id)?.abort()),
@@ -159,9 +164,11 @@ export function useTalk() {
   return { ...now, conversation, busy: !!conversation?.turns.some(isBusy) };
 }
 
+/** Without a language model, the service takes every question as it is typed, and those that lean on the one before are completed here. */
+export const useCompletes = () => useHealth().data?.dependencies.gemini === "missing";
+
 /** Asks in the way that this service can take. */
 export function useAsk() {
-  const { data } = useHealth();
-  const completes = data?.dependencies.gemini === "missing";
+  const completes = useCompletes();
   return (patch: Partial<Question>, inNew = false) => talk.ask(patch, { completes, inNew });
 }

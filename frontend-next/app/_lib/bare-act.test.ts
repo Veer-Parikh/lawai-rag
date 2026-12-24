@@ -85,6 +85,11 @@ test("the heading of what comes next in the Act is not part of the section", () 
   }
 });
 
+test("the last words of a text that was cut are no heading", () => {
+  const text = "Whoever does this shall be punished. Whoever does it again within three …";
+  assert.equal(centralLength(text), text.length);
+});
+
 test("a heading before State amendments is left out too", () => {
   const text = "Whoever does this shall be punished. Of theft STATE AMENDMENTS Punjab In section 1, omit this.";
   assert.equal(text.slice(0, centralLength(text)).trim(), "Whoever does this shall be punished.");

@@ -100,6 +100,27 @@ test("authorities follow their numbers, with and without a passage", () => {
   assert.deepEqual(list[2].ref, { code: "BNS", section: "358" });
 });
 
+test("an article of the Constitution has its number and its heading", () => {
+  const [article] = authorities({
+    citations: [citation(1, { label: "COI art. 21", text: "The Constitution of India, Article 21", anchor: "act:COI:a21" })],
+    evidence: [item("act:COI:a21", "The Constitution of India › Article 21. Protection of life and personal liberty", { citation: 1, status: "consolidated_text" })],
+  });
+  assert.deepEqual([article.section, article.title, article.label], ["21", "Protection of life and personal liberty", "Constitution of India, art. 21"]);
+  assert.deepEqual([plateOf(article).big, plateOf(article).small], ["21", "Const."]);
+  const [unnumbered] = authorities({ citations: [], evidence: [item("act:ni-act-1881:sch:pg2", "The Negotiable Instruments Act, 1881 › Schedules")] });
+  assert.equal(unnumbered.label, "Negotiable Instruments Act, 1881, Schedules");
+});
+
+test("a source without a passage of its own has the status of the section that was shown", () => {
+  const found = {
+    citations: [citation(1, { label: "IPC s. 376(1)", anchor: "act:IPC:s376" }), citation(4, { label: "IPC s. 376(2)", anchor: "act:IPC:s376" }), citation(5, { label: "BNS s. 358(1)", anchor: "act:BNS:s358" })],
+    evidence: [item("act:IPC:s376", "Indian Penal Code, 1860 (IPC) › Section 376. Punishment for rape", { citation: 1, status: "repealed" })],
+  };
+  const list = authorities(found);
+  assert.deepEqual(list.map(({ status }) => status), ["repealed", "repealed", null]);
+  assert.deepEqual(list.map((authority) => plateOf(authority).withdrawn), [true, true, false]);
+});
+
 test("a link opens a PDF at the page, and an archive as it is", () => {
   assert.equal(sourceLink({ url: "https://egazette.gov.in/a/250883.pdf", page: 34 }), "https://egazette.gov.in/a/250883.pdf#page=34");
   assert.equal(sourceLink({ url: "https://example.org/english.tar", page: 8 }), "https://example.org/english.tar");

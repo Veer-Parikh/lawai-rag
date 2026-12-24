@@ -59,7 +59,7 @@ const ORDER = Object.keys(SEARCHES);
 
 export type Placed = { key: string; anchor: string; places: (number | null)[] };
 type Compared = {
-  searches: { name: string; label: string; found: number }[];
+  searches: { name: string; label: string }[];
   /** What went into the final ranking, best first. */
   rows: (Placed & { score: number })[];
   /** What a search found and the final ranking left out. */
@@ -87,5 +87,5 @@ export function searchesOf(lists: Record<string, Candidate[]> | null, ranked: re
     .map(placed)
     .filter(({ key }) => !rows.some((row) => row.key === key))
     .sort((a, b) => best(a) - best(b));
-  return { searches: known.map(({ name, label, list }) => ({ name, label, found: list.length })), rows, others };
+  return { searches: known.map(({ name, label }) => ({ name, label })), rows, others };
 }

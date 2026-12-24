@@ -586,6 +586,8 @@ export type Judgment = {
   licence: string;
   retrieved_on: string;
   passages: JudgmentPassage[];
+  /** It is from the law report, and where the summary of its editors ends was not recognised. */
+  unmarked_headnote: boolean;
 };
 
 export const fetchJudgment = (docId: string) => request<Judgment>(`/judgments/${id(docId)}`);

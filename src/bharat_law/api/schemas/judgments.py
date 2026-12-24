@@ -27,4 +27,5 @@ class JudgmentOut(BaseModel):
     file: str | None  # the name of the PDF where ``url`` is an archive of many
     licence: str
     retrieved_on: date
+    unmarked_headnote: bool  # from the law report, but where the summary of its editors ends was not recognised
     passages: list[PassageOut]

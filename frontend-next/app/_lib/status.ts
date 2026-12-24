@@ -2,6 +2,7 @@
 // the API.
 
 import type { Found, LegalStatus, Relation } from "../api.ts";
+import { longDate } from "./dates.ts";
 import { pointsOf } from "./written.ts";
 
 export type Sign =
@@ -31,6 +32,12 @@ const STATUS: Record<LegalStatus, Label> = {
 export function statusLabel(status: string | null | undefined): Label {
   if (!status) return { label: "Status not known", sign: "asking" };
   return STATUS[status as LegalStatus] ?? { label: status.replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase()), sign: "asking" };
+}
+
+/** "On 1 January 2025: repealed". A status without its day is read as the one of today (rule R2), and "repealed on" names the day of the repeal. */
+export function statusOn(status: string | null | undefined, asOf: string | null | undefined): string {
+  const { label } = statusLabel(status);
+  return asOf && status !== "consolidated_text" ? `On ${longDate(asOf)}: ${label.replace(/^./, (first) => first.toLowerCase())}` : label;
 }
 
 const WITHDRAWN = new Set(["repealed", "struck_down", "not_in_force", "not_yet_in_force"]);
@@ -70,7 +77,8 @@ export function verdict(found: Pick<Found, "route" | "gate" | "evidence" | "answ
   const { route, gate, evidence, answer, written } = found;
   if (route === "clarify") return { state: "clarify", title: "One detail is missing", detail: "", sign: "asking" };
   if (route === "refuse" || written?.state === "refused") return { state: "refused", title: "Outside what this tool covers", detail: written?.text ?? "", sign: "crossed" };
-  if (gate.tier === "LOW" || (evidence.length === 0 && !answer)) {
+  // What the records say stands on its own: they know the day a law began, even if there was no text to find for the day asked.
+  if (!answer && (gate.tier === "LOW" || evidence.length === 0)) {
     return {
       state: "abstained",
       title: "Not enough evidence to answer",
@@ -85,7 +93,7 @@ export function verdict(found: Pick<Found, "route" | "gate" | "evidence" | "answ
     return { state: "withheld", title: "The answer was withheld", detail: "What was written could not be confirmed from the sources, so it is not shown. These are the passages it was written from.", sign: "barred" };
   }
   const said = answer || written;
-  if (gate.tier === "HIGH" && pointsOf(found).length === 0) {
+  if (pointsOf(found).length === 0 && (gate.tier === "HIGH" || (answer && gate.reasons.length > 0))) {
     return said
       ? { state: "supported", title: "Supported by its sources", detail: "", sign: "full" }
       : { state: "supported", title: "These passages match the question well", detail: "Read them before you rely on them.", sign: "full" };

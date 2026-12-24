@@ -1,13 +1,15 @@
 // A search result in the form that a matter keeps. src/bharat_law/workspace/memo.py writes the memo from these fields.
 
-import type { Found, SavedAnswer } from "../api.ts";
+import type { Found, SavedAnswer, Tier } from "../api.ts";
 import { PLAIN, type Question, scopeWords } from "./filters.ts";
 import { markdown } from "./prose.ts";
-import { verdict } from "./status.ts";
+import { type Verdict, verdict } from "./status.ts";
 import { noticesOf, pointsOf, toldOf } from "./written.ts";
 
 /** The service refuses an answer above 200,000 bytes; the text of a whole schedule is the only thing that comes near. */
 const MAX_TEXT = 12_000;
+
+const CUT = "Only the beginning of this text was kept with the result.";
 
 const quoted = (text: string) => text.trim().replace(/\s+/g, " ");
 
@@ -39,6 +41,9 @@ function titleParts(title: string): { act: string; section: string } {
   return { act, section: section.replace(/^Section\s+/, "") };
 }
 
+/** The memo knows three words: HIGH is supported, MEDIUM is supported with points to check, LOW is not answered. */
+const TIER: Partial<Record<Verdict["state"], Tier>> = { supported: "HIGH", incomplete: "MEDIUM" };
+
 /** `asked` says where it was searched: "not enough evidence" means little without that. The law's date is kept with the question. */
 export function toSavedAnswer(result: Found, { scope, narrow }: Pick<Question, "scope" | "narrow"> = PLAIN): SavedAnswer {
   const limits = scopeWords({ scope, narrow, asOf: null });
@@ -48,13 +53,13 @@ export function toSavedAnswer(result: Found, { scope, narrow }: Pick<Question, "
   const url = (number: number | null) => result.citations.find((citation) => citation.number === number)?.url ?? null;
   return {
     answer: `${limits && `Limited search: ${limits.replace(/^Only/, "only")}.\n\n`}${textOf(result)}`,
-    // The memo calls LOW "not answered".
-    confidence_tier: relied && state !== "withheld" ? result.gate.tier : "LOW",
+    confidence_tier: TIER[state] ?? "LOW",
     // Citations are taken from the evidence itself, so each one has its source.
     citations: relied
       ? citedIn(result).map((citation) => ({ text: `[${citation.number}] ${citation.text}`, verified: true, source_urls: citation.url ? [citation.url] : [] }))
       : [],
-    sources: result.evidence.map((item) => {
+    // An answer from the records can rest on a notification alone, and the memo takes a result without sources for no answer.
+    sources: result.answer && result.evidence.length === 0 ? result.citations.map(({ text, url: address }) => ({ source_file: text, source_url: address })) : result.evidence.map((item) => {
       const { act, section } = titleParts(item.title);
       const statute = item.anchor.startsWith("act:");
       return {
@@ -76,7 +81,7 @@ export function toSavedAnswer(result: Found, { scope, narrow }: Pick<Question, "
       gate: result.gate,
       warnings: result.warnings,
       citations: result.citations,
-      evidence: result.evidence.map((item) => (item.text.length > MAX_TEXT ? { ...item, text: `${item.text.slice(0, MAX_TEXT)} …`, trimmed: true } : item)),
+      evidence: result.evidence.map((item) => (item.text.length > MAX_TEXT ? { ...item, text: `${item.text.slice(0, MAX_TEXT)} …`, trimmed: true, notes: [...item.notes, CUT] } : item)),
     },
   };
 }

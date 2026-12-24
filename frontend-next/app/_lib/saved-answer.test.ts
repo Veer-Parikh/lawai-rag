@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Citation, Evidence, SearchResponse } from "../api.ts";
 import { toSavedAnswer } from "./saved-answer.ts";
-import { isWithdrawn, statusLabel, verdict } from "./status.ts";
+import { isWithdrawn, statusLabel, statusOn, verdict } from "./status.ts";
 
 const evidence = (extra: Partial<Evidence> = {}): Evidence => ({
   anchor: "act:IPC:s302", title: "Indian Penal Code, 1860 (IPC) › Section 302. Punishment for murder", text: "Whoever commits murder…",
@@ -26,6 +26,25 @@ test("low evidence is an abstention, on screen and in the memo", () => {
   const saved = toSavedAnswer(low);
   assert.equal(saved.answer, "Nothing found is relevant enough.");
   assert.deepEqual(saved.citations, []);
+});
+
+test("what the records say stands, even where nothing was there to search", () => {
+  const day = "BNS s. 103 was not in force before";
+  const told = result({
+    route: "fast", evidence: [], gate: { tier: "LOW", reasons: [`${day} 2024-07-01.`], top_score: null },
+    answer: { kind: "exact_lookup", statements: [{ text: `${day} 1 July 2024.`, sources: [], citations: [1] }], diff: [] },
+    citations: [citation({ kind: "notification", text: "S.O. 850(E), Ministry of Home Affairs", url: "https://egazette.gov.in/x.pdf" })],
+  });
+  assert.equal(verdict(told).state, "supported");
+  const saved = toSavedAnswer(told);
+  assert.equal(saved.answer, `${day} 1 July 2024. [1]`);
+  assert.equal(saved.confidence_tier, "HIGH");
+  assert.deepEqual(saved.citation_warnings, []);
+  assert.deepEqual(saved.citations.map(({ text }) => text), ["[1] S.O. 850(E), Ministry of Home Affairs"]);
+  assert.deepEqual(saved.sources.map(({ source_file: name, source_url: url }) => [name, url]), [["S.O. 850(E), Ministry of Home Affairs", "https://egazette.gov.in/x.pdf"]]); // without a source the memo says "not answered"
+  const doubted = { ...told, gate: { ...told.gate, reasons: [...told.gate.reasons, "The mapping has not been verified."] } };
+  assert.equal(verdict(doubted).state, "incomplete");
+  assert.equal(toSavedAnswer(doubted).confidence_tier, "MEDIUM");
 });
 
 test("nothing found is never shown as supported", () => {
@@ -60,6 +79,7 @@ test("a whole schedule does not outgrow what the service accepts", () => {
   const saved = toSavedAnswer(result({ evidence: [evidence({ text: "x".repeat(194_374) })] }));
   assert.ok(JSON.stringify(saved).length < 20_000);
   assert.equal(saved.found?.evidence[0].trimmed, true);
+  assert.deepEqual(saved.found?.evidence[0].notes, ["Only the beginning of this text was kept with the result."]);
 });
 
 test("an unknown status keeps its own name and does not look like a known one", () => {
@@ -67,6 +87,13 @@ test("an unknown status keeps its own name and does not look like a known one", 
   assert.equal(statusLabel(null).label, "Status not known");
   assert.equal(isWithdrawn("repealed"), true);
   assert.equal(isWithdrawn("undated"), false);
+});
+
+test("a status on another day names the day, and is never read as the day of the repeal", () => {
+  assert.equal(statusOn("in_force", "2024-06-01"), "On 1 June 2024: in force");
+  assert.equal(statusOn("repealed", "2025-01-01"), "On 1 January 2025: repealed");
+  assert.equal(statusOn("repealed", null), "Repealed");
+  assert.equal(statusOn("consolidated_text", "2020-01-01"), "Consolidated text, no dated versions");
 });
 
 test("a result of a limited search says so for good, in the memo and when it is asked again", () => {

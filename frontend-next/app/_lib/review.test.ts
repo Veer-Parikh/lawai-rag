@@ -25,6 +25,8 @@ test("a page of this site can be pasted, and so can the name of a document", () 
 });
 
 test("what cannot be read is named and never guessed", () => {
+  assert.deepEqual(readPlaces("/judgment/sc%3"), { anchors: [], unread: ["/judgment/sc%3"] });
+  assert.deepEqual(readPlaces("/law/BNS/10%"), { anchors: [], unread: ["/law/BNS/10%"] });
   assert.deepEqual(readPlaces("BNS 103, the usual ones, murder 302"), { anchors: ["act:BNS:s103"], unread: ["the usual ones", "murder 302"] });
   assert.deepEqual(readPlaces("  ,; "), { anchors: [], unread: [] });
   assert.deepEqual(read("BNS 103, bns 103"), ["act:BNS:s103"]);
@@ -38,7 +40,8 @@ test("what was typed comes back in the same words", () => {
 test("a source stands for its section, or for the whole judgment", () => {
   assert.equal(placeOf("sc:2024_1_114_139:pg2"), "sc:2024_1_114_139");
   assert.equal(placeOf("act:BNS:s103(1)"), "act:BNS:s103(1)");
-  assert.equal(placeOf(null), null);
+  assert.equal(placeOf("act:COI:a21"), "act:COI:a21");
+  for (const other of ["act:ni-act-1881:sch:pg2", "act:BNS:preamble", null]) assert.equal(placeOf(other), null, "what cannot be typed is not offered");
 });
 
 test("a report becomes a test case only with a shared question and something to expect", () => {
