@@ -42,10 +42,12 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_EMBED__WORKERS` / `BL_EMBED__BATCH_SIZE` / `BL_EMBED__QUERY_CACHE_SIZE` | `4` / `8` / `2048` | Embedding processes, texts per batch, cached query vectors |
 | `BL_INDEX__CORPUS_VERSION` / `BL_INDEX__ALIAS` / `BL_INDEX__MAX_CHUNKS` | `v1` / `chunks` / `3000000` | Collection `<alias>_<version>`, read through the alias; corpus cap (R8) |
 | `BL_INDEX__UPSERT_BATCH` / `BL_INDEX__UPSERT_WORKERS` / `BL_INDEX__TIMEOUT_S` | `256` / `2` / `120` | Bulk upload |
-| `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | `16` / `128` | HNSW graph density and build effort |
+| `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | `32` / `256` | HNSW graph density and build effort. The next run of `ingest.index` applies a change, also to a collection that exists: Qdrant then rebuilds the whole index and answers from the old one meanwhile |
+| `BL_FLAGS__INDEX__QUANTIZATION` | `turbo4` | Small copy of the vectors in memory (`none`, `int8`, `turbo4`, `binary`; [ADR-0016](../decisions/0016-vector-index-configuration.md)), the originals on the disk; applied like the graph. The search follows it too: with `none` it does not use a copy that is there |
 | `BL_RETRIEVAL__PER_SEARCH` / `__CANDIDATES` / `__RERANK_TOP` | `50` / `30` / `8` | Results per search, kept after fusion, returned after reranking |
 | `BL_RETRIEVAL__STATUTE_CANDIDATES` | `10` | Places among the candidates kept for Acts |
-| `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `128` / `5` | Fusion and search effort |
+| `BL_RETRIEVAL__RRF_K` / `__DENSE_WEIGHT` / `__HNSW_EF` / `__POSTFILTER_FACTOR` | `60` / `0.5` / `256` / `5` | Fusion and search effort |
+| `BL_RETRIEVAL__RESCORE` / `__OVERSAMPLING` | `true` / `2.0` | With a small copy: read the best results again from the originals, this many times as many as are asked for |
 | `BL_RETRIEVAL__RERANK_MAX_TOKENS` / `__RERANK_BATCH` / `__SKIP_MARGIN` / `__SKIP_CHECK` | `256` / `8` / `0.2` / `3` | Reranking, and when to skip it |
 | `BL_RETRIEVAL__MAX_EVIDENCE` / `__MAX_EXPANSIONS` / `__MAX_PER_DOCUMENT` / `__CONTEXT_TOKENS` | `5` / `3` / `2` / `2500` | Size of the evidence; expansions are successors of repealed sections, shown in addition |
 | `BL_RETRIEVAL__STATUTE_EVIDENCE` | `3` | Places in the evidence kept for sections of Acts; 1 when judgments are asked for |
@@ -79,6 +81,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Chunks | `data_dir/chunks/<version>.sqlite3` | `ingest/parent_store.py` | Parents and chunks with their text (below) |
 | Vectors | `data_dir/vectors/<model>@<revision>.sqlite3` | `ingest/vector_store.py` | Dense vectors (float32) keyed by the hash of the embedded text; reused by every collection |
 | Models | `data_dir/models/` | `ingest/embedder.py` | ONNX model and tokenizer files at a pinned revision |
+| Index study | `data_dir/ann/` | `benchmarks/ann/corpus.py`, `sample.py` | A copy of the vectors in the order of the index, chunk ids, filter masks and queries (Phase 3). Can be deleted; `prepare` makes it again |
 | Qdrant | Docker volume `qdrant_storage` | `retrieval/qdrant_store.py`, `ingest/index.py` | Vectors and payloads, no text (below) |
 | Redis | in memory, no persistence (the API checks that on every new connection), at most 256 MB | `cache/` | Caches (below) |
 
@@ -90,7 +93,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `bl:similar:<model>:<plan key>` | hash: `guard`, `vector` (384 × float32), `result` (a plan key); indexed by `bl:similar:<model>` | 24 h |
 | `bl:vector:<hash of model and text>` | float32 vector of a question | 7 days |
 
-All names are SHA-256 hashes. The plan key covers the epoch (code, settings, corpus, crosswalk, day) and all of the `QueryPlan` except `keys.NOT_IN_KEY`. **No text of a question is
+All names are SHA-256 hashes. The plan key covers the epoch (code, settings, state of the index, corpus, crosswalk, day) and all of the `QueryPlan` except `keys.NOT_IN_KEY`. **No text of a question is
 stored,** also not in a result: reasons that quote the question are taken out before storing. New fields of the plan are part of the key by themselves.
 
 `bl_cache_requests_total{layer, result}`: `layer` is `embedding`, `retrieval` or `semantic`; `result` is `hit`, `miss`, `error` (Redis could not be used) or `not_stored` (it refused a write, or

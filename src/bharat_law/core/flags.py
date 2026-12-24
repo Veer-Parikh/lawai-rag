@@ -56,7 +56,7 @@ class CacheFlags(BaseModel):
 
 
 class IndexFlags(BaseModel):
-    quantization: Literal["none", "int8", "binary"] = "none"
+    quantization: Literal["none", "int8", "turbo4", "binary"] = "turbo4"  # the small copy of the vectors that a search compares: 8, 4 or 1 bit per number
 
 
 class EmbedderFlags(BaseModel):

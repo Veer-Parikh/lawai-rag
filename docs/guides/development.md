@@ -86,6 +86,25 @@ It prints the intent, the route, the evidence with its citations, the verdict an
 of them (`talk-*`) are follow-ups and call Gemini. Run it before and after a change in `query/` or `retrieval/`. The questions are for looking at results, not for tuning (that is Phase 10 and 11).
 `--set concept-held-out` asks the other 24. Look only at its totals, and never change code because of one of its questions (R12).
 
+## Index study (Phase 3)
+
+How much recall, speed and memory each configuration of the vector index gives, measured on our own vectors. Plan, costs and order of the runs:
+[Phase 3 plan](../superpowers/plans/2026-12-23-phase-3-ann-study.md). The full runs take hours, on an idle laptop.
+
+```powershell
+python -I -m bharat_law.benchmarks.ann prepare                 # vectors, filters and 500 queries from the SQLite stores into data_dir/ann (2.3 GB)
+python -I -m bharat_law.benchmarks.ann live [--filters]        # the collection in use; it is only searched
+docker compose -f infra/docker-compose.yml --profile bench up -d qdrant-bench    # a second Qdrant on :6343 for the builds
+python -I -m bharat_law.benchmarks.ann qdrant --points 300000 --m 8 16 32 --ef-construct 64 128 256
+pip install -e ".[bench]"                                      # faiss-cpu, only for the next line
+python -I -m bharat_law.benchmarks.ann faiss --points 300000
+python -I -m bharat_law.benchmarks.ann best                    # what reaches 0.95 with all vectors, cheapest first
+```
+
+Results are lines in `reports/ann/*.csv`. A command that was stopped goes on where it was when it is started again. Close the tables in Excel first: a run that cannot write
+them stops before it builds anything. Collections of the study start with `ann_` and are deleted after their last measurement. `dev.ps1 down` does not know the second Qdrant; remove it with
+`docker compose -f infra/docker-compose.yml --profile bench rm -sf qdrant-bench`.
+
 ## Caching (Phase 6)
 
 ```powershell

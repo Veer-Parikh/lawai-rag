@@ -3,7 +3,13 @@
     python -I -m bharat_law.ingest.index [--tier t0] [--limit N] [--no-publish]
 
 The first run creates ``chunks_<corpus version>`` with HNSW construction deferred, uploads, and builds the graph once at
-the end. Later runs upsert only what is new or changed into the live collection.
+the end. Later runs upsert only what is new or changed into the live collection; if that is much, the graph waits for the
+end there too.
+
+Every run also brings graph, quantization and placement of the collection into line with the settings, whatever ``--tier``
+or ``--no-publish`` say. After a change of those settings Qdrant rebuilds the whole index and answers from the old one
+meanwhile. For a collection that is live already the checks at the end are a report: it serves whatever they say.
+If the run or Qdrant is stopped, start the run again.
 """
 from __future__ import annotations
 
@@ -35,17 +41,21 @@ from bharat_law.retrieval.qdrant_store import (
     BM25,
     DENSE,
     alias_target,
+    apply_index_config,
     bm25_document,
     collection_embedder,
     collection_name,
     create_collection,
+    defer_indexing,
     delete_documents,
     embedder_id,
     enable_indexing,
     ensure_payload_indexes,
+    has_graph,
     make_sync_client,
     payload_schema,
     point_alias,
+    search_params,
     to_point,
 )
 from bharat_law.sources.raw import Tier
@@ -54,6 +64,8 @@ logger = get_logger(__name__)
 
 _GROUP_POINTS = 2048
 _DELETE_DOCUMENTS = 200
+_BULK_POINTS = 50_000  # from here on, the graph is built once at the end; below, a search stays as fast as it was
+_REPORT_S = 60  # how often a long wait says that it is still waiting
 _SAMPLE = 5  # documents whose own vector must find them again
 # Exact references that must come back first when their section is in the index: (query, expected anchor).
 ACCEPTANCE = (
@@ -165,6 +177,13 @@ class Indexer:
         ensure_payload_indexes(self.client, self.collection)
         return False
 
+    def _check_ledger(self) -> None:
+        """Refuses to touch a large collection that was filled from another data folder, such as the live one from a checkout without `.env`."""
+        there = self.client.count(self.collection, exact=True).count
+        if there > _BULK_POINTS and 2 * (known := sum(map(self.store.chunk_count, self._upserted()))) < there:  # a run that was killed leaves far fewer unknown
+            raise ValueError(f"the ledger in {self.settings.paths.state_dir} knows {known} of the {there} points in {self.collection}, so it was filled from another "
+                             "folder. Nothing was changed")
+
     def _upsert_group(self, group: list[tuple[DocumentRecord, str]], chunks: list[Chunk], *, replace: bool) -> None:
         found = self.vectors.get([c.text_hash for c in chunks])
         lost = {c.doc_id for c in chunks if c.text_hash not in found}
@@ -214,11 +233,17 @@ class Indexer:
 
     def _wait_until_indexed(self) -> None:
         """Wait for the optimizer: green on several polls in a row, because it starts a moment after the config change."""
-        green = 0
+        green, started, reported = 0, time.monotonic(), time.monotonic()
         while green < 3:
             info = self.client.get_collection(self.collection)
             if info.status == models.CollectionStatus.RED:
                 raise VerificationFailed(f"{self.collection} is red: {info.optimizer_status}")
+            if info.status == models.CollectionStatus.GREY:  # it was restarted and waits, so that a crash does not repeat itself
+                logger.warning("%s: Qdrant was restarted; building the graph goes on", self.collection)
+                enable_indexing(self.client, self.collection)
+            if time.monotonic() - reported >= _REPORT_S:
+                reported = time.monotonic()
+                logger.info("%s: Qdrant has been building the index for %d minutes", self.collection, (reported - started) // 60)
             green = green + 1 if info.status == models.CollectionStatus.GREEN else 0
             time.sleep(self.poll_s)
 
@@ -226,15 +251,26 @@ class Indexer:
         """Bring the collection up to date with every document that has vectors."""
         report = IndexReport(self.collection)
         new = self._ensure_collection()
+        if not new:
+            self._check_ledger()
         records = list(self.registry.iter(tier=tier))
         pending = self._pending(records, report)[:limit]
         self._withdraw(report, written={record.doc_id for record, _ in pending},
                        within=None if tier is None else {record.doc_id for record in records})
-        with _timed(report, "upsert"):
-            self._upsert(pending, report, replace=not new)
+        bulk = not new and sum(self.store.chunk_count(record.doc_id) for record, _ in pending) > _BULK_POINTS
+        if bulk:
+            defer_indexing(self.client, self.collection)
+        try:
+            with _timed(report, "upsert"):
+                self._upsert(pending, report, replace=not new)
+        except BaseException:  # Ctrl+C as well. After a kill the next run switches it on
+            if bulk:
+                enable_indexing(self.client, self.collection)
+            raise
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
         with _timed(report, "hnsw"):
+            apply_index_config(self.client, self.collection, self.settings)
             enable_indexing(self.client, self.collection)  # also after a run that was killed before this line
             self._wait_until_indexed()
         return report
@@ -258,9 +294,11 @@ class Indexer:
         actual = self.client.count(self.collection, exact=True).count
         if actual != expected:
             problems.append(f"{actual} points, expected {expected}")
-        missing = set(payload_schema()) - set(self.client.get_collection(self.collection).payload_schema)
+        info = self.client.get_collection(self.collection)
+        missing = set(payload_schema()) - set(info.payload_schema)
         if missing:
             problems.append(f"payload indexes missing: {', '.join(sorted(missing))}")
+        problems += self._check_graph(info, actual)
         for doc_id in sorted(documents)[:: max(1, len(documents) // _SAMPLE)]:
             problems += self._check_dense(doc_id)
         for query, anchor in ACCEPTANCE:
@@ -280,12 +318,15 @@ class Indexer:
             problems.append(f"{len(missing)} documents are not indexed yet; {live} keeps serving")
         return problems
 
+    def _check_graph(self, info: models.CollectionInfo, points: int) -> list[str]:
+        return [] if has_graph(info, points) else [f"vectors without a graph: only {info.indexed_vectors_count} are indexed, BM25 included, of {points} points"]
+
     def _check_dense(self, doc_id: str) -> list[str]:
         chunk = max(self.store.chunks_for(doc_id), key=lambda c: c.token_count, default=None)
         if chunk is None:
             return [f"{doc_id}: indexed, but has no chunks"]
         vector = self.vectors.get([chunk.text_hash])[chunk.text_hash]
-        hits = self.client.query_points(self.collection, query=vector.tolist(), using=DENSE, limit=10).points
+        hits = self.client.query_points(self.collection, query=vector.tolist(), using=DENSE, limit=10, search_params=search_params(self.settings)).points
         found = any(str(hit.id) == chunk.chunk_id and hit.score > 0.99 for hit in hits)
         return [] if found else [f"{doc_id}: its own vector does not find it"]
 
