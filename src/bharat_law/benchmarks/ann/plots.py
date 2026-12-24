@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from bharat_law.benchmarks.ann import faiss_families, filters, qdrant_sweep
-from bharat_law.benchmarks.ann.quantization import KINDS
 from bharat_law.benchmarks.ann.report import FLOOR, LIMIT
 
 Row = dict[str, str]
@@ -42,15 +41,18 @@ def read(path: Path, stamp: str) -> list[Row]:
         return [row for row in csv.DictReader(file) if row["stamp"] == stamp]
 
 
-def _line(axis: Any, rows: Iterable[Row], label: str, colour: str, *, x: str, y: str = "recall10", dashed: bool = False) -> None:
-    points = sorted((float(row[x]), float(row[y])) for row in rows)
+def _line(axis: Any, rows: Iterable[Row], label: str, colour: str, *, x: str, by: str, y: str = "recall10", dashed: bool = False) -> None:
+    """Joined in the order of what was varied (``by``). Two efforts can take the same time, and noise would tie the curve in knots."""
+    points = [(float(row[x]), float(row[y])) for row in sorted(rows, key=lambda row: float(row[by] or 0))]
     if points:
         axis.plot(*zip(*points, strict=True), label=label, color=colour, marker="o", markeredgecolor=_PAPER, markeredgewidth=1, linestyle="--" if dashed else "-")
 
 
-def _floor(axis: Any) -> None:
-    axis.axhline(FLOOR, color=_MUTED, linewidth=1.2, linestyle=(0, (6, 4)), zorder=1)
-    axis.annotate(f"floor {FLOOR}", (0.01, FLOOR), xycoords=("axes fraction", "data"), xytext=(0, -10), textcoords="offset points", ha="left", color=_MUTED, fontsize=8)
+def _floor(axis: Any, *, in_legend: bool = False) -> None:
+    text = f"floor {FLOOR}"
+    axis.axhline(FLOOR, color=_MUTED, linewidth=1.2, linestyle=(0, (6, 4)), zorder=1, label=text if in_legend else None)
+    if not in_legend:
+        axis.annotate(text, (0.01, FLOOR), xycoords=("axes fraction", "data"), xytext=(0, -10), textcoords="offset points", ha="left", color=_MUTED, fontsize=8)
 
 
 def _panels(plt: Any, titles: Sequence[str], headline: str, *, xlabel: str, share_y: bool = True) -> tuple[Any, list[Any]]:
@@ -83,14 +85,14 @@ def families(plt: Any, rows: list[Row]) -> Any | None:
     for axis in axes:
         _log(axis)
         _floor(axis)
-        _line(axis, [row for row in rows if row["kind"] == "flat"], "compare all", _MUTED, x="p95_ms")
+        _line(axis, [row for row in rows if row["kind"] == "flat"], "compare all", _MUTED, x="p95_ms", by="effort")
     for kind, axis, column, unit in (("hnsw", axes[0], "m", "m {}"), ("ivf_flat", axes[1], "nlist", "{} cells"), ("ivf_pq", axes[2], "code_bytes", "{} bytes")):
         mine = [row for row in rows if row["kind"] == kind]
         for colour, value in zip(_COLOURS, sorted({row[column] for row in mine}, key=int), strict=False):
             same = [row for row in mine if row[column] == value]
             for rescored in sorted({row["rescore"] for row in same}):
                 text = unit.format(value) + (", rescored" if rescored == "True" else "")
-                _line(axis, [row for row in same if row["rescore"] == rescored], text, colour, x="p95_ms", dashed=rescored == "False")
+                _line(axis, [row for row in same if row["rescore"] == rescored], text, colour, x="p95_ms", by="effort", dashed=rescored == "False")
     axes[0].set_ylabel("recall@10")
     _legends(axes)
     return figure
@@ -105,9 +107,9 @@ def graphs(plt: Any, rows: list[Row]) -> Any | None:
     for axis, column in zip(axes, ("build_s", "ram_mb"), strict=True):
         for colour, m in zip(_COLOURS, sorted({row["m"] for row in rows}, key=int), strict=False):
             same = [row for row in rows if row["m"] == m]
-            _line(axis, same, f"m {m}", colour, x=column)
+            _line(axis, same, f"m {m}", colour, x=column, by="ef_construct")
             for row in same if column == "build_s" else ():
-                axis.annotate(row["ef_construct"], (float(row[column]), float(row["recall10"])), xytext=(0, -13), textcoords="offset points", ha="center", color=_MUTED, fontsize=7.5)
+                axis.annotate(row["ef_construct"], (float(row[column]), float(row["recall10"])), xytext=(7, -10), textcoords="offset points", ha="left", color=_MUTED, fontsize=7.5)
         _floor(axis)
     axes[0].set_ylabel("recall@10")
     axes[0].set_xlabel("the numbers are ef_construct")
@@ -117,24 +119,29 @@ def graphs(plt: Any, rows: list[Row]) -> Any | None:
 
 def quantization(plt: Any, rows: list[Row], points: str) -> Any | None:
     """Qdrant, one panel for each kind of copy: how much of the loss reading the originals again brings back."""
-    rows = [row for row in rows if (row["points"], row["limit"]) == (points, str(LIMIT)) and row["build_s"]]
-    kinds = [kind for kind in KINDS if any(row["quantization"] == kind for row in rows)]
-    if not kinds:
+    rows = [row for row in rows if (row["points"], row["limit"]) == (points, str(LIMIT))]
+    copies = [row for row in rows if row["quantization"] != "none" and row["build_s"]]
+    size = {row["quantization"]: float(row["ram_mb"]) for row in copies}
+    if not size:
         return None
-    titles = []
-    for kind in kinds:
-        sizes = {float(row["ram_mb"]) for row in rows if row["quantization"] == kind}
-        titles.append(f"{'originals' if kind == 'none' else kind}, {min(sizes):,.0f} MB")
-    figure, axes = _panels(plt, titles, f"Smaller copies of the vectors, {int(points):,} points, {LIMIT} results asked for", xlabel="p95 of one search, ms")
+    kinds = sorted(size, key=lambda kind: -size[kind])
+    originals = [row for row in rows if row["quantization"] == "none"]
+    graph = {(row["m"], row["ef_construct"]) for row in copies}
+    originals = [row for row in originals if (row["m"], row["ef_construct"]) in graph] or originals  # else the index in use, from before the study
+    figure, axes = _panels(plt, [f"{kind}, {size[kind]:,.0f} MB" for kind in kinds], f"Small copies of the vectors, {int(points):,} points, {LIMIT} results asked for", xlabel="hnsw_ef (log)")
     for kind, axis in zip(kinds, axes, strict=True):
-        mine = [row for row in rows if row["quantization"] == kind]
-        ways = [("", "")] if kind == "none" else [("False", ""), ("True", "1.0"), ("True", "2.0"), ("True", "4.0")]
-        for colour, (rescore, times) in zip(_COLOURS, ways, strict=False):
-            label = {"": "all hnsw_ef", "False": "copy only"}.get(rescore, f"rescored, × {times[:1]}")
-            _line(axis, [row for row in mine if (row["rescore"], row["oversampling"]) == (rescore, times)], label, colour, x="p95_ms")
-        _floor(axis)
+        _log(axis)
+        axis.set_xticks(sorted({int(row["hnsw_ef"]) for row in rows}))
+        axis.minorticks_off()
+        _floor(axis, in_legend=True)
+        for m in sorted({row["m"] for row in originals}):
+            _line(axis, [row for row in originals if row["m"] == m], f"originals, m {m}", _MUTED, x="hnsw_ef", by="hnsw_ef")
+        mine = [row for row in copies if row["quantization"] == kind]
+        for colour, (rescore, times) in zip(_COLOURS, (("False", ""), ("True", "1.0"), ("True", "2.0"), ("True", "4.0")), strict=True):
+            label = "copy only" if rescore == "False" else f"rescored, × {times[:1]}"
+            _line(axis, [row for row in mine if (row["rescore"], row["oversampling"]) == (rescore, times)], label, colour, x="hnsw_ef", by="hnsw_ef")
     axes[0].set_ylabel("recall@10")
-    _legends(axes)
+    figure.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncols=6, fontsize=8)  # below: the curves leave no corner free
     return figure
 
 
@@ -147,7 +154,7 @@ def selectivity(plt: Any, rows: list[Row], collection: str) -> Any | None:
     for axis, column in zip(axes, ("recall10", "p95_ms"), strict=True):
         _log(axis, percent=True)
         for colour, (way, label) in zip(_COLOURS, _WAYS.items(), strict=False):
-            _line(axis, [row for row in rows if row["way"] == way], label, colour, x="share", y=column)
+            _line(axis, [row for row in rows if row["way"] == way], label, colour, x="share", by="share", y=column)
     _floor(axes[0])
     axes[1].set_ylim(bottom=0)
     _legends(axes[:1])

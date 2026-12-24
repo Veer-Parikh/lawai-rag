@@ -24,7 +24,7 @@ def plt() -> Any:
 
 def lines(axis: Any) -> dict[str, list[float]]:
     """label -> recall of its points, from left to right. Without the line of the floor."""
-    return {line.get_label(): list(line.get_ydata()) for line in axis.lines if not line.get_label().startswith("_")}
+    return {line.get_label(): list(line.get_ydata()) for line in axis.lines if not line.get_label().startswith(("_", "floor"))}
 
 
 def test_only_rows_of_this_corpus_are_read(tmp_path) -> None:
@@ -33,23 +33,35 @@ def test_only_rows_of_this_corpus_are_read(tmp_path) -> None:
     assert plots.read(tmp_path / "none.csv", "now") == []
 
 
-def test_a_curve_runs_from_fast_to_slow(plt) -> None:
-    rows = [{"kind": "hnsw", "m": "16", "nlist": "", "code_bytes": "", "rescore": "", "limit": limit, "points": "300000", "recall10": recall, "p95_ms": ms}
-            for limit, recall, ms in (("10", "0.99", "2.5"), ("10", "0.90", "0.4"), ("50", "0.5", "9"))]
+def test_a_curve_follows_the_effort(plt) -> None:
+    """Not the time: two efforts can take the same time, and noise would tie the curve in knots."""
+    rows = [{"kind": "hnsw", "m": "16", "nlist": "", "code_bytes": "", "rescore": "", "limit": limit, "points": "300000", "effort": effort, "recall10": recall, "p95_ms": ms}
+            for limit, effort, recall, ms in (("10", "128", "0.99", "2.5"), ("10", "32", "0.80", "0.5"), ("10", "64", "0.90", "0.4"), ("50", "32", "0.5", "9"))]
     graph, cells, codes = plots.families(plt, rows).axes
-    assert lines(graph) == {"m 16": [0.90, 0.99]}
+    assert lines(graph) == {"m 16": [0.80, 0.90, 0.99]}
     assert lines(cells) == lines(codes) == {}
 
 
+COPIES = {"points": "300000", "limit": "50", "build_s": "90", "hnsw_ef": "128", "rescore": "", "oversampling": "", "m": "32", "ef_construct": "256"}
+
+
 def test_every_kind_of_copy_has_its_panel(plt) -> None:
-    row = {"points": "300000", "limit": "50", "build_s": "90", "p95_ms": "3", "rescore": "", "oversampling": ""}
-    rows = [{**row, "quantization": "none", "ram_mb": "480", "recall10": "0.99"},
-            {**row, "quantization": "int8", "ram_mb": "140", "recall10": "0.93", "rescore": "False"},
-            {**row, "quantization": "int8", "ram_mb": "140", "recall10": "0.98", "rescore": "True", "oversampling": "2.0"},
-            {**row, "quantization": "int8", "ram_mb": "140", "recall10": "0.10", "build_s": ""}]  # the live collection was not built here
+    rows = [{**COPIES, "quantization": "none", "ram_mb": "480", "recall10": "0.99"},
+            {**COPIES, "quantization": "none", "ram_mb": "470", "recall10": "0.20", "m": "8"},  # another graph
+            {**COPIES, "quantization": "turbo4", "ram_mb": "80", "recall10": "0.97", "rescore": "True", "oversampling": "1.0"},
+            {**COPIES, "quantization": "int8", "ram_mb": "140", "recall10": "0.93", "rescore": "False"},
+            {**COPIES, "quantization": "int8", "ram_mb": "140", "recall10": "0.98", "rescore": "True", "oversampling": "2.0"},
+            {**COPIES, "quantization": "int8", "ram_mb": "140", "recall10": "0.10", "build_s": ""}]  # the live collection was not built here
     first, second = plots.quantization(plt, rows, "300000").axes
-    assert (first.get_title(loc="left"), second.get_title(loc="left")) == ("originals, 480 MB", "int8, 140 MB")
-    assert lines(second) == {"copy only": [0.93], "rescored, × 2": [0.98]}
+    assert (first.get_title(loc="left"), second.get_title(loc="left")) == ("int8, 140 MB", "turbo4, 80 MB")
+    assert lines(first) == {"originals, m 32": [0.99], "copy only": [0.93], "rescored, × 2": [0.98]}
+
+
+def test_without_originals_on_the_same_graph_the_index_in_use_is_shown(plt) -> None:
+    rows = [{**COPIES, "quantization": "none", "ram_mb": "2900", "recall10": "0.89", "m": "16", "ef_construct": "128", "build_s": ""},
+            {**COPIES, "quantization": "turbo4", "ram_mb": "480", "recall10": "0.96", "rescore": "True", "oversampling": "2.0"}]
+    [only] = plots.quantization(plt, rows, "300000").axes
+    assert lines(only) == {"originals, m 16": [0.89], "rescored, × 2": [0.96]}
 
 
 def test_only_pictures_with_rows_are_made(plt, tmp_path) -> None:
