@@ -1,6 +1,6 @@
 # Current state
 
-_Last updated: 2026-12-24 23:05 IST by Claude Opus 5.6_
+_Last updated: 2026-12-24 23:13 IST by Claude Opus 5.6_
 
 ## Summary
 
@@ -122,7 +122,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 - `phase-7-input-guardrails` (2026-12-24, with `main` at b5836a4): 3,950 unit and integration tests pass, and 44 infra tests (12 skipped: the Qdrant of the index study was not running); `ruff` and `mypy` clean. The network tests were not run. Smoke sets on the live index: 85 of 86 and 19 of 24, as before. Three rounds of reviews; the fixes of the last one were checked with the reviewers' scripts, not by another agent.
 - `data-refresh` (2026-12-24): 2,010 unit and integration, 42 infra and 4 network tests pass; `ruff` and `mypy` clean. The live index was checked by `index` itself, by questions through the API and with the 134 trial questions.
 
-- `phase-8-frontend-upgrade` (2026-12-24, with `main` and Phase 7 in it): 3,719 unit, 121 integration and 44 infra tests pass (12 of the index study skipped, they need a second Qdrant); `ruff` and `mypy` clean; 198 tests of the web app,
+- `phase-8-frontend-upgrade` (2026-12-24, with `main` and Phase 7 in it): 3,868 unit, 121 integration and 44 infra tests pass (12 of the index study skipped, they need a second Qdrant); `ruff` and `mypy` clean; 198 tests of the web app,
   types, lint and build clean. Every page tried in the production build. One independent review; the corrected legal statuses and the print came after it.
 
 ## Blockers
