@@ -75,3 +75,11 @@ def test_a_question_and_its_session_stay_out_of_logs_traces_and_files(settings, 
     stored = b"".join(f.read_bytes() for f in tmp_path.rglob("*") if f.is_file())
     for secret in ("stabbed", "324", session):
         assert secret not in caplog.text and not [v for v in values if secret in v] and secret.encode() not in stored
+
+
+def test_a_phone_number_is_nowhere_not_even_in_the_conversation(settings, caplog, span_exporter):
+    session = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    with caplog.at_level(logging.DEBUG), TestClient(create_app(settings)) as test_client:
+        test_client.post("/search", json={"query": f"{SECRET}, call 98765 43210", "session_id": session})
+        remembered = test_client.app.state.planner.sessions.history(session)
+    assert remembered and "98765" not in str(remembered) + caplog.text + str(list(_all_attribute_values(span_exporter.get_finished_spans())))

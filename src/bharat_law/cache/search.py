@@ -1,8 +1,8 @@
-"""From a question to a result: plan it, look for a stored result, and only then search.
+"""From a question to a result: check it, plan it, look for a stored result, and only then search.
 
-    epoch -> plan -> same plan? -> similar question? -> widen -> search -> store
+    input guardrail -> epoch -> plan -> same plan? -> similar question? -> widen -> search -> store
 
-Planning takes a millisecond or two and is never skipped. So each question is checked and remembered in its conversation like any other, and
+Nothing sees the question before the guardrail: what follows gets it without personal numbers, and an instruction to the model gets no further. Planning takes a millisecond or two and is never skipped. So each question is checked and remembered in its conversation like any other, and
 a follow-up is looked up as the complete question that it became.
 """
 from __future__ import annotations
@@ -21,8 +21,9 @@ from bharat_law.cache.semantic import SemanticIndex
 from bharat_law.cache.store import RedisStore, keep, look
 from bharat_law.core.config import Settings
 from bharat_law.core.logging import get_logger
-from bharat_law.core.metrics import CACHE_HIT_SECONDS
+from bharat_law.core.metrics import CACHE_HIT_SECONDS, GUARDRAIL_TRIGGERS
 from bharat_law.core.tracing import stage
+from bharat_law.guardrails.input import InputCheck, InputError, check_input
 from bharat_law.query.plan import Planner
 from bharat_law.query.types import QueryPlan, question_hash
 from bharat_law.retrieval.gate import doubt
@@ -30,6 +31,8 @@ from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
 from bharat_law.retrieval.types import RetrievalResult, SearchFilters
 
 logger = get_logger(__name__)
+
+NOT_A_QUESTION = "This reads like an instruction to the assistant. Please send only the legal question."
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,9 @@ class Hit:
 class Found:
     plan: QueryPlan
     result: RetrievalResult
+    check: InputCheck
     hit: Hit | None = None
+    key: str | None = None  # of the plan, for what is made from the result; None when nothing of it may be kept
 
 
 class Caches:
@@ -60,21 +65,26 @@ class Caches:
 
 class CachedSearch:
     def __init__(self, planner: Planner, retriever: Retriever, settings: Settings, *, results: ResultStore, similar: SemanticIndex) -> None:
-        self._planner, self._retriever, self._flags = planner, retriever, settings.flags.cache
+        self._planner, self._retriever, self._flags, self._guardrails = planner, retriever, settings.flags.cache, settings.flags.guardrails
         self._results, self._similar = results, similar
 
     async def find(self, question: str, *, filters: SearchFilters | None = None, session: str | None = None, fresh: bool = False) -> Found:
         """``fresh``: search again, and replace what is stored."""
         started = time.perf_counter()
+        check = self._checked(question)
+        question = check.text
         with stage("search", query_hash=question_hash(question)) as span:
+            if check.injection:
+                plan = QueryPlan(raw_hash=question_hash(question), text="", intent="out_of_scope", decided_by="rules", route="refuse", reason=NOT_A_QUESTION)
+                return Found(plan, await self._retriever.retrieve(plan), check)
             epoch, outage = await self._epoch()  # before everything else: see Retriever.epoch
             plan = await self._planner.plan(question, filters=filters, session=session)
             if plan.route in ("clarify", "refuse"):  # nothing to look up; needs no index
-                return Found(plan, await self._retriever.retrieve(plan))
+                return Found(plan, await self._retriever.retrieve(plan), check)
             if outage is not None:
                 raise outage
             if epoch is None:
-                return await self._search(plan)
+                return await self._search(plan, check)
             key = plan_key(epoch, plan)
             stored: tuple[RetrievalResult, Hit] | None = None
             similar: tuple[str, np.ndarray] | None = None  # guard and vector, where a similar question may do
@@ -89,17 +99,29 @@ class CachedSearch:
                 result, hit = stored
                 seconds = time.perf_counter() - started
                 CACHE_HIT_SECONDS.labels(layer=hit.layer).observe(seconds)
-                return Found(plan, replace(result, gate=doubt(result.gate, plan.doubts), timings_ms={"total": round(seconds * 1000, 2)}), hit)
-            found = await self._search(plan)
-            if not (found.plan.partial or found.result.partial):
+                return Found(plan, replace(result, gate=doubt(result.gate, plan.doubts), timings_ms={"total": round(seconds * 1000, 2)}), check, hit, key)
+            found = await self._search(plan, check)
+            if found.plan.partial or found.result.partial:
+                return found
+            if self._flags.retrieval or self._flags.semantic:
                 await keep("retrieval", self._results.put(key, _without_doubts(found.result, plan)))
-                if similar is not None:
-                    await keep("semantic", self._similar.add(*similar, key))
-            return found
+            if similar is not None:
+                await keep("semantic", self._similar.add(*similar, key))
+            return replace(found, key=key)
+
+    def _checked(self, question: str) -> InputCheck:
+        try:
+            check = check_input(question, self._guardrails)
+        except InputError as exc:
+            GUARDRAIL_TRIGGERS.labels(stage="input", kind=exc.reason).inc()
+            raise
+        for kind in (*check.masked, *([check.injection] if check.injection else ()), *(["personal"] if check.personal else ())):
+            GUARDRAIL_TRIGGERS.labels(stage="input", kind=kind).inc()
+        return check
 
     async def _epoch(self) -> tuple[str | None, RetrievalUnavailable | None]:
         """The epoch, or None when nothing may be cached. An outage of the index is raised later: some questions need no index."""
-        if not (self._flags.retrieval or self._flags.semantic):
+        if not (self._flags.retrieval or self._flags.semantic or self._flags.exact):
             return None, None
         try:
             return await self._retriever.epoch(), None
@@ -114,9 +136,9 @@ class CachedSearch:
         stored = await self._results.get(near.result_key) if near else None
         return (stored.result, Hit("semantic", stored.age_s, round(near.similarity, 4))) if near and stored else None
 
-    async def _search(self, plan: QueryPlan) -> Found:
+    async def _search(self, plan: QueryPlan, check: InputCheck) -> Found:
         plan = await self._planner.widen(plan)
-        return Found(plan, await self._retriever.retrieve(plan))
+        return Found(plan, await self._retriever.retrieve(plan), check)
 
 
 def _without_doubts(result: RetrievalResult, plan: QueryPlan) -> RetrievalResult:

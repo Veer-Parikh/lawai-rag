@@ -81,6 +81,7 @@ class Planner:
         with stage("query.plan", query_hash=question_hash(question)) as span:
             draft = _Draft(text, read_entities(text, self._today()))
             history = self.sessions.history(session) if session else ()
+            intent: Intent | None
             reason: str | None = None
             other = other_law(text)
             if other and not self._names_ours(other.rest):

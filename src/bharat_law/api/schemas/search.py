@@ -144,6 +144,14 @@ class CacheModel(BaseModel):
     similarity: float | None
 
 
+class GuardrailModel(BaseModel):
+    """What was noticed in the question before it was used."""
+
+    masked: list[str]  # personal data that was taken out: "phone", "email", "aadhaar", "pan"
+    injection: str | None  # it was refused as an instruction to the model: "override", "leak", "persona", "markup", "hidden_text"
+    personal: bool  # it is about somebody's own case: general information only
+
+
 class SearchResponse(BaseModel):
     route: str  # "fast", "search", "clarify" or "refuse"
     plan: PlanModel
@@ -157,12 +165,13 @@ class SearchResponse(BaseModel):
     warnings: list[str]
     timings_ms: dict[str, float]  # of this request; only "total" if the result was stored
     cache: CacheModel | None
+    guardrails: GuardrailModel
     config_hash: str
     corpus_version: str
 
     @classmethod
     def of(cls, answered: Found, *, debug: bool) -> SearchResponse:
-        plan, result, hit = answered.plan, answered.result, answered.hit
+        plan, result, hit, check = answered.plan, answered.result, answered.hit, answered.check
         return cls(
             route=result.route, plan=PlanModel.of(plan), answer=AnswerModel.of(result.answer) if result.answer else None,
             gate=GateModel(tier=result.gate.tier, reasons=list(result.gate.reasons), top_score=result.gate.top_score),
@@ -171,5 +180,6 @@ class SearchResponse(BaseModel):
             candidates=[CandidateModel.of(c) for c in result.candidates],
             lists={name: [CandidateModel.of(c) for c in found] for name, found in result.lists.items()} if debug else None,
             cache=CacheModel(layer=hit.layer, age_s=hit.age_s, similarity=hit.similarity) if hit else None,
+            guardrails=GuardrailModel(masked=list(check.masked), injection=check.injection, personal=check.personal),
             reranked=result.reranked, warnings=list(result.warnings), timings_ms=result.timings_ms,
             config_hash=result.config_hash, corpus_version=result.corpus_version)

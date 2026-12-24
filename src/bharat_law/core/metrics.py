@@ -44,6 +44,9 @@ CACHE_HIT_SECONDS = Histogram(
 )
 
 
+GUARDRAIL_TRIGGERS = Counter("bl_guardrail_triggers_total", "What a guardrail found, in the question (input) or in the answer (output)", ["stage", "kind"],
+                             registry=REGISTRY)
+
 LLM_TOKENS = Counter("bl_llm_tokens_total", "Tokens sent to the language model and received from it", ["kind"], registry=REGISTRY)  # input, output, thinking
 
 
