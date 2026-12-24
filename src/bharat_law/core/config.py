@@ -157,11 +157,24 @@ class QuerySettings(BaseModel):
     intent_lead: float = Field(default=0.03, ge=0, le=1)  # over the second intent, before the search is narrowed
     scope_lead: float = Field(default=0.05, ge=0, le=1)  # ... before a question is refused as out of scope
     model: str | None = None  # for rewriting; None: ``gemini.model``
+    thinking_tokens: int | None = Field(default=0, ge=0)  # see AnswerSettings
     llm_timeout_s: float = Field(default=15.0, gt=0)  # a user is waiting: far below the timeout of a batch call
     rewrites: int = Field(default=3, ge=1, le=5)  # multi-query
     session_turns: int = Field(default=3, ge=1)  # earlier questions a follow-up may refer to
     session_ttl_s: float = Field(default=1800.0, gt=0)
     max_sessions: int = Field(default=1000, ge=1)
+
+
+class AnswerSettings(BaseModel):
+    """Writing the answer (Phase 7)."""
+
+    prompt: str = "v1"  # a version of generation/prompts.py
+    model: str | None = None  # None: ``gemini.model``
+    temperature: float = Field(default=0.1, ge=0, le=2)
+    max_tokens: int = Field(default=1024, ge=64)  # an answer has up to 250 words; at this limit it counts as unfinished
+    thinking_tokens: int | None = Field(default=0, ge=0)  # 0: the model does not think first, which took seconds; None: it decides (needed for 2.5 Pro)
+    first_token_s: float = Field(default=15.0, gt=0)  # the user has the sources by then; after that an error is better than waiting
+    total_s: float = Field(default=45.0, gt=0)
 
 
 class GeminiSettings(BaseModel):
@@ -237,6 +250,7 @@ class Settings(BaseSettings):
     index: IndexSettings = IndexSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
     query: QuerySettings = QuerySettings()
+    answer: AnswerSettings = AnswerSettings()
     cache: CacheSettings = CacheSettings()
     cors_origins: list[str] = ["http://localhost:3000"]
     flags: Flags = Flags()

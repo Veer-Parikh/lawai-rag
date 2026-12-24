@@ -38,14 +38,14 @@ async def test_a_result_comes_back_as_it_was_with_its_age(results, redis, clock)
     await results.put("k", RESULT)
     clock.now += 90
     found = await results.get("k")
-    assert found.result == RESULT and found.age_s == 90 and redis.ttl["bl:result:k"] == 86_400
+    assert found.value == RESULT and found.age_s == 90 and redis.ttl["bl:result:k"] == 86_400
     assert await results.get("other") is None
 
 
 async def test_every_kind_of_value_survives(results):
     for result in (replace(RESULT, evidence=[], answer=None, citations=()), replace(RESULT, gate=Gate("LOW", (), None), route="search")):
         await results.put("k", result)
-        assert (await results.get("k")).result == result
+        assert (await results.get("k")).value == result
 
 
 async def test_a_damaged_entry_is_a_miss_and_is_said(results, redis, caplog):

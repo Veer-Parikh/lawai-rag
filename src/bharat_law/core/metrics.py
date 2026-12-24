@@ -47,6 +47,16 @@ CACHE_HIT_SECONDS = Histogram(
 GUARDRAIL_TRIGGERS = Counter("bl_guardrail_triggers_total", "What a guardrail found, in the question (input) or in the answer (output)", ["stage", "kind"],
                              registry=REGISTRY)
 
+ANSWERS = Counter("bl_answers_total", "Questions to /chat: how they ended (answered, abstained, clarify, refused, withheld, error, left) and who wrote the answer",
+                  ["state", "source"], registry=REGISTRY)
+ANSWER_ERRORS = Counter("bl_answer_errors_total", "Answers that ended in an error event", ["kind"], registry=REGISTRY)
+ANSWER_SECONDS = Histogram(
+    "bl_answer_seconds",
+    "From the question to the first word (first_token) and to the checked answer (total)",
+    ["part", "source"],
+    buckets=(0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 45),
+    registry=REGISTRY,
+)
 LLM_TOKENS = Counter("bl_llm_tokens_total", "Tokens sent to the language model and received from it", ["kind"], registry=REGISTRY)  # input, output, thinking
 
 

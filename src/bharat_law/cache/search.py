@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import redis.asyncio as aioredis
 
+from bharat_law.cache.answers import AnswerStore
 from bharat_law.cache.embedding import VectorCache
 from bharat_law.cache.keys import guard_key, plan_key
 from bharat_law.cache.results import ResultStore
@@ -61,6 +62,7 @@ class Caches:
         self.vectors = VectorCache(store, settings)
         self.results = ResultStore(store, ttl_s=settings.cache.ttl_s)
         self.similar = SemanticIndex(store, settings)
+        self.answers = AnswerStore(store, ttl_s=settings.cache.ttl_s)
 
 
 class CachedSearch:
@@ -89,7 +91,7 @@ class CachedSearch:
             stored: tuple[RetrievalResult, Hit] | None = None
             similar: tuple[str, np.ndarray] | None = None  # guard and vector, where a similar question may do
             if self._flags.retrieval and not fresh and (same := await look("retrieval", self._results.get(key))):
-                stored = same.result, Hit("retrieval", same.age_s)
+                stored = same.value, Hit("retrieval", same.age_s)
             elif self._flags.semantic and plan.route == "search":
                 similar = guard_key(epoch, plan, self._flags.semantic_guard), (await self._retriever.embed_queries([plan.text]))[0]
                 if not fresh:
@@ -134,7 +136,7 @@ class CachedSearch:
     async def _near(self, guard: str, vector: np.ndarray) -> tuple[RetrievalResult, Hit] | None:
         near = await self._similar.find(guard, vector)
         stored = await self._results.get(near.result_key) if near else None
-        return (stored.result, Hit("semantic", stored.age_s, round(near.similarity, 4))) if near and stored else None
+        return (stored.value, Hit("semantic", stored.age_s, round(near.similarity, 4))) if near and stored else None
 
     async def _search(self, plan: QueryPlan, check: InputCheck) -> Found:
         plan = await self._planner.widen(plan)

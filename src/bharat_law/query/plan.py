@@ -64,7 +64,8 @@ class Planner:
 
     def __init__(self, settings: Settings, *, embed: Embed, make_llm: Callable[[], LLM], today: Callable[[], date] = date.today) -> None:
         self._flags, self._limits, self._embed, self._today = settings.flags.query, settings.query, embed, today
-        self._transforms = Transforms(make_llm, model=settings.query.model or settings.gemini.model, timeout_s=settings.query.llm_timeout_s)
+        self._transforms = Transforms(make_llm, model=settings.query.model or settings.gemini.model, timeout_s=settings.query.llm_timeout_s,
+                                      thinking_tokens=settings.query.thinking_tokens)
         self.sessions = Sessions(turns=settings.query.session_turns, ttl_s=settings.query.session_ttl_s, limit=settings.query.max_sessions)
         self._model: IntentModel | None = None
         self._lock = asyncio.Lock()
