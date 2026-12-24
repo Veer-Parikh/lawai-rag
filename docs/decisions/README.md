@@ -45,5 +45,6 @@ Two decision records exist:
 | [0015](0015-chandigarh-design-and-ask.md) | Accepted | A new design ("Chandigarh"), one page per section, and a conversation built on `/search` |
 | [0017](0017-corrections-of-judgments.md) | Accepted | Errors in the published judgments (pages of another case, wrong citations, second copies) are corrected by hand, in one file |
 | [0019](0019-judgments-to-read.md) | Accepted | A judgment can be read in the app, in the passages that are cited; the browser names the trace of a search |
+| [0020](0020-written-answers-on-the-page.md) | Accepted | Written answers on the page: a draft is not an answer, what the records say comes first, a withheld text is never shown |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

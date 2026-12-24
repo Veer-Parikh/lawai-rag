@@ -1,8 +1,9 @@
 /* Denser than the reading pages: these are looked at, not read. */
-.nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 14px 0 0 calc(var(--rib) - 4px); }
+.nav { position: relative; display: flex; flex-wrap: wrap; gap: 4px; padding: 14px 0 0 calc(var(--rib) - 4px); }
 .nav a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 99px; color: var(--ink-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .nav a:hover { border-color: var(--control); color: var(--ink); }
 .nav a[aria-current="page"] { background: var(--ink); color: var(--surface); }
+.waiting { min-width: 22px; margin-left: 8px; padding: 0 6px; border-radius: 99px; background: var(--blue); color: var(--on-blue); font-size: 14px; line-height: 22px; text-align: center; }
 
 .admin { --cell: 9px; }
 .admin h1:not(section h1) { padding: 12px 0 8px var(--rib); font-size: 44px; font-weight: 700; font-stretch: 118%; letter-spacing: -0.03em; line-height: 1.1; }

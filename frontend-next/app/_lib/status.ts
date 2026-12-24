@@ -1,7 +1,8 @@
 // How a status is named and which sign stands beside the name (_components/Sign.tsx). The status itself always comes from
 // the API.
 
-import type { LegalStatus, Relation, SearchResponse } from "../api.ts";
+import type { Found, LegalStatus, Relation } from "../api.ts";
+import { pointsOf } from "./written.ts";
 
 export type Sign =
   | "full" | "half" | "open" | "dashed" | "barred" | "crossed" | "asking" // a state
@@ -58,16 +59,17 @@ export const authorityName = (authority: string | null | undefined) => (authorit
 // ── How far a result can be relied on ────────────────────────────────────────
 
 export type Verdict = {
-  state: "supported" | "incomplete" | "abstained" | "clarify" | "refused";
+  state: "supported" | "incomplete" | "withheld" | "abstained" | "clarify" | "refused";
   title: string;
   detail: string;
   sign: Sign;
 };
 
 /** Shown above every result (rule R3). It speaks of the evidence that was found, never of legal certainty (rule R4). */
-export function verdict({ route, gate, evidence, answer }: Pick<SearchResponse, "route" | "gate" | "evidence" | "answer">): Verdict {
+export function verdict(found: Pick<Found, "route" | "gate" | "evidence" | "answer" | "written">): Verdict {
+  const { route, gate, evidence, answer, written } = found;
   if (route === "clarify") return { state: "clarify", title: "One detail is missing", detail: "", sign: "asking" };
-  if (route === "refuse") return { state: "refused", title: "Outside what this tool covers", detail: "", sign: "crossed" };
+  if (route === "refuse" || written?.state === "refused") return { state: "refused", title: "Outside what this tool covers", detail: written?.text ?? "", sign: "crossed" };
   if (gate.tier === "LOW" || (evidence.length === 0 && !answer)) {
     return {
       state: "abstained",
@@ -76,13 +78,20 @@ export function verdict({ route, gate, evidence, answer }: Pick<SearchResponse, 
       sign: "open",
     };
   }
-  if (gate.tier === "HIGH") {
-    return {
-      state: "supported",
-      title: "Supported by its sources",
-      detail: answer ? "" : "These passages match the question well. Read them before you rely on them.",
-      sign: "full",
-    };
+  if (!answer && written?.state === "abstained") {
+    return { state: "abstained", title: "The sources do not answer this question", detail: "They were read, and are here so that you can judge them yourself.", sign: "open" };
   }
-  return { state: "incomplete", title: "Supported, with points to check", detail: "", sign: "half" };
+  if (!answer && written?.state === "withheld") {
+    return { state: "withheld", title: "The answer was withheld", detail: "What was written could not be confirmed from the sources, so it is not shown. These are the passages it was written from.", sign: "barred" };
+  }
+  const said = answer || written;
+  if (gate.tier === "HIGH" && pointsOf(found).length === 0) {
+    return said
+      ? { state: "supported", title: "Supported by its sources", detail: "", sign: "full" }
+      : { state: "supported", title: "These passages match the question well", detail: "Read them before you rely on them.", sign: "full" };
+  }
+  return { state: "incomplete", title: said ? "Supported, with points to check" : "These passages match, with points to check", detail: "", sign: "half" };
 }
+
+/** Whether the sources bear on the question. Then they are quoted, and named where only the names have room. */
+export const bears = ({ state }: Verdict) => state === "supported" || state === "incomplete" || state === "withheld";

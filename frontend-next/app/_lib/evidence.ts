@@ -1,12 +1,10 @@
 // Turns what a search found into the list of authorities that a page prints: names as a brief writes them, where to look
 // them up, and what the words of the source are. Nothing here judges the law.
 
-import type { Citation, Evidence, SearchResponse } from "../api.ts";
+import type { Citation, Evidence, Found } from "../api.ts";
 import { ACT, isCode } from "./acts.ts";
 import { longDate } from "./dates.ts";
 import type { SectionRef } from "./sections.ts";
-
-export type Found = Pick<SearchResponse, "route" | "answer" | "gate" | "evidence" | "citations" | "warnings">;
 
 export type Authority = {
   number: number | null;
@@ -26,6 +24,8 @@ export type Authority = {
   ref: SectionRef | null;
   citation: Citation | null;
   item: Evidence | null;
+  /** A written answer need not name everything that was found. */
+  used: boolean;
 };
 
 /** "act:IPC:s302" and "act:BNS:s103(1)" as sections of the six codes. */
@@ -81,7 +81,7 @@ function referenceOf(citation: Citation | null, name: string): string {
   return citation.text.startsWith(name) ? citation.text.slice(name.length).replace(/^[\s,.]+/, "") : citation.text;
 }
 
-function describe(citation: Citation | null, item: Evidence | null, headings: (ref: SectionRef) => string): Omit<Authority, "number" | "citation" | "item"> {
+function describe(citation: Citation | null, item: Evidence | null, headings: (ref: SectionRef) => string): Omit<Authority, "number" | "citation" | "item" | "used"> {
   const ref = sectionOf(item?.anchor ?? citation?.anchor);
   const title = item?.title ?? citation?.label ?? "";
   if (item && item.anchor.startsWith("act:")) {
@@ -108,12 +108,13 @@ function describe(citation: Citation | null, item: Evidence | null, headings: (r
 }
 
 /** Everything that the result rests on, in the order of its numbers; passages that no number points to come last. */
-export function authorities({ citations, evidence }: Pick<Found, "citations" | "evidence">, headings: (ref: SectionRef) => string = () => ""): Authority[] {
+export function authorities({ citations, evidence, answer, written }: Pick<Found, "citations" | "evidence"> & Partial<Pick<Found, "answer" | "written">>, headings: (ref: SectionRef) => string = () => ""): Authority[] {
+  const named = written?.state === "answered" ? [...written.cited, ...(answer?.statements.flatMap((statement) => statement.citations) ?? [])] : null;
   const cited = [...citations]
     .sort((a, b) => a.number - b.number)
     .map((citation) => ({ number: citation.number as number | null, citation: citation as Citation | null, item: evidence.find((item) => item.citation === citation.number) ?? null }));
   const others = evidence.filter((item) => !cited.some((entry) => entry.item === item)).map((item) => ({ number: null, citation: null, item }));
-  return [...cited, ...others].map((entry) => ({ ...entry, ...describe(entry.citation, entry.item, headings) }));
+  return [...cited, ...others].map((entry) => ({ ...entry, ...describe(entry.citation, entry.item, headings), used: !named || (entry.number !== null && named.includes(entry.number)) }));
 }
 
 /** "Controller of Publications, Government of India (The Gazette of India)" is known by its last three words. */

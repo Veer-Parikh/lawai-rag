@@ -1,6 +1,0 @@
-.save { display: grid; gap: 18px; }
-.matters { display: grid; max-height: 272px; overflow-y: auto; }
-.matters legend { margin-bottom: 4px; }
-.matters label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 11px 4px; border-top: 1px solid var(--rule); cursor: pointer; }
-.matters label:hover { background: var(--ground); }
-.matters small { display: block; color: var(--ink-2); font-size: 14.5px; }

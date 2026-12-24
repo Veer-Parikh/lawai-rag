@@ -3,11 +3,11 @@
 import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { Citation } from "../api";
+import type { Citation, Found } from "../api";
 import { ACT, domainOf } from "../_lib/acts";
 import { useSectionIndex } from "../_lib/data";
 import { longDate, shortDate } from "../_lib/dates";
-import { authorities, type Authority, type Found, readable, sourceLink, sourceName } from "../_lib/evidence";
+import { authorities, type Authority, readable, sourceLink, sourceName } from "../_lib/evidence";
 import { judgmentHref, pointAt } from "../_lib/judgment";
 import { plateOf } from "../_lib/plate";
 import { excerpt, locateQuote } from "../_lib/quote";
@@ -113,7 +113,7 @@ export function Sources({ list, asOf, scope, open, onOpen }: Props) {
   return (
     <ol>
       {list.map((authority, index) => {
-        const { kind, item, citation, number, ref, label, title, from } = authority;
+        const { kind, item, citation, number, ref, label, title, from, used } = authority;
         const isOpen = open === "all" || open === index;
         const id = sourceId(scope, authority, index);
         const statute = kind === "statute";
@@ -130,7 +130,7 @@ export function Sources({ list, asOf, scope, open, onOpen }: Props) {
               <span>{statute ? label : from}</span>
               {status}
             </span>
-            {number !== null && <span className={styles.number}><span className="sr-only">Source </span>{number}</span>}
+            {number !== null && <span className={styles.number} data-unused={!used || undefined}><span className="sr-only">Source </span>{number}{!used && <span className="sr-only">, not named in the answer</span>}</span>}
           </>
         );
         return (

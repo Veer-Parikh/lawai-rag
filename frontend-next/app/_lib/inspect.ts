@@ -1,28 +1,42 @@
 // What each search found on its own, side by side: for whoever wants to see why a passage was shown and another was not.
 
-import type { Candidate } from "../api.ts";
+import type { Candidate, SearchResponse } from "../api.ts";
 import { ACT, isCode } from "./acts.ts";
 import { longDate } from "./dates.ts";
-import { ACTS_COVERED } from "./filters.ts";
+import { sectionOf } from "./evidence.ts";
+import { actCovered } from "./filters.ts";
+import { judgmentHref } from "./judgment.ts";
+import { sectionHref } from "./sections.ts";
 
 const PARA: Record<string, string> = { p: "para", pg: "page" };
 
-/** "sc:2024_1_114_139:pg2" as "[2024] 1 S.C.R. 114, page 2". What has another form keeps the name the service gave it. */
+/** "sc:2024_1_114_139:pg2" as "[2024] 1 S.C.R. 114, page 2", in the spelling of the citations. What has another form keeps the name the service gave it. */
 export function placeName(anchor: string): string {
   const statute = /^act:([^:]+):([sa])(\d.*)$/.exec(anchor);
   if (statute) {
     const [, act, kind, place] = statute;
     if (isCode(act)) return `${ACT[act].spoken} ${place}`;
-    return `${ACTS_COVERED.find(({ code }) => code === act)?.label ?? act}, ${kind === "a" ? "Article" : "s."} ${place}`;
+    return `${actCovered(act)?.label ?? act}, ${kind === "a" ? "Article" : "s."} ${place}`;
   }
-  const supreme = /^sc:(\d{4})_(\d+)_(\d+)_\d+:(pg?)(\d+)$/.exec(anchor);
-  if (supreme) return `[${supreme[1]}] ${supreme[2]} S.C.R. ${supreme[3]}, ${PARA[supreme[4]]} ${supreme[5]}`;
-  const delhi = /^hc:7_26:[^:]*_(\d{4}-\d{2}-\d{2}):(pg?)(\d+)$/.exec(anchor);
-  if (delhi) return `Delhi High Court, ${longDate(delhi[1])}, ${PARA[delhi[2]]} ${delhi[3]}`;
+  const [, judgment = anchor, kind, passage] = /^(.+):(pg?)(\d+)$/.exec(anchor) ?? [];
+  const at = kind ? `, ${PARA[kind]} ${passage}` : "";
+  const supreme = /^sc:(S_)?(\d{4})_(\d+)_(\d+)_\d+$/.exec(judgment);
+  if (supreme) return `[${supreme[2]}] ${supreme[1] ? "SUPP. " : ""}${supreme[3]} S.C.R. ${supreme[4]}${at}`;
+  const delhi = /^hc:7_26:[^:]*_(\d{4}-\d{2}-\d{2})$/.exec(judgment);
+  if (delhi) return `Delhi High Court, ${longDate(delhi[1])}${at}`;
   const report = /^doc:lci:report-(\d+)(?:-part-(\d+))?:p(\d+)$/.exec(anchor);
   if (report) return `Law Commission report ${report[1]}${report[2] ? `, part ${report[2]}` : ""}, page ${report[3]}`;
   return anchor;
 }
+
+/** The page of this site that shows the place, if there is one. */
+export function placeHref(anchor: string | null): string | null {
+  const section = sectionOf(anchor);
+  return section ? sectionHref(section) : judgmentHref(anchor);
+}
+
+/** The question in the words that were searched: a follow-up was completed first. */
+export const searchedAs = (sent: string, { plan }: Pick<SearchResponse, "plan">) => plan.steps.find(({ name }) => name === "rewrite")?.detail ?? sent;
 
 /** The searches of the service in the order they are explained; a name it does not know comes last, as it is. */
 const SEARCHES: Record<string, string> = {

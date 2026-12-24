@@ -21,7 +21,7 @@ India has three codes, made of numbered sections. So:
 1. **Colour says what a law is about.** Never a status, never a change, never decoration. Blue is the voice of the tool (focus,
    numbers of citations, selection) and every law outside the three codes.
 2. **Status is a shape with words beside it** (`Sign`): full disc = in force or supported, half = supported with points to check, ring with a
-   bar = repealed, dashed = not known, crossed = struck down or refused. Colour is never needed to read it.
+   bar = repealed or withheld, dashed = not known, crossed = struck down or refused. Colour is never needed to read it.
 3. **A changed word is tinted, a dropped word is struck.** The tint is that of the code, not green and red.
 4. **A failure is printed in reverse** (`.note-problem`): ink on the ground, paper for the words. It names what failed and offers the next step.
 5. **The serif is the law.** Tiro Devanagari Hindi sets quoted words of an Act or a judgment, and nothing else.
@@ -64,6 +64,7 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
 - **Planes** have radius 0, controls are fully round. Shadows only under what floats (dialog, menu, tooltip).
 - **A long text** has a bar that stays at the top, with the name of the case and a way to a paragraph.
 - The composer is docked at the bottom of the window. A new question goes to the top of it, so that its answer is read from the start.
+  On a phone it has two rows: the question with its button, and what limits the search.
 
 ## Parts
 
@@ -72,6 +73,8 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
 | Plate | `Plate.tsx` | A section as a sign: number, Act, state. Small in lists, large beside an answer |
 | Façade | `Facade.tsx` | All sections of an Act. Pointer and arrow keys find an opening. The table under it says the same in words |
 | Composer | `Composer.tsx` | The question, where to search, and on which day. What limits the search stands under it as chips that can be taken off |
+| Answer | `Answer.tsx` | What the records say, what was written, the state of the cited law, then how far it all goes. Words quoted from a source are in the letters of the law. A draft is quieter and stands above a running bar |
+| Feedback | `ask/Rate.tsx` | "It helped" and "Report a problem", as links at the end of an answer: they are not the next step |
 | Filters | `Filters.tsx` | A dialog with the limits that fit the place that is searched, and no others |
 | How this was found | `ask/HowFound.tsx` | Closed until asked for: how the question was read, times, and the place of each passage in each search |
 | Judgment | `judgment/[id]/JudgmentView.tsx` | The case on a blue wall, its particulars beside it, the text with its numbers in the margin. The paragraph that was meant has a blue edge |

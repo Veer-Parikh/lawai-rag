@@ -71,7 +71,7 @@ export function Composer({ placeholder, inNew = false, onAsk, first = false }: P
         {limits.length > 0 && (
           <ul className={styles.limits} aria-label="Filters in use">
             {limits.map(({ key, label }) => (
-              <li key={key}><button type="button" onClick={() => drop(key)}><span className="sr-only">Remove the filter: </span><span className={styles.limit}>{label}</span><X size={14} weight="bold" aria-hidden="true" /></button></li>
+              <li key={key}><button type="button" onClick={() => drop(key)}><span className="sr-only">Remove the filter: </span><span className={styles.sentence}>{label}</span><X size={14} weight="bold" aria-hidden="true" /></button></li>
             ))}
           </ul>
         )}
@@ -84,7 +84,7 @@ export function Composer({ placeholder, inNew = false, onAsk, first = false }: P
           </label>
           <label className={styles.pick} data-set={draft.asOf ? "" : undefined}>
             <CalendarBlank size={17} aria-hidden="true" />
-            <span>{draft.asOf ? `Law as on ${longDate(draft.asOf)}` : "Law as on today"}</span>
+            <span className={styles.sentence}><span className={styles.long}>Law </span>as on {draft.asOf ? longDate(draft.asOf) : "today"}</span>
             <input
               type="date" aria-label="The law as on" min="1860-01-01" max={now} value={draft.asOf ?? now}
               onClick={(event) => { try { event.currentTarget.showPicker(); } catch { /* The field itself still works. */ } }}
@@ -92,15 +92,15 @@ export function Composer({ placeholder, inNew = false, onAsk, first = false }: P
             />
           </label>
           <button ref={filters} type="button" className={styles.pick} aria-haspopup="dialog" onClick={() => setFiltering(true)}>
-            <FunnelSimple size={17} aria-hidden="true" /><span className={styles.word}>Filters</span>
+            <FunnelSimple size={17} aria-hidden="true" /><span>Filters</span>
           </button>
           {left < 200 && <span className={styles.left}>{left} characters left</span>}
-          {busy ? (
-            <button type="button" className={styles.send} onClick={talk.stop} aria-label="Stop"><Stop size={18} weight="fill" aria-hidden="true" /></button>
-          ) : (
-            <button type="submit" className={styles.send} aria-disabled={empty} aria-label="Ask"><ArrowUp size={20} weight="bold" aria-hidden="true" /></button>
-          )}
         </div>
+        {busy ? (
+          <button type="button" className={styles.send} onClick={talk.stop} aria-label="Stop"><Stop size={18} weight="fill" aria-hidden="true" /></button>
+        ) : (
+          <button type="submit" className={styles.send} aria-disabled={empty} aria-label="Ask"><ArrowUp size={20} weight="bold" aria-hidden="true" /></button>
+        )}
       </form>
       <div className={styles.beside}><Filters open={filtering} onClose={() => setFiltering(false)} /></div>
     </>

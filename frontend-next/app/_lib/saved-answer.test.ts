@@ -17,7 +17,7 @@ const result = (extra: Partial<SearchResponse> = {}): SearchResponse => ({
   route: "search",
   plan: { intent: "conceptual", decided_by: "rules", text: "", provisions: [], acts: [], court: null, cases: [], domain: null, as_of: null, filters: {}, steps: [] },
   answer: null, gate: { tier: "HIGH", reasons: [], top_score: 0.9 }, evidence: [evidence()], citations: [citation()], candidates: [], lists: null,
-  reranked: true, warnings: [], timings_ms: {}, cache: null, config_hash: "", corpus_version: "", ...extra,
+  reranked: true, warnings: [], timings_ms: {}, cache: null, guardrails: { masked: [], injection: null, personal: false }, config_hash: "", corpus_version: "", ...extra,
 });
 
 test("low evidence is an abstention, on screen and in the memo", () => {

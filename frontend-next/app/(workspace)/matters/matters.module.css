@@ -43,6 +43,9 @@
 .then { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 32px; color: var(--ink-2); }
 .then :global(.link) { color: var(--ink); }
 
+.others summary { width: fit-content; color: var(--ink-2); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.others[open] summary { margin-bottom: 8px; }
+
 .old { display: grid; gap: 16px; }
 .oldText { max-width: 72ch; white-space: pre-wrap; }
 

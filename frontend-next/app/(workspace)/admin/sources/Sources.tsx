@@ -71,7 +71,7 @@ export function Sources() {
               <><a href={source.url} target="_blank" rel="noreferrer"><strong>{source.title}</strong></a><small>{authorityName(source.authority)}</small></>,
               <Outcome key="check" event={source.last_check} />,
               <Outcome key="change" event={source.last_change} />,
-              <BusyButton key="action" className="link" busy={busy || running} spinner={false} onClick={() => check([source.source_id])} aria-label={`Check ${source.title} now`}>Check now</BusyButton>,
+              <BusyButton key="action" className="link" busy={busy || running} spinner={false} onClick={() => check([source.source_id])}>Check now<span className="sr-only">: {source.title}</span></BusyButton>,
             ],
           }))}
         />

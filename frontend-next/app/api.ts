@@ -3,6 +3,7 @@
 
 import { anySignal, randomId } from "./_lib/compat.ts";
 import type { Question } from "./_lib/filters.ts";
+import { readEvents } from "./_lib/sse.ts";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
@@ -11,7 +12,7 @@ export const JAEGER_URL = (process.env.NEXT_PUBLIC_JAEGER_URL ?? "http://localho
 
 const SESSION_KEY = "lawai.session";
 const DEVICE_KEY = "lawai.device";
-const TIMEOUT_MS = 60_000;
+const MINUTE_MS = 60_000;
 
 // ── Session ──────────────────────────────────────────────────────────────────
 
@@ -119,39 +120,61 @@ function problem({ status, body: text }: Reply): string {
   return `The service answered with an error (${status}).`;
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Reply> {
+/** Aborts when a minute has passed since it began, or since `again` was called. */
+function minute() {
+  const over = new AbortController();
+  const start = () => setTimeout(() => over.abort(), MINUTE_MS);
+  let timer = start();
+  const end = () => clearTimeout(timer);
+  return { signal: over.signal, end, again: () => { end(); timer = start(); } };
+}
+
+/** Sends a request. The response that comes back has begun; its body is still to be read, and the connection can break until then. */
+async function call(path: string, init: RequestInit, limit: AbortSignal): Promise<Response> {
   const session = readSession();
   const headers = new Headers(init.headers);
   if (session) headers.set("Authorization", `Bearer ${session.token}`);
   if (init.body) headers.set("Content-Type", "application/json");
-
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  let ok: boolean;
-  let reply: Reply;
-  try {
-    const response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: init.signal ? anySignal([init.signal, timeout]) : timeout });
-    ok = response.ok;
-    // The connection can still break, or the time run out, while the body arrives.
-    reply = { status: response.status, body: await response.text() };
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    if (timeout.aborted) throw new ApiError(0, "The service took longer than a minute to answer. Try again.");
-    throw new ApiError(0, `The research service at ${API_URL} cannot be reached. Start the API, then try again.`);
-  }
-  if (ok) return reply;
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: init.signal ? anySignal([init.signal, limit]) : limit });
+  if (response.ok) return response;
+  const reply = { status: response.status, body: await response.text() };
   // The token has expired, or the service was restarted with another signing secret.
   if (reply.status === 401 && session && !path.startsWith("/auth/admin")) storeSession(null);
   throw new ApiError(reply.status, problem(reply));
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const { status, body } = await send(path, init);
-  if (status === 204) return undefined as T;
+const UNREACHABLE = `The research service at ${API_URL} cannot be reached. Start the API, then try again.`;
+const BROKEN = "The connection broke before the answer was complete, so nothing of it counts. Try again.";
+
+/** What a failed request means to the reader, not to the browser. One that the reader stopped stays what it is. */
+function explained(error: unknown, stop: AbortSignal | null | undefined, limit: AbortSignal, lost: string): unknown {
+  if (error instanceof ApiError || stop?.aborted) return error;
+  return new ApiError(0, limit.aborted ? "The service took longer than a minute to answer. Try again." : lost);
+}
+
+async function send(path: string, init: RequestInit = {}): Promise<Reply> {
+  const limit = minute();
   try {
-    return JSON.parse(body) as T;
+    const response = await call(path, init, limit.signal);
+    return { status: response.status, body: await response.text() };
+  } catch (error) {
+    throw explained(error, init.signal, limit.signal, UNREACHABLE);
+  } finally {
+    limit.end();
+  }
+}
+
+function parsed<T>(text: string, status: number): T {
+  try {
+    return JSON.parse(text) as T;
   } catch {
     throw new ApiError(status, "The service sent an answer that this page cannot read.");
   }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const { status, body } = await send(path, init);
+  return status === 204 ? (undefined as T) : parsed<T>(body, status);
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
@@ -303,7 +326,7 @@ export type DocumentComparison = {
 export const fetchDocuments = () => request<DocumentSummary[]>("/documents");
 export const compareDocuments = (from: string, to: string) => request<DocumentComparison>(`/documents/${id(from)}/compare/${id(to)}`);
 
-// ── Search ───────────────────────────────────────────────────────────────────
+// ── Questions ────────────────────────────────────────────────────────────────
 
 export type SearchFilters = {
   tiers?: string[];
@@ -320,12 +343,12 @@ export type SearchFilters = {
   as_of?: string | null;
 };
 
-export type SearchRequest = {
+export type ChatRequest = {
   query: string;
   filters?: SearchFilters;
   /** Chosen by this client, random and new for each conversation; follow-up questions need it. */
   session_id?: string;
-  debug?: boolean;
+  /** Searches and writes again instead of using what is stored. */
   fresh?: boolean;
 };
 
@@ -375,6 +398,7 @@ export type Citation = {
 
 export type Candidate = { anchor: string; doc_id: string; score: number; stage: string };
 
+/** What was found for a question, and how it was understood. */
 export type SearchResponse = {
   route: Route;
   plan: {
@@ -401,13 +425,136 @@ export type SearchResponse = {
   warnings: string[];
   timings_ms: Record<string, number>;
   cache: { layer: "retrieval" | "semantic"; age_s: number; similarity: number | null } | null;
+  /** What was noticed in the question: personal data that was taken out, an instruction to the model, somebody's own case. */
+  guardrails: { masked: string[]; injection: string | null; personal: boolean };
   config_hash: string;
   corpus_version: string;
 };
 
-/** `trace` is the name under which the service records the steps of this search: 32 hexadecimal digits (W3C Trace Context). */
-export const search = (body: SearchRequest, trace: string, signal?: AbortSignal) =>
-  request<SearchResponse>("/search", { ...json("POST", body), headers: { traceparent: `00-${trace}-${trace.slice(-16)}-01` }, signal });
+/** What was found, and who will write the answer. */
+export type ChatFound = SearchResponse & { query_hash: string; model: string; prompt_version: string };
+
+/** How a question ended. The text names its sources as [1], by their numbers in `citations`. */
+export type ChatAnswer = {
+  /** Withheld: something was written that the sources do not bear out, and it was thrown away. */
+  state: "answered" | "abstained" | "clarify" | "refused" | "withheld";
+  /** Who wrote it: the language model now or earlier, our own records, or nobody. */
+  source: "llm" | "cache" | "records" | "none";
+  text: string;
+  tier: Tier;
+  cited: number[];
+  /** What the check of the text found. A severe finding replaced the text. */
+  flags: { kind: string; message: string; severe: boolean }[];
+  /** The legal status of cited sources that are not simply in force, from the records. */
+  notices: string[];
+  disclaimer: string;
+  /** Of a stored answer. */
+  age_s: number | null;
+  /** From the question on: "search", "first_token" and "total". */
+  timings_ms: Record<string, number>;
+};
+
+/** What is kept of a written answer. */
+export type Written = Pick<ChatAnswer, "state" | "text" | "cited" | "flags" | "notices" | "disclaimer"> & { model: string };
+
+/** A result as a page shows it, and as a matter keeps it. */
+export type Found = Pick<SearchResponse, "route" | "answer" | "gate" | "evidence" | "citations" | "warnings"> & {
+  /** What a language model wrote from the sources, or what became of it. Absent when none was asked, and in results saved before there was one. */
+  written?: Written;
+};
+
+/** Why no answer was written, although the search worked. */
+export type ChatFailure = { kind: "quota" | "busy" | "unavailable" | "not_configured" | "incomplete" | "timeout" | "internal"; message: string };
+
+export type ChatEvent =
+  | { name: "meta"; data: ChatFound }
+  | { name: "token"; data: { text: string } }
+  | { name: "final"; data: ChatAnswer }
+  | { name: "error"; data: ChatFailure };
+
+/**
+ * Asks a question. What was found comes first, then a draft in pieces, and at the end either the checked answer, which replaces the draft, or the reason
+ * why there is none. Without such an end it throws. `trace` is the name under which the service records the steps: 32 hexadecimal digits (W3C Trace Context).
+ */
+export async function* chat(body: ChatRequest, trace: string, signal: AbortSignal): AsyncGenerator<ChatEvent, void, undefined> {
+  const limit = minute();
+  let begun = false;
+  try {
+    const response = await call("/chat/stream", { ...json("POST", body), headers: { traceparent: `00-${trace}-${trace.slice(-16)}-01` }, signal }, limit.signal);
+    begun = true;
+    for await (const { name, data } of readEvents(response.body!)) {
+      limit.again();
+      yield { name, data: parsed(data, response.status) } as ChatEvent;
+      if (name === "final" || name === "error") return;
+    }
+    throw new ApiError(0, BROKEN);
+  } catch (error) {
+    throw explained(error, signal, limit.signal, begun ? BROKEN : UNREACHABLE);
+  } finally {
+    limit.end();
+  }
+}
+
+/** What each search found on its own. It is a lot, and few want to see it, so it is not a part of the answer. */
+export const fetchSearches = async (query: string, filters: SearchFilters) =>
+  (await request<SearchResponse>("/search", json("POST", { query, filters, debug: true }))).lists;
+
+// ── Feedback on an answer ────────────────────────────────────────────────────
+
+export type ProblemKind = "wrong_source" | "stale_status" | "missing_authority" | "poor_explanation";
+export type FeedbackKind = "helpful" | ProblemKind;
+
+export type SourceShown = { label: string; anchor: string | null; status: string | null };
+
+export type Feedback = {
+  /** As it was sent. The service keeps only its hash, unless it is shared. */
+  query: string;
+  kind: FeedbackKind;
+  comment: string | null;
+  /** The reviewers may read the question and the answer. */
+  share_question: boolean;
+  answer: string | null;
+  sources: SourceShown[];
+  tier: string | null;
+  state: string | null;
+  model: string | null;
+  prompt_version: string | null;
+  config_hash: string | null;
+};
+
+export const sendFeedback = (body: Feedback) => request<{ recorded: boolean; kind: string; queued_for_review: boolean }>("/feedback", json("POST", body));
+
+/** Open until a reviewer confirms or dismisses it. A confirmed report can be promoted: it becomes a test case, and stays one. */
+export type ReportStatus = "open" | "confirmed" | "dismissed" | "promoted";
+
+/** A problem that a researcher reported, as the reviewers see it. */
+export type Report = Omit<Feedback, "query" | "kind" | "share_question"> & {
+  id: number;
+  created_at: string;
+  kind: ProblemKind;
+  query_hash: string;
+  /** This and the answer are null unless they were shared. */
+  question: string | null;
+  status: ReportStatus;
+  reviewer_note: string | null;
+  /** What a search for the question should find. */
+  expected_anchors: string[];
+  /** There must be no answer to the question. */
+  must_abstain: boolean;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  case_id: string | null;
+};
+
+/** What is left out stays as it was. */
+export type Decision = { status: Exclude<ReportStatus, "promoted">; reviewer_note: string; expected_anchors?: string[]; must_abstain?: boolean };
+
+/** The most that the service gives at once, newest first. */
+const REPORTS = 500;
+
+export const fetchReports = (status: ReportStatus) => request<{ counts: Record<ReportStatus, number>; items: Report[] }>(`/admin/review?status=${status}&limit=${REPORTS}`);
+export const decideReport = (reportId: number, decision: Decision) => request<Report>(`/admin/review/${reportId}`, json("PATCH", decision));
+export const makeTestCase = (reportId: number) => request<{ case: { id: string } }>(`/admin/review/${reportId}/promote`, { method: "POST" });
 
 // ── Judgments ────────────────────────────────────────────────────────────────
 
@@ -479,7 +626,7 @@ export type SavedAnswer = {
   }[];
   citation_warnings: string[];
   /** The result as it was when it was saved, for showing it again. Entries of the old workspace do not have it. */
-  found?: Pick<SearchResponse, "route" | "answer" | "gate" | "evidence" | "citations" | "warnings"> & {
+  found?: Found & {
     /** Where it was searched, if not everywhere. */
     asked?: Pick<Question, "scope" | "narrow">;
   };

@@ -5,7 +5,7 @@ import { ACT, isCode } from "./acts.ts";
 import type { Range } from "./bare-act.ts";
 import { longDate } from "./dates.ts";
 import { caseName } from "./evidence.ts";
-import { ACTS_COVERED } from "./filters.ts";
+import { actCovered } from "./filters.ts";
 import { locateQuote } from "./quote.ts";
 import { baseSection, compareSections, type SectionRef } from "./sections.ts";
 
@@ -113,7 +113,7 @@ export function citedByAct(anchors: readonly string[]): CitedAct[] {
   return [...acts]
     .map(([code, numbers]) => ({
       code,
-      title: ACTS_COVERED.find((act) => act.code === code)?.title ?? code,
+      title: actCovered(code)?.title ?? code,
       articles: code === articles,
       sections: [...numbers].sort(compareSections).map((number) => ({ number, ref: isCode(code) ? { code, section: number } : null })),
     }))

@@ -69,7 +69,8 @@
 /* ── Base ─────────────────────────────────────────────────────────────────── */
 
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--ground); -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar) + 20px); }
+/* The room for a scroll bar is always kept, or an answer that outgrows the window would move everything aside. */
+html { background: var(--ground); scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar) + 20px); }
 body { margin: 0; min-height: 100dvh; background: var(--ground); color: var(--ink); font: 400 16px/1.5 var(--sans); }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote, fieldset { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
@@ -141,7 +142,7 @@ mark, .mark { padding: 0.08em 0.12em; margin: 0 -0.12em; background: var(--tint)
 .link:hover:not(:disabled, [data-busy]) { text-decoration-thickness: 2px; }
 .link:disabled, .link[data-busy] { color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-.actions > .btn + .btn { margin-left: -10px; }
+.actions:not(:has(> :not(.btn))) { column-gap: 10px; }
 
 .field { display: grid; gap: 7px; min-width: 0; }
 .field > label, .field > .label, legend { padding: 0; font-size: 15px; font-weight: 600; }

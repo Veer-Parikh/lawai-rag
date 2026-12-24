@@ -42,21 +42,22 @@ export const SUBJECTS = {
 export type Subject = keyof typeof SUBJECTS;
 
 /** The Acts whose text is in the index. An Act that is added to the corpus is added here (docs/data/t1.md). */
-export const ACTS_COVERED: { code: string; label: string; title: string }[] = [
-  ...CODES.map((code) => ({ code, label: ACT[code].spoken, title: ACT[code].title })),
-  { code: "COI", label: "Constitution", title: "Constitution of India" },
-  { code: "cpc-1908", label: "CPC", title: "Code of Civil Procedure, 1908" },
-  { code: "crpc-identification-act-2022", label: "Identification Act", title: "Criminal Procedure (Identification) Act, 2022" },
-  { code: "dowry-prohibition-act-1961", label: "Dowry Prohibition Act", title: "Dowry Prohibition Act, 1961" },
-  { code: "explosive-substances-act-1908", label: "Explosive Substances Act", title: "Explosive Substances Act, 1908" },
-  { code: "it-act-2000", label: "IT Act", title: "Information Technology Act, 2000" },
-  { code: "jj-act-2015", label: "Juvenile Justice Act", title: "Juvenile Justice (Care and Protection of Children) Act, 2015" },
-  { code: "ni-act-1881", label: "Negotiable Instruments Act", title: "Negotiable Instruments Act, 1881" },
-  { code: "pmla-2002", label: "PMLA", title: "Prevention of Money-laundering Act, 2002" },
-  { code: "pocso-act-2012", label: "POCSO Act", title: "Protection of Children from Sexual Offences Act, 2012" },
-  { code: "pc-act-1988", label: "Prevention of Corruption Act", title: "Prevention of Corruption Act, 1988" },
+export const ACTS_COVERED: { code: string; label: string; /** On a plate. */ short: string; title: string }[] = [
+  ...CODES.map((code) => ({ code, label: ACT[code].spoken, short: code, title: ACT[code].title })),
+  { code: "COI", label: "Constitution", short: "Const.", title: "Constitution of India" },
+  { code: "cpc-1908", label: "CPC", short: "CPC", title: "Code of Civil Procedure, 1908" },
+  { code: "crpc-identification-act-2022", label: "Identification Act", short: "Ident.", title: "Criminal Procedure (Identification) Act, 2022" },
+  { code: "dowry-prohibition-act-1961", label: "Dowry Prohibition Act", short: "Dowry", title: "Dowry Prohibition Act, 1961" },
+  { code: "explosive-substances-act-1908", label: "Explosive Substances Act", short: "Expl.", title: "Explosive Substances Act, 1908" },
+  { code: "it-act-2000", label: "IT Act", short: "IT Act", title: "Information Technology Act, 2000" },
+  { code: "jj-act-2015", label: "Juvenile Justice Act", short: "JJ Act", title: "Juvenile Justice (Care and Protection of Children) Act, 2015" },
+  { code: "ni-act-1881", label: "Negotiable Instruments Act", short: "NI Act", title: "Negotiable Instruments Act, 1881" },
+  { code: "pmla-2002", label: "PMLA", short: "PMLA", title: "Prevention of Money-laundering Act, 2002" },
+  { code: "pocso-act-2012", label: "POCSO Act", short: "POCSO", title: "Protection of Children from Sexual Offences Act, 2012" },
+  { code: "pc-act-1988", label: "Prevention of Corruption Act", short: "PC Act", title: "Prevention of Corruption Act, 1988" },
 ];
-const actLabel = (code: string) => ACTS_COVERED.find((act) => act.code === code)?.label ?? code;
+export const actCovered = (code: string | undefined) => ACTS_COVERED.find((act) => act.code === code);
+const actLabel = (code: string) => actCovered(code)?.label ?? code;
 
 /** What is left out is not limited. */
 export type Narrow = { acts?: string[]; court?: Court; subject?: Subject; from?: number; to?: number; cites?: SectionRef };

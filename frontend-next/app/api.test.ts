@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
-import { ApiError, fetchActs, fetchMemo, readSession, search, type Session, signInAdmin, storeSession } from "./api.ts";
+import { beforeEach, mock, test } from "node:test";
+import { ApiError, chat, type ChatEvent, fetchActs, fetchMatters, fetchMemo, readSession, type Session, signInAdmin, storeSession } from "./api.ts";
 
 const KEY = "lawai.session";
 const session = (name = "Demo researcher"): Session => ({ token: "a-test-token", name, role: "admin", expires_at: Date.now() / 1000 + 3600 });
@@ -85,23 +85,120 @@ test("an answer that is no JSON is an error, never an empty result", async () =>
 
 const TRACE = "0af7651916cd43dd8448eb211c80319c";
 
-test("a search tells the service the name of its trace, so that the page can open it", async () => {
-  let sent = new Headers();
-  globalThis.fetch = (async (_: string, init: RequestInit) => {
-    sent = new Headers(init.headers);
-    return Response.json({});
-  }) as typeof fetch;
-  await search({ query: "theft" }, TRACE);
-  assert.equal(sent.get("traceparent"), `00-${TRACE}-8448eb211c80319c-01`);
-  assert.equal(sent.get("content-type"), "application/json");
+/** The body of an answer that comes in pieces. After the last piece it ends, breaks, or says nothing more. */
+const pieces = (texts: string[], end: "close" | "break" | "silence" = "close") => (_: string, init: RequestInit) => {
+  const rest = [...texts];
+  return new Response(new ReadableStream<Uint8Array>({
+    start: (stream) => init.signal?.addEventListener("abort", () => stream.error(init.signal!.reason)),
+    pull(stream) {
+      const next = rest.shift();
+      if (next !== undefined) stream.enqueue(new TextEncoder().encode(next));
+      else if (end === "break") stream.error(new TypeError("network error"));
+      else if (end === "close") stream.close();
+      else return new Promise(() => {});
+    },
+  }, { highWaterMark: 0 }));
+};
+const streams = (reply: (path: string, init: RequestInit) => Response | Promise<Response>) => {
+  globalThis.fetch = (async (path: string, init: RequestInit) => reply(path, init)) as typeof fetch;
+};
+async function hear(signal = new AbortController().signal) {
+  const heard: ChatEvent[] = [];
+  const error = await (async () => {
+    for await (const event of chat({ query: "theft" }, TRACE, signal)) heard.push(event);
+  })().then(() => null, (problem) => problem);
+  return { heard, names: heard.map(({ name }) => name), error };
+}
+const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+
+test("an answer comes as events, and the question is in the body with the name of its trace", async () => {
+  let asked: RequestInit = {};
+  streams((path, init) => {
+    assert.match(path, /\/chat\/stream$/);
+    asked = init;
+    return pieces([": ping\n\n", event("meta", { route: "search" }), event("token", { text: "Theft " }), event("token", { text: "is" }), event("final", { state: "answered", text: "Theft is [1]." })])(path, init);
+  });
+  const { heard, error } = await hear();
+  assert.equal(error, null);
+  assert.deepEqual(heard.map(({ name, data }) => [name, "text" in data ? data.text : ""]), [["meta", ""], ["token", "Theft "], ["token", "is"], ["final", "Theft is [1]."]]);
+  assert.equal(new Headers(asked.headers).get("traceparent"), `00-${TRACE}-8448eb211c80319c-01`);
+  assert.equal(new Headers(asked.headers).get("content-type"), "application/json");
+  assert.deepEqual([asked.method, asked.body], ["POST", '{"query":"theft"}']);
 });
 
-test("a stopped question stays a stop", async () => {
+test("an answer without an end is a broken connection, never a whole answer", async () => {
+  const begun = [event("meta", {}), event("token", { text: "Theft is" })];
+  for (const reply of [pieces(begun), pieces(begun, "break"), pieces([...begun, "event: final\ndata: {"])]) {
+    streams(reply);
+    const { names, error } = await hear();
+    assert.deepEqual(names, ["meta", "token"]);
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 0);
+    assert.match(error.message, /broke before the answer was complete/);
+  }
+  streams(pieces([]));
+  assert.match((await hear()).error.message, /broke before/);
+});
+
+test("an answer that was refused as an event is one, and one that was refused before has its status", async () => {
+  streams(pieces([event("meta", {}), event("error", { kind: "quota", message: "The daily limit is reached." })]));
+  assert.deepEqual(await hear().then(({ names, error }) => [names, error]), [["meta", "error"], null]);
+  streams(() => Response.json({ detail: "Search is unavailable: Qdrant" }, { status: 503 }));
+  const { error } = await hear();
+  assert.deepEqual([error.status, error.message], [503, "Search is unavailable: Qdrant"]);
+  streams(pieces(["event: meta\ndata: <html>\n\n"]));
+  assert.match((await hear()).error.message, /cannot read/);
+  streams(() => Promise.reject(new TypeError("Failed to fetch")));
+  assert.match((await hear()).error.message, /cannot be reached/);
+});
+
+test("the minute begins again with every piece of an answer", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    streams(pieces([event("meta", {}), event("token", { text: "a" })], "silence"));
+    const answer = chat({ query: "theft" }, TRACE, new AbortController().signal);
+    await answer.next();
+    mock.timers.tick(59_000);
+    await answer.next();
+    mock.timers.tick(59_000);
+    const next = answer.next().then(() => null, (problem) => problem);
+    mock.timers.tick(1_000);
+    const error = await next;
+    assert.ok(error instanceof ApiError);
+    assert.match(error.message, /longer than a minute/);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("a stopped question stays a stop, before the answer and in the middle of it", async () => {
   const stop = new AbortController();
   globalThis.fetch = ((_: string, init: RequestInit) => new Promise((_done, fail) => init.signal!.addEventListener("abort", () => fail(init.signal!.reason)))) as typeof fetch;
-  const asked = search({ query: "theft" }, TRACE, stop.signal).then(() => null, (problem) => problem);
+  const asked = hear(stop.signal);
   stop.abort();
-  assert.ok(!((await asked) instanceof ApiError));
+  assert.ok(!((await asked).error instanceof ApiError));
+
+  const later = new AbortController();
+  streams(pieces([event("meta", {})], "silence"));
+  const answer = chat({ query: "theft" }, TRACE, later.signal);
+  await answer.next();
+  const next = answer.next().then(() => null, (problem) => problem);
+  later.abort();
+  const error = await next;
+  assert.ok(error && !(error instanceof ApiError));
+});
+
+test("a request that takes a minute has failed, also while its body arrives", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    streams(pieces(["["], "silence"));
+    const asked = failure(fetchMatters());
+    await new Promise((done) => setImmediate(done));
+    mock.timers.tick(60_000);
+    assert.match((await asked).message, /longer than a minute/);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("errors keep the words of the service, and a refused token ends the session", async () => {

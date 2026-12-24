@@ -1,7 +1,7 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
-import type { SearchResponse } from "../../api";
+import { type ReactNode, useMemo, useState } from "react";
+import type { ChatFound, SearchResponse } from "../../api";
 import { domainOf } from "../../_lib/acts";
 import { talk, type Turn, useAsk } from "../../_lib/conversation";
 import { useSectionIndex } from "../../_lib/data";
@@ -10,16 +10,26 @@ import { readings, sameSearch } from "../../_lib/follow-up";
 import { toSavedAnswer } from "../../_lib/saved-answer";
 import { nameAct, parseSection } from "../../_lib/sections";
 import { verdict } from "../../_lib/status";
-import { Loading, NotAvailable, Problem } from "../../_components/basics";
+import { foundOf } from "../../_lib/written";
+import { Loading, Note, Problem } from "../../_components/basics";
 import { Answer } from "../../_components/Answer";
 import { CopyButton } from "../../_components/CopyButton";
 import { Plate } from "../../_components/Plate";
 import { sourceId, Sources, useAuthorities } from "../../_components/Sources";
 import styles from "./ask.module.css";
-import { HowFound } from "./HowFound";
+import { ago, HowFound } from "./HowFound";
+import { Rate } from "./Rate";
 import { SaveDialog } from "./SaveDialog";
 
-const ago = (seconds: number) => (seconds < 90 ? "a moment ago" : seconds < 5_400 ? `${Math.round(seconds / 60)} minutes ago` : `${Math.round(seconds / 3_600)} hours ago`);
+const MASKED: Record<string, string> = { phone: "a phone number", email: "an e-mail address", aadhaar: "an Aadhaar number", pan: "a PAN" };
+
+/** Personal numbers never reach the search or the language model. */
+function Masked({ kinds }: { kinds: readonly string[] }) {
+  if (kinds.length === 0) return null;
+  const names = kinds.map((kind) => MASKED[kind] ?? "personal data");
+  const list = names.length === 1 ? `${names[0]} was` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} were`;
+  return <p className={styles.readAs}>{list.replace(/^./, (first) => first.toUpperCase())} taken out of the question before anything was searched.</p>;
+}
 
 /** What the question was taken to mean, whenever that is not what was typed. */
 function ReadAs({ turn, result }: { turn: Turn; result: SearchResponse }) {
@@ -66,15 +76,42 @@ function WhichSection({ question, before }: { question: string; before: SearchRe
   );
 }
 
-function Result({ turn, result, before, beside, pointed }: { turn: Turn; result: SearchResponse; before: SearchResponse | null; beside: boolean; pointed: number | null }) {
+/** Why there is no answer, only what was found. */
+function Unwritten({ turn }: { turn: Turn }) {
+  const { unwritten } = turn;
+  if (!unwritten || unwritten.kind === "not_configured") return null;
+  if (unwritten.kind === "quota") return <Note>{unwritten.message}</Note>;
+  return <Problem error={unwritten.message} retry={() => talk.again(turn.id)} />;
+}
+
+/** How old the answer is, or the search, if either was stored. */
+function Kept({ turn, result }: { turn: Turn; result: SearchResponse }) {
+  const stored = turn.written?.source === "cache";
+  if (!stored && !result.cache) return null;
+  return (
+    <p className={styles.kept}>
+      {stored ? "Written " : result.cache?.layer === "semantic" ? "Found for a question in slightly different words, " : "Found "}{ago((stored ? turn.written?.age_s : result.cache?.age_s) ?? 0)}.{" "}
+      <button type="button" className="link" onClick={() => talk.again(turn.id, {}, true)}>{stored ? "Search and write it again" : "Search again"}</button>
+    </p>
+  );
+}
+
+function Result({ turn, result, before, beside, pointed }: { turn: Turn; result: ChatFound; before: SearchResponse | null; beside: boolean; pointed: number | null }) {
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [below, setBelow] = useState(false);
-  const list = useAuthorities(result);
-  const { state } = verdict(result);
+  const found = useMemo(() => foundOf(result, turn.written), [result, turn.written]);
+  const list = useAuthorities(found);
+  const { state } = verdict(found);
+  const writing = turn.state === "writing";
   const answered = state !== "clarify" && state !== "refused";
+  const done = answered && !writing;
   const scope = beside ? "source" : turn.id;
 
+  const copied = () => {
+    const { answer, citations } = toSavedAnswer(found, turn);
+    return [turn.sent, answer, citations.map(({ text }) => text).join("\n"), found.written?.disclaimer].filter(Boolean).join("\n\n");
+  };
   const cite = (number: number) => {
     talk.point(turn.id, number);
     if (beside) return;
@@ -87,7 +124,9 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
   return (
     <>
       <ReadAs turn={turn} result={result} />
-      <Answer found={result} list={list} scope={scope} onCite={cite}>
+      <Masked kinds={result.guardrails.masked} />
+      <Unwritten turn={turn} />
+      <Answer found={found} list={list} scope={scope} onCite={cite} writing={writing ? turn.id : undefined}>
         {!answered && <WhichAct question={turn.sent} />}
         {!answered && <WhichSection question={turn.sent} before={before} />}
         {state === "abstained" && turn.scope !== "all" && (
@@ -97,12 +136,10 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
             <button type="button" className="link" onClick={() => talk.again(turn.id, { scope: "all", narrow: {} })}>{isNarrowed(turn.narrow) ? "search everything" : "Search everything"}</button>
           </p>
         )}
-        {result.cache && (
-          <p className={styles.kept}>
-            {result.cache.layer === "semantic" ? "Found for a question in slightly different words, " : "Found "}{ago(result.cache.age_s)}.{" "}
-            <button type="button" className="link" onClick={() => talk.again(turn.id, {}, true)}>Search again</button>
-          </p>
+        {turn.unwritten?.kind === "not_configured" && (
+          <p className={styles.kept}>{result.answer ? "Nothing more was written about it" : "No answer was written from them"}, because this service has no language model.</p>
         )}
+        <Kept turn={turn} result={result} />
       </Answer>
       {answered && (
         <div className={`actions ${styles.after}`}>
@@ -111,15 +148,14 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
           ) : (
             <button type="button" className="btn btn-small" aria-expanded={below} onClick={() => setBelow(!below)}>{below ? "Hide the sources" : list.length === 1 ? "Show the source" : `Show ${list.length} sources`}</button>
           ))}
-          <button type="button" className="btn btn-small" onClick={() => setSaving(true)}>Save to a matter</button>
-          <CopyButton text={() => `${turn.sent}\n\n${toSavedAnswer(result, turn).answer}\n\n${result.citations.map(({ number, text }) => `[${number}] ${text}`).join("\n")}`}>Copy</CopyButton>
+          {done && <button type="button" className="btn btn-small" onClick={() => setSaving(true)}>Save to a matter</button>}
+          {done && <CopyButton text={copied}>Copy</CopyButton>}
+          {done && <Rate turn={turn} list={list} />}
         </div>
       )}
       {!beside && below && <Sources list={list} asOf={result.plan.as_of} scope={scope} open={open} onOpen={setOpen} />}
-      {answered && (
-        <HowFound turn={turn} result={result}><NotAvailable feature="feedback" /></HowFound>
-      )}
-      <SaveDialog open={saving} onClose={() => setSaving(false)} asked={{ ...turn, question: turn.sent }} result={result} />
+      {done && <HowFound turn={turn} result={result} />}
+      <SaveDialog open={saving} onClose={() => setSaving(false)} asked={{ ...turn, question: turn.sent }} found={found} />
     </>
   );
 }
@@ -146,7 +182,7 @@ export function TurnView({ turn, before, beside, pointed, marked, children }: Pr
       <div className={styles.reply}>
         {turn.state === "asking" && <div className={styles.searching}><Loading label="Searching" /><p>Reading the records, the Acts and the judgments</p></div>}
         {turn.state === "failed" && <Problem error={turn.error} retry={() => talk.again(turn.id)} />}
-        {turn.state === "stopped" && <p className="muted">Stopped. <button type="button" className="link" onClick={() => talk.again(turn.id)}>Ask it again</button></p>}
+        {turn.state === "stopped" && <p className="muted">{turn.result ? "Stopped before the answer was complete, so nothing of it counts." : "Stopped."} <button type="button" className="link" onClick={() => talk.again(turn.id)}>Ask it again</button></p>}
         {turn.result && <Result turn={turn} result={turn.result} before={before} beside={beside} pointed={pointed} />}
       </div>
       {children}

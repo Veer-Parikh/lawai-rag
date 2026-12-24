@@ -1,23 +1,36 @@
 // A search result in the form that a matter keeps. src/bharat_law/workspace/memo.py writes the memo from these fields.
 
-import type { SavedAnswer, SearchResponse } from "../api.ts";
+import type { Found, SavedAnswer } from "../api.ts";
 import { PLAIN, type Question, scopeWords } from "./filters.ts";
+import { markdown } from "./prose.ts";
 import { verdict } from "./status.ts";
+import { noticesOf, pointsOf, toldOf } from "./written.ts";
 
 /** The service refuses an answer above 200,000 bytes; the text of a whole schedule is the only thing that comes near. */
 const MAX_TEXT = 12_000;
 
 const quoted = (text: string) => text.trim().replace(/\s+/g, " ");
 
-function written(result: SearchResponse): string {
-  if (result.answer) {
-    const statements = result.answer.statements.map(({ text, citations }) => `${text}${citations.map((number) => ` [${number}]`).join("")}`);
-    const redline = result.answer.diff.map(({ op, text }) => (op === "same" ? text : op === "added" ? `**${text}**` : `~~${text}~~`)).join(" ");
-    return [...statements, ...(redline ? [`Redline, with new words in bold and dropped words struck through: ${redline}`] : [])].join("\n\n");
+const imprint = (model: string) => `Written by a language model (${model}) from the numbered sources, and checked against them.`;
+
+function textOf(found: Found): string {
+  const { answer, written, gate, citations } = found;
+  const prose = written?.state === "answered" ? [imprint(written.model), markdown(written.text), ...noticesOf(found).map(({ number, text }) => `${text}${number === null ? "" : ` [${number}]`}`)] : [];
+  if (answer) {
+    const redline = answer.diff.map(({ op, text }) => (op === "same" ? text : op === "added" ? `**${text}**` : `~~${text}~~`)).join(" ");
+    return [...toldOf(found), ...(redline ? [`Redline, with new words in bold and dropped words struck through: ${redline}`] : []), ...prose].join("\n\n");
   }
-  if (["abstained", "clarify", "refused"].includes(verdict(result).state)) return result.gate.reasons.join(" ");
-  const passages = result.citations.filter((citation) => citation.quote).map((citation) => `> ${quoted(citation.quote)}\n>\n> ${citation.text} [${citation.number}]`);
-  return ["Passages found for this question. No answer was written from them.", ...passages].join("\n\n");
+  if (prose.length > 0) return prose.join("\n\n");
+  const { state } = verdict(found);
+  if (state === "abstained" || state === "clarify" || state === "refused") return written?.text || gate.reasons.join(" ");
+  const passages = citations.filter((citation) => citation.quote).map((citation) => `> ${quoted(citation.quote)}\n>\n> ${citation.text} [${citation.number}]`);
+  const why = state === "withheld" ? "An answer was written and withheld, because it could not be confirmed from the sources. These are passages that were found for this question." : "Passages found for this question. No answer was written from them.";
+  return [why, ...passages].join("\n\n");
+}
+
+/** What the text rests on. The records name every source they use; a written text names some of those that it was given. */
+function citedIn({ answer, written, citations }: Found) {
+  return answer || written?.state !== "answered" ? citations : citations.filter(({ number }) => written.cited.includes(number));
 }
 
 /** "Indian Penal Code, 1860 (IPC) › Section 302. Punishment for murder" as Act and section. */
@@ -27,16 +40,19 @@ function titleParts(title: string): { act: string; section: string } {
 }
 
 /** `asked` says where it was searched: "not enough evidence" means little without that. The law's date is kept with the question. */
-export function toSavedAnswer(result: SearchResponse, { scope, narrow }: Pick<Question, "scope" | "narrow"> = PLAIN): SavedAnswer {
+export function toSavedAnswer(result: Found, { scope, narrow }: Pick<Question, "scope" | "narrow"> = PLAIN): SavedAnswer {
   const limits = scopeWords({ scope, narrow, asOf: null });
-  const relied = verdict(result).state !== "abstained";
+  const { state } = verdict(result);
+  const relied = state !== "abstained";
+  const doubts = state === "withheld" ? result.gate.reasons : pointsOf(result);
   const url = (number: number | null) => result.citations.find((citation) => citation.number === number)?.url ?? null;
   return {
-    answer: `${limits && `Limited search: ${limits.replace(/^Only/, "only")}.\n\n`}${written(result)}`,
-    confidence_tier: result.gate.tier,
+    answer: `${limits && `Limited search: ${limits.replace(/^Only/, "only")}.\n\n`}${textOf(result)}`,
+    // The memo calls LOW "not answered".
+    confidence_tier: relied && state !== "withheld" ? result.gate.tier : "LOW",
     // Citations are taken from the evidence itself, so each one has its source.
     citations: relied
-      ? result.citations.map((citation) => ({ text: `[${citation.number}] ${citation.text}`, verified: true, source_urls: citation.url ? [citation.url] : [] }))
+      ? citedIn(result).map((citation) => ({ text: `[${citation.number}] ${citation.text}`, verified: true, source_urls: citation.url ? [citation.url] : [] }))
       : [],
     sources: result.evidence.map((item) => {
       const { act, section } = titleParts(item.title);
@@ -51,11 +67,12 @@ export function toSavedAnswer(result: SearchResponse, { scope, narrow }: Pick<Qu
         source_url: url(item.citation),
       };
     }),
-    citation_warnings: [...new Set([...(relied ? result.gate.reasons : []), ...result.warnings])],
+    citation_warnings: [...new Set([...(relied ? doubts : []), ...result.warnings])],
     found: {
       ...(limits && { asked: { scope, narrow } }),
       route: result.route,
       answer: result.answer,
+      ...(result.written && { written: result.written }),
       gate: result.gate,
       warnings: result.warnings,
       citations: result.citations,

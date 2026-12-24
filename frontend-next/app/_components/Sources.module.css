@@ -8,6 +8,7 @@ button.head:hover .name strong { text-decoration: underline; text-underline-offs
 .name > span:not([class]) { overflow: hidden; color: var(--ink-2); font-size: 15px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .name :global(.tag) { font-size: 14.5px; font-weight: 500; }
 .number { align-self: start; min-width: 24px; padding: 1px 7px; margin-top: 2px; border-radius: 99px; background: var(--blue); color: var(--on-blue); font-size: 14px; font-weight: 700; text-align: center; }
+.number[data-unused] { padding-block: 0; border: 1.5px solid var(--control); background: none; color: var(--ink-2); }
 .head > svg { transition: transform var(--fast); }
 .item[data-open] .head > svg { transform: rotate(180deg); }
 

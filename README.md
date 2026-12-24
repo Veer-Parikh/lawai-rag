@@ -43,7 +43,6 @@ Settings use the `BL_` prefix with `__` for nesting, for example `BL_GEMINI__API
 | Web app | `cd frontend-next; npm install; npm run dev` (http://localhost:3000) |
 
 The served routes are listed in [docs/architecture/api-reference.md](docs/architecture/api-reference.md).
-The web app still calls some pre-revamp endpoints until it is rebuilt in Phase 8.
 
 ## Where things are
 

@@ -1,0 +1,11 @@
+/* The dialogs of an answer: a list of choices, one to a line, and what belongs to them. */
+.form { display: grid; gap: 18px; }
+.options { display: grid; max-height: 272px; overflow-y: auto; }
+.options[data-whole] { max-height: none; }
+.options legend { margin-bottom: 4px; }
+.options label, .check { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; cursor: pointer; }
+.options label { padding: 11px 4px; border-top: 1px solid var(--rule); }
+.options label:hover { background: var(--ground); }
+.options small, .check small { display: block; color: var(--ink-2); font-size: 14.5px; }
+.check { align-items: start; padding: 0 4px; }
+.check input { margin-top: 2px; }

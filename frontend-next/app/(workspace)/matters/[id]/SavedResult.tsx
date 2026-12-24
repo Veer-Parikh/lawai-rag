@@ -3,13 +3,13 @@
 import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { deleteEntry, type MatterEntry, type SavedAnswer, updateEntryNote } from "../../../api";
+import { deleteEntry, type Found, type MatterEntry, type SavedAnswer, updateEntryNote } from "../../../api";
 import { longDate, shortDate } from "../../../_lib/dates";
-import { authorities, type Found } from "../../../_lib/evidence";
+import { authorities } from "../../../_lib/evidence";
 import { talk, useAsk } from "../../../_lib/conversation";
 import { PLAIN, scopeWords } from "../../../_lib/filters";
 import { say } from "../../../_lib/say";
-import { type Sign, statusLabel, type Verdict, verdict } from "../../../_lib/status";
+import { bears, type Sign, statusLabel, type Verdict, verdict } from "../../../_lib/status";
 import { Tag } from "../../../_components/basics";
 import { Confirm } from "../../../_components/Dialog";
 import { Answer } from "../../../_components/Answer";
@@ -20,6 +20,7 @@ import styles from "../matters.module.css";
 const SHORT: Record<Verdict["state"], string> = {
   supported: "Supported by its sources",
   incomplete: "Supported, with points to check",
+  withheld: "Answer withheld",
   abstained: "Not enough evidence",
   clarify: "One detail was missing",
   refused: "Outside what this tool covers",
@@ -39,10 +40,14 @@ function summary({ found, confidence_tier: tier, sources }: SavedAnswer): { labe
     const [label, sign] = TIER[tier];
     return { label, sign, names: sources.map((source) => `${oldName(source)}${source.section ? `, ${/^\d/.test(source.section) ? "s. " : ""}${source.section}` : ""}`) };
   }
-  const { state, sign } = verdict(found);
+  const result = verdict(found);
+  const said = found.answer || found.written || !bears(result);
   // Nothing rests on what was found for a question that could not be answered, so it is not named here.
-  const relied = state === "supported" || state === "incomplete";
-  return { label: SHORT[state], sign, names: relied ? authorities(found).filter(({ item }) => item).map(({ label }) => label) : [] };
+  return {
+    label: said ? SHORT[result.state] : "Passages, without an answer",
+    sign: result.sign,
+    names: bears(result) ? authorities(found).filter(({ item, used }) => item && used).map(({ label }) => label) : [],
+  };
 }
 
 /** Results of the old workspace: its answer as it was written, and the names of its sources. */
@@ -72,13 +77,20 @@ function OldResult({ answer }: { answer: SavedAnswer }) {
   );
 }
 
-/** An answer as it was saved, with all its sources open: this is what gets printed. */
+/** An answer as it was saved, with everything that it names open: this is what gets printed. */
 function Kept({ found, asOf, scope }: { found: Found; asOf: string | null; scope: string }) {
   const list = useAuthorities(found);
+  const [named, others] = [list.filter(({ used }) => used), list.filter(({ used }) => !used)];
   return (
     <>
       <Answer found={found} list={list} scope={scope} />
-      {list.length > 0 && <Sources list={list} asOf={asOf} scope={scope} open="all" />}
+      {named.length > 0 && <Sources list={named} asOf={asOf} scope={scope} open="all" />}
+      {others.length > 0 && (
+        <details className={`${styles.others} no-print`}>
+          <summary>{others.length === 1 ? "One more source was" : `${others.length} more sources were`} found and not named in the answer</summary>
+          <Sources list={others} asOf={asOf} scope={scope} open="all" />
+        </details>
+      )}
     </>
   );
 }
@@ -103,8 +115,11 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
   const limits = scopeWords(asked);
   const panel = `result-${entry.id}`;
 
+  // The link to it was the last thing pressed, so the keyboard goes on from here too.
   useEffect(() => {
-    if (window.location.hash.slice(1) === entry.id) place.current?.scrollIntoView();
+    if (window.location.hash.slice(1) !== entry.id) return;
+    place.current?.scrollIntoView();
+    place.current?.querySelector("button")?.focus({ preventScroll: true });
   }, [entry.id]);
 
   const saveNote = async (note: string) => {

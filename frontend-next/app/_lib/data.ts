@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import useSWR, { mutate, type SWRConfiguration } from "swr";
 import {
   ApiError, compareDocuments, fetchActs, fetchCacheFigures, fetchCatalogBuild, fetchChanges, fetchCrosswalk, fetchDocuments, fetchHealth, fetchJudgment,
-  fetchMatter, fetchMatters, fetchProvision, fetchSources, fetchTimeline, type Job, type Provision,
+  fetchMatter, fetchMatters, fetchProvision, fetchReports, fetchSearches, fetchSources, fetchTimeline, type Job, type Provision, type ReportStatus, type SearchFilters,
 } from "../api";
 import { useSession } from "../auth";
 import { baseSection, refText, sectionIndex, type SectionRef } from "./sections";
@@ -81,6 +81,10 @@ export const useDocumentComparison = (from: string | null, to: string | null) =>
 
 export const useJudgment = (id: string) => useSWR(["judgment", id], () => fetchJudgment(id), ONCE);
 
+/** `trace` stands for one asking of the question, so that asking it again is looked up again. */
+export const useSearches = (trace: string | null, query: string, filters: SearchFilters) =>
+  useSWR(trace && ["searches", trace], () => fetchSearches(query, filters), ONCE);
+
 // ── What belongs to the person signed in ─────────────────────────────────────
 
 export function useMatters() {
@@ -113,5 +117,13 @@ export function useSources() {
   const { session } = useSession();
   return useSWR(session?.role === "admin" ? KEYS.sources : null, fetchSources, { refreshInterval: (data) => whileRunning(data?.job) });
 }
+
+export function useReports(status: ReportStatus) {
+  const { session } = useSession();
+  return useSWR(session?.role === "admin" ? ["admin/review", status] : null, () => fetchReports(status), { refreshInterval: 60_000 });
+}
+
+/** A decision takes a report from one list to another, and the counts of all of them change. */
+export const refreshReports = () => mutate((key) => Array.isArray(key) && key[0] === "admin/review");
 
 export const errorText = (error: unknown, fallback = "Something went wrong. Try again.") => (error instanceof Error && error.message ? error.message : fallback);

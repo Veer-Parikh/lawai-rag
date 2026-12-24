@@ -28,12 +28,13 @@ function useAttempt(onDone?: () => void) {
   return { busy, error, attempt };
 }
 
-export function ResearcherSignIn({ onDone }: { onDone?: () => void }) {
+/** `children`: what the sign-in is for, where that is not a matter. */
+export function ResearcherSignIn({ onDone, children }: { onDone?: () => void; children?: ReactNode }) {
   const { asDemo } = useSignIn();
   const { busy, error, attempt } = useAttempt(onDone);
   return (
     <div className={styles.way}>
-      <p>No account and no password. Your matters belong to this browser, so use the same one to find them again.</p>
+      <p>{children ?? "No account and no password. Your matters belong to this browser, so use the same one to find them again."}</p>
       <Problem error={error} />
       <BusyButton className="btn btn-primary" busy={busy} onClick={() => attempt(asDemo)}>Continue as a researcher</BusyButton>
     </div>

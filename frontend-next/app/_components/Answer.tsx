@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type MouseEventHandler, type ReactNode, useMemo } from "react";
+import type { Found } from "../api";
 import { ACT, domainOf } from "../_lib/acts";
-import { type Authority, type Found, readable } from "../_lib/evidence";
+import { useDraft } from "../_lib/conversation";
+import { type Authority, readable } from "../_lib/evidence";
 import { plateOf } from "../_lib/plate";
+import { type Block, proseOf } from "../_lib/prose";
 import { sameSection, sectionHref } from "../_lib/sections";
-import { verdict } from "../_lib/status";
+import { bears, statusLabel, verdict } from "../_lib/status";
+import { noticesOf, pointsOf } from "../_lib/written";
 import { Note } from "./basics";
 import styles from "./Answer.module.css";
 import { Plate, SectionPlate } from "./Plate";
@@ -23,6 +27,51 @@ function platesOf(found: Found, list: readonly Authority[]) {
 /** Without the dash that stood between the heading and the text in the printed Act. */
 const clean = (quote: string) => quote.replace(/^[\s.–—-]+/, "");
 
+/** The number of a source, which leads to it. */
+export const CiteLink = ({ number, ...rest }: { number: number; href: string; onClick?: MouseEventHandler }) => <a {...rest} className={styles.cite} aria-label={`Source ${number}`}>{number}</a>;
+
+type Cite = (number: number) => ReactNode;
+
+/** What was written. The words that it quotes from a source are set in the letters of the law. */
+export function Prose({ blocks, cite, draft = false }: { blocks: Block[]; cite: Cite; draft?: boolean }) {
+  const line = (pieces: Block["items"][number]) => pieces.map((piece, index) => (
+    <Fragment key={index}>{typeof piece === "number" ? cite(piece) : typeof piece === "string" ? piece : <span className={styles.words}>“{piece.quote}”</span>}</Fragment>
+  ));
+  return (
+    <div className={styles.prose} data-draft={draft || undefined}>
+      {blocks.map(({ list, items }, index) => (list ? <ul key={index}>{items.map((item, at) => <li key={at}>{line(item)}</li>)}</ul> : <p key={index}>{line(items[0])}</p>))}
+    </div>
+  );
+}
+
+function Draft({ turn, known, cite }: { turn: string; known: readonly number[]; cite: Cite }) {
+  const text = useDraft(turn);
+  const blocks = useMemo(() => proseOf(text, known, true), [text, known]);
+  return (
+    <>
+      {blocks.length > 0 && <Prose blocks={blocks} cite={cite} draft />}
+      <div className={styles.writing}>
+        <div className="loadbar" aria-hidden="true" />
+        <p>{blocks.length > 0 ? "This is a draft. It counts when it has been checked against its sources." : "Writing an answer from the sources"}</p>
+      </div>
+    </>
+  );
+}
+
+/** The state of the cited law, from the records, whatever was written about it. */
+function Notices({ found, list, cite }: { found: Found; list: readonly Authority[]; cite: Cite }) {
+  const notices = noticesOf(found);
+  if (notices.length === 0) return null;
+  return (
+    <ul className={styles.notices}>
+      {notices.map(({ number, text }) => {
+        const item = list.find((authority) => number !== null && authority.number === number)?.item;
+        return <li key={`${number} ${text}`}><Sign name={statusLabel(item?.status).sign} /><span>{text}{number !== null && <> {cite(number)}</>}</span></li>;
+      })}
+    </ul>
+  );
+}
+
 type Props = {
   found: Found;
   list: readonly Authority[];
@@ -30,55 +79,61 @@ type Props = {
   scope: string;
   /** Shows the source with this number. Without it, the numbers are plain links to the list on the page. */
   onCite?: (number: number) => void;
+  /** The turn whose answer is being written now. */
+  writing?: string;
   /** After the verdict: what the reader can say to it. */
   children?: ReactNode;
 };
 
 /**
- * A result as it can be relied on: how far first, then what the records say or what the sources say, word for word. No
- * sentence here was written by a language model.
+ * A result as it can be relied on: what the records say, what was written from the sources, and how far both go. What a language model wrote says so.
+ * Where nothing was written, the sources speak for themselves, word for word.
  */
-export function Answer({ found, list, scope, onCite, children }: Props) {
-  const { state, title, detail, sign } = verdict(found);
-  const { answer, gate, warnings } = found;
-  const relied = state === "supported" || state === "incomplete";
+export function Answer({ found, list, scope, onCite, writing, children }: Props) {
+  const { answer, warnings, written, citations } = found;
+  const known = useMemo(() => citations.map(({ number }) => number), [citations]);
+  const result = verdict(found);
+  const { state, title, detail, sign } = result;
+  const prose = written?.state === "answered" ? written : null;
   const plates = platesOf(found, list);
-  const quoted = answer || !relied ? [] : list.filter(({ citation, item }) => citation?.quote && item).slice(0, 4);
+  const quoted = answer || prose || !bears(result) ? [] : list.filter(({ citation, item }) => citation?.quote && item).slice(0, 4);
   const diff = answer?.diff ?? [];
   const compared = plates[0]?.ref;
 
   const cite = (number: number) => (
-    <a
-      key={number} href={`#${scope}-${number}`} className={styles.cite} aria-label={`Source ${number}`}
-      onClick={onCite && ((event) => { event.preventDefault(); onCite(number); })}
-    >
-      {number}
-    </a>
+    <CiteLink key={number} number={number} href={`#${scope}-${number}`} onClick={onCite && ((event) => { event.preventDefault(); onCite(number); })} />
   );
 
   return (
     <div className={styles.answer}>
       {answer && (
         <div className={styles.said}>
-          {answer.statements.map(({ text, citations }) => <p key={text}>{text} {citations.map(cite)}</p>)}
+          {answer.statements.map(({ text, citations: numbers }) => <p key={text}>{text} {numbers.map(cite)}</p>)}
         </div>
       )}
-      <div className={styles.verdict}>
-        <Sign name={sign} />
-        <div>
-          <p><strong>{title}</strong></p>
-          {gate.reasons.map((reason) => <p key={reason}>{readable(reason)}</p>)}
-          {detail && <p>{detail}</p>}
-        </div>
-      </div>
-      {warnings.map((warning) => <Note key={warning}>{readable(warning)}</Note>)}
-      {children}
+      {prose && <Prose blocks={proseOf(prose.text, known)} cite={cite} />}
+      {writing ? <Draft turn={writing} known={known} cite={cite} /> : (
+        <>
+          <Notices found={found} list={list} cite={cite} />
+          <div className={styles.verdict} data-state={state}>
+            <Sign name={sign} />
+            <div>
+              <p><strong>{title}</strong></p>
+              {pointsOf(found).map((point) => <p key={point}>{readable(point)}</p>)}
+              {detail && <p>{detail}</p>}
+              {prose && <p className={styles.imprint}>Written by a language model from the numbered sources, and checked against them. {prose.disclaimer}</p>}
+            </div>
+          </div>
+          {warnings.map((warning) => <Note key={warning}>{readable(warning)}</Note>)}
+          {children}
+        </>
+      )}
       {plates.length > 0 && (
         <div className={styles.plates} data-many={plates.length > 2 || undefined}>
           {plates.map(({ ref, item }) => <SectionPlate key={ref!.code + ref!.section} of={ref!} status={item!.status} />)}
         </div>
       )}
-      {quoted.length > 0 && (
+      {!writing && quoted.length > 0 && (
         <ul className={styles.quotes}>
           {quoted.map((authority) => (
             <li key={authority.number} data-domain={domainOf(authority.ref?.code)}>

@@ -35,7 +35,7 @@ function Figures() {
 const PARTS: Record<string, { name: string; needed: string }> = {
   qdrant: { name: "Qdrant, the search index", needed: "Ask. Lookups, comparisons and dates work without it." },
   redis: { name: "Redis, the cache", needed: "Speed. Without it, a repeated question is searched again." },
-  gemini: { name: "Gemini, the language model", needed: "Questions that lean on the one before. The page completes the plain ones without it." },
+  gemini: { name: "Gemini, the language model", needed: "Written answers. Without it a question gets the passages that were found, and the page itself completes plain questions that lean on the one before." },
 };
 const PART_STATE: Record<string, [string, Sign]> = {
   up: ["Running", "full"], configured: ["Key is set", "full"], down: ["Cannot be reached", "crossed"], missing: ["No key", "open"],

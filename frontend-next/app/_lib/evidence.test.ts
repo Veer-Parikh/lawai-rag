@@ -12,6 +12,16 @@ const item = (anchor: string, title: string, extra: Partial<Evidence> = {}): Evi
   successor_of: null, wording_known: true, court_note: false, also_in: [], cited_by: 0, trimmed: false, citation: null, ...extra,
 });
 
+test("a written answer sets the sources that it names apart from the others", () => {
+  const found = { citations: [citation(1, {}), citation(2, {}), citation(3, {})], evidence: [] };
+  const used = (extra: object) => authorities({ ...found, ...extra } as never).filter((authority) => authority.used).map(({ number }) => number);
+  const written = { state: "answered", cited: [3], text: "", flags: [], notices: [], disclaimer: "", model: "" };
+  assert.deepEqual(used({}), [1, 2, 3]);
+  assert.deepEqual(used({ written }), [3]);
+  assert.deepEqual(used({ written, answer: { kind: "", statements: [{ text: "", sources: [], citations: [1] }], diff: [] } }), [1, 3]);
+  assert.deepEqual(used({ written: { ...written, state: "withheld", cited: [] } }), [1, 2, 3]);
+});
+
 test("names of cases are written in ordinary letters", () => {
   for (const [printed, name] of [
     ["GOLAM HUSSAIN ALIAS GAMA versus THE COMMISSIONER OF POLICE, CALCUTTA, AND OTHERS", "Golam Hussain alias Gama v. The Commissioner of Police, Calcutta, and Others"],

@@ -4,6 +4,7 @@
 - **Date:** 2026-12-23
 - **Deciders:** the owner (asked for a new design with a theme of our choice, and for a chat section); Claude Opus 5.6 (the design)
 - **Supersedes:** the "Marked-up Bare Act" design system named in rule R10, ADR-0004 and the revamp spec
+- **Amended by:** [ADR-0020](0020-written-answers-on-the-page.md) (decision 1: the conversation is built on `/chat/stream` now)
 - **Related:** [`design-system/lawai/MASTER.md`](../../design-system/lawai/MASTER.md), [`skills/frontend.md`](../../skills/frontend.md), rules R3 to R6 and R10
 
 ## Context

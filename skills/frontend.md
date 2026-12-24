@@ -1,19 +1,21 @@
 # Frontend skill: the Next.js workspace
 
 The contract of `frontend-next/`. How it looks: [`design-system/lawai/MASTER.md`](../design-system/lawai/MASTER.md).
-Why it is built this way: [ADR-0015](../docs/decisions/0015-chandigarh-design-and-ask.md).
+Why it is built this way: [ADR-0015](../docs/decisions/0015-chandigarh-design-and-ask.md), and for written answers [ADR-0020](../docs/decisions/0020-written-answers-on-the-page.md).
 
 ## Map
 
 | Place | What it does | Served by |
 | --- | --- | --- |
 | `/` | Composer, façade of the three new codes, latest changes, own matters | `/crosswalk`, `/changes`, `/matters`, `/acts` |
-| `/ask` | The conversation. Each turn is one search, its answer and its sources. Filters, and "How this was found" with the list of each search | `/search` |
+| `/ask` | The conversation. Each turn is one question, its answer and its sources: what the records say, then what was written, which is a draft until it is checked. Filters, and feedback on an answer | `/chat/stream`, `/feedback` |
+| "How this was found" on `/ask` | Closed until asked for. The list of each single search is fetched then | `/search` |
 | `/judgment/[id]` | One judgment in numbered paragraphs, opened at the words that a source quotes; the sections it names | `/judgments` |
 | `/codes` | Old and new code side by side; filter, compare, check rows (admin) | `/crosswalk` |
 | `/law/[code]/[section]` | One section: its state on a date, text, counterparts, history | `/timeline`, `/provisions`, `/crosswalk` |
 | `/changes` | What the watched sources published; two versions of one Act | `/changes`, `/documents` |
 | `/matters`, `/matters/[id]` | Saved answers with notes; print and Markdown memo | `/matters` |
+| `/admin/review` | Reports of researchers: what they said, the answer, a decision, a test case | `/admin/review` |
 | `/login`, `/admin/*` | Sign-in; state of the service, cache, texts, sources | `/auth/*`, `/health`, `/admin/*` |
 
 Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) are redirected in `next.config.ts`.
@@ -25,8 +27,8 @@ Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) 
 
 ## Rules
 
-1. **No answer without its evidence state:** supported, supported with points to check, or not enough found. LOW shows what was found as material
-   to judge, never as an answer, and offers no question that builds on it.
+1. **No answer without its evidence state:** supported, supported with points to check, withheld, or not enough found. LOW shows what was found as
+   material to judge, never as an answer, and offers no question that builds on it. A withheld text is never shown, only the reasons and the passages.
 2. **A score is a retrieval signal.** Show it only under "How this was found".
 3. **In force, repealed, not in force yet, unknown and struck down look different** without the help of colour.
 4. **Failures are loud.** An error never looks like an empty result. Name what failed and what to do (R6).
@@ -39,6 +41,10 @@ Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) 
 9. **A filter that a source cannot have is not offered** (`_lib/filters.ts`): an Act has no year, a judgment no subject, and most reports no year in the index. A
    limit that finds nothing would read as "there is nothing".
 10. **A headnote is not the judgment.** It is closed until it is opened, and its citation says "headnote".
+11. **A draft is not an answer.** Until the service has checked it, a text is quieter, says that it is a draft, and cannot be copied, saved or rated. The checked
+    text takes its place. A draft that was cut off or stopped is thrown away.
+12. **The model can fail while the search works.** Then the sources and what the records say stay, with the reason beside them.
+13. **The question and the answer of a report are kept only if the researcher allows it** (`_lib/feedback.ts`). Sources, evidence, model and settings always go along.
 
 ## Checks
 
