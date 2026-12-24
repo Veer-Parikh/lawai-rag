@@ -234,6 +234,7 @@ async def test_the_second_answer_is_checked_like_the_first(make, store):
 
 @pytest.mark.parametrize("pieces", [
     ("The sources do not contain ", "any information on this."), ("The provided sources", " do not say anything about it."), ("None of the sources ", "answers this. ", "The sources do not mention it."),
+    ("Th", "e sour", "ces do n", "ot answer this question."), ("Unfortu", "nately, the pro", "vided sources provide", "d here do n", "ot say it."), ("Non", "e of th", "e sources answers this. The sources do not mention it."),
 ])
 async def test_a_refusal_in_other_words_is_not_shown_and_asked_again(make, pieces):
     answerer, llm = make(llm=Looks(pieces, (GOOD,)))

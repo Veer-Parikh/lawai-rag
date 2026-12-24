@@ -72,7 +72,14 @@ def internal_failure() -> Failed:
 
 _ENDS: dict[str, State] = {"clarify": "clarify", "refuse": "refused"}
 # The beginning of a refusal, or of what can still become one: "The provided sources do ..."
-_OPENING = re.compile(r"(?:unfortunately,?\s*)?(?:(?:the|these|none(?:\s+of(?:\s+the)?)?)(?:\s+(?:provided|given|available|listed|numbered))?(?:\s+sources?(?:\s+\S+){0,2})?)?", re.IGNORECASE)
+_OPENING = re.compile(r"(?:unfortunately,?\s*)?(?:(?:the|these|none(?:\s+of(?:\s+the)?)?)(?:\s+(?:provided|given|available|listed|numbered))?(?:\s+sources?(?:\s+(?!(?:that|how|which|why)\b)\S+){0,4})?)?", re.IGNORECASE)
+_OPENING_WORDS = ("unfortunately", "the", "these", "none", "of", "provided", "given", "available", "listed", "numbered", "sources")
+
+
+def _can_become_a_refusal(begun: str) -> bool:
+    """A piece of the model ends anywhere, also inside a word: "The sour"."""
+    head, _, last = begun.rpartition(" ")
+    return _OPENING.fullmatch(begun) is not None or any(word.startswith(last.lower()) for word in _OPENING_WORDS) and _OPENING.fullmatch(head) is not None
 
 
 @dataclass(frozen=True)
@@ -257,7 +264,7 @@ class Answerer:
                     plain = " ".join(text.split())
                     if not shown and (fixed := FIXED.match(plain)) and fixed[0][-1:] in ".!":
                         break  # whatever follows that sentence is not from the sources
-                    if not shown and (_OPENING.fullmatch(plain) or declines(plain)):
+                    if not shown and (_can_become_a_refusal(plain) or declines(plain)):
                         continue  # a refusal is not shown, so the model can be asked once more
                     yield Token(piece if shown else text)
                     shown = True

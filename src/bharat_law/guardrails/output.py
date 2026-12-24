@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from bharat_law.core.tracing import stage
-from bharat_law.generation.prompts import NO_ANSWER, PERSONAL, sources
+from bharat_law.generation.prompts import MAY_SAY, NO_ANSWER, PERSONAL, sources
 from bharat_law.guardrails.facts import (
     Facts,
     first_day,
@@ -86,7 +86,20 @@ _NOT_IN_FORCE = re.compile(
     r"\b(?:is|are)\s+(?:(?:both|also|still|currently|now)\s+)*(?:not(?:\s+(?:yet|currently|now))?|no\s+longer)\s+in\s+(?:force|effect)\b|\b(?:is|are)\s+no\s+longer\s+(?:valid|applicable|(?:good|the)\s+law)\b"
     r"|\b(?:has|have)\s+(?:not|never)\s+(?:yet\s+)?(?:come|been\s+brought|entered)\s+into\s+(?:force|effect|operation)\b|\bno\s+longer\s+appl(?:y|ies)\b"
     r"|\b(?:was|were|is|are|has\s+been|have\s+been|stands?)\s+struck\s+down\b", re.IGNORECASE)
-_SAYS_NEVER = re.compile(r"\b(?:not|never|no|yet\s+to|awaits?|without)\b[^.;]{0,60}?\bin(?:to)?\s+(?:force|effect|operation)\b|\bnot\s+(?:yet\s+)?(?:been\s+)?(?:commenced|notified)\b|\babeyance\b|\bon\s+hold\b", re.IGNORECASE)
+_INTO_FORCE = r"\bin(?:to)?\s+(?:force|effect|operation)\b"
+# Of a rule that was never brought into force. "No longer in force" is said of another one
+_SAYS_NEVER = re.compile(
+    rf"\b(?:not|never|no(?!\s+(?:longer|doubt|question))|yet\s+to|awaits?|awaiting|without|except\w*|exclud\w+|other\s+than|apart\s+from|save\s+for)\b[^;]{{0,60}}?{_INTO_FORCE}"
+    r"|\b(?:whether|until|unless|if|once)\b[^;]{0,60}?\b(?:will\s+(?:ever\s+)?(?:come|be\s+brought)|comes?|is\s+(?:brought|put)|enters?)\s+into\s+(?:force|effect|operation)\b"
+    rf"|{_INTO_FORCE}[^;]{{0,40}}?\b(?:without|except|exclud\w+|other\s+than|apart\s+from|save|but\s+not)\s+(?:for\s+)?(?:the\s+)?(?:sub-?)?(?:section|rule|part|provision|one|clause|s\.)"
+    rf"|{_INTO_FORCE}[^;]{{0,60}}?\b(?:but|while|whereas)\b[^;]{{0,40}}?\b(?:did|has|is|was)\s+not\b"
+    r"|\b(?:not|never)\s+(?:(?:yet|so\s+far|been|ever)\s+)*(?:commenced|notified|enforced|implemented|activated|operational|operative)\b"
+    r"|\bcommencement\b[^;]{0,60}?\b(?:deferred|postponed|pending|withheld|awaited|delayed|suspended|put\s+off|held\s+back)\b"
+    r"|\b(?:awaits?|awaiting|pending|without|excluded\s+from|until)\s+(?:its\s+|the\s+)?(?:commencement|notification)\b|\babeyance\b|\bon\s+hold\b|\b(?:left|kept)\s+out\b|\b(?:held|kept)\s+back\b", re.IGNORECASE)
+_NEVER_APPLIES = re.compile(  # says it only beside the name of that rule: "this rule does not apply to doctors"
+    r"\b(?:not|never)\s+(?:(?:yet|so\s+far|currently|now|be)\s+)*(?:appl(?:y|ied|icable)|enforceable|effective|binding|valid|(?:part\s+of\s+)?(?:the\s+)?law|used)\b"
+    r"|\bno\s+(?:legal\s+)?(?:effect|force)\b|\bcannot\s+(?:yet\s+)?be\s+(?:applied|used|invoked|enforced)\b", re.IGNORECASE)
+_ONE_PART = re.compile(r"\b(?:rule|part|provision|sub-?section|clause|paragraph)\b", re.IGNORECASE)  # not "the provisions of the BNS"
 _CAME = re.compile(r"\b(?:came|comes?|brought|entered|put)\s+into\s+(?:force|effect|operation)\b", re.IGNORECASE)
 _CURRENTLY = re.compile(r"\bunder\s+the\s+(?:current|present|existing)\s+law\b|\b(?:currently|presently|nowadays|at\s+present|today|as\s+of\s+(?:now|20\d\d))\b|\b(?:is|are)\s+now\b"
                         r"|\bnow\s+(?:punish|provid|say|state|requir|govern|appl|cover|defin|prescrib)\w*|\bremains?\s+(?:punishable|(?:a\s+crime|an\s+offen[cs]e)\s+under)\b", re.IGNORECASE)
@@ -109,8 +122,10 @@ _THEN = (rf"(?:in\s+{_UNTIL_2023}|(?:in|on|of|from|dated)\s+(?:{_DAY}\s+)?(?:{_M
          r"(?!\s+(?:or|and)\s+(?:later|after|since)\b)")
 # The old law still governs what was done, or begun, before it was repealed
 _OLD_CASES = re.compile(
-    r"\b(?:offen[cs]es?|crimes?|murders?|cases?|trials?|proceedings?|investigations?|matters?|appeals?|inquir(?:y|ies)|incidents?|killings?|conduct|committed|done|occurred|happened|"
-    rf"t(?:oo|ake)[kn]?\s+(?:place|effect)|began|begun|started|instituted|registered|filed|charged|arrested)\b[^.;]{{0,60}}?\b(?:(?:before|prior\s+to|until|till|up\s?to|pending\s+on)\b|{_THEN})"
+    r"\b(?:offen[cs]es?|crimes?|murders?|cases?|trials?|proceedings?|investigations?|matters?|appeals?|inquir(?:y|ies)|incidents?|killings?|conduct|committed|done|occurred|happened|acts|liabilit(?:y|ies)|"
+    rf"t(?:oo|ake)[kn]?\s+(?:place|effect)|began|begun|started|instituted|registered|filed|charged|arrested)\b[^.;]{{0,60}}?\b(?:(?:before|prior\s+to|until|till|up\s?to|pending\s+(?:on|at|when|as)|predat\w+|earlier|"
+    rf"under\s+it|while\s+(?:it|they)\s+(?:was|were)|during\s+the\s+(?:time|period))\b|{_THEN})"
+    r"|\b(?:orders?|notifications?|rules|warrants?|sanctions?|bonds?|sentences?|judge?ments?|licen[cs]es?|appointments?)\b[^.;]{0,40}?\b(?:made|passed|issued|given|granted|pronounced|published|imposed)\b"
     r"|\b(?:old(?:er)?|earlier|past|pending|previous|ongoing)\s+(?:\w+\s+)?(?:offen[cs]es?|cases?|trials?|crimes?|matters?|proceedings?|murders?)\b|\bfor\s+(?:them\b|those\b(?!\s+(?:who|whom|that|which|whose|accused|charged|found|convicted|guilty|persons?|people)\b))|\bsavings?\s+clause\b", re.IGNORECASE)
 _SUCH = re.compile(r"\b(?:such|these|those|them)\b", re.IGNORECASE)
 _EXCEPT = re.compile(r"\b(?:except|excluding|other\s+than|apart\s+from|save\s+for)\b", re.IGNORECASE)
@@ -120,17 +135,30 @@ _SECTION = re.compile(r"(?<!\w)(?:sections?|articles?|ss?\.|s(?=\s?\d))\s*(?=\d)
 # One provision is compared with another one: then the number of the old code can stand beside the name of the new one
 _RELATES = re.compile(r"\b(?:replac|repeal|succe|supersed|correspond|took|takes?|instead|unlike|like\b|what\b|whatever|equivalent|counterpart|equal|same|similar|differ|compar|than\b|versus|vs\b|renumber|moved|"
                       r"becom|became|carr(?:y|ies|ied)|keeps?|kept|retain|merg|former|previous|earlier|old\b|older|once\b|known\s+as)|\bfrom\s+(?:the\s+)?(?:section|s\.)", re.IGNORECASE)
+_BUILDS_ON = re.compile(r"\b(?:follow|adopt|repeat|exten[ds]|expand|widen|narrow|add(?:s|ed|ing)?\b|missing|split|divid|continu)", re.IGNORECASE)
+_LACKS = re.compile(r"\b(?:not|no|none|never|neither|nor|nothing|without|lack\w*|miss\w*|absent|now|today|since|later|new)\b", re.IGNORECASE)  # "the IPC had no such rule, which is now in section 103(2)"
 _SAYS_WHAT = re.compile(r"\b(?:punish|defin|provid|prescrib|cover|deal|sets?\s+out|stat(?:es|ed)\b|says?\b|makes?\b|lays?\s+down|requir|mandat|appl(?:y|ies)\b|contains?\b|carries\b)", re.IGNORECASE)
 _POINTS_BACK = re.compile(r"\W*(?:(?:and|or|so|then|thus|since|because|as|after|when|it|they|both|which|who|itself|this\s+(?:section|provision|act|code|law|sub-section)|this|these)\b\W*)*", re.IGNORECASE)
 _WITHIN = re.compile(r"\b(?:in|under|of|from|into|by|to|with)\s+(?:the\s+)?$", re.IGNORECASE)
-_SINCE = re.compile(r"\b(?:(?:(?:came|comes?|brought|entered|put)\s+into\s+(?:force|effect|operation)|took\s+effect|(?P<gone>repealed))(?:\s+by\s+[^,;]{1,40}?)?\s+(?:only\s+)?(?:on|from|since|in|with\s+effect\s+from|w\.?e\.?f\.?)"
-                    r"|in\s+force\s+(?:only\s+)?(?:from|since|with\s+effect\s+from))\s+(?=\w)", re.IGNORECASE)
+_BEGAN = re.compile(r"\b(?:(?P<gone>repealed|replaced|superseded)|(?:came|comes?|brought|entered|put)\s+into\s+(?:force|effect|operation)|took\s+effect|commenced|(?:became|becomes?|is|are|was|were)\s+(?:effective|applicable|operative)"
+                    r"|(?P<state>in\s+(?:force|effect|operation)|appl(?:y|ies|ied)))\b", re.IGNORECASE)
+_SINCE = re.compile(r"\s+(?:only\s+)?(?:from|since|with\s+effect\s+from|w\.?e\.?f\.?)\s+(?=\w)", re.IGNORECASE)
+_ON = re.compile(r"\s+(?:only\s+)?(?:on|in)\s+(?=\w)", re.IGNORECASE)
+_THEN_ON = re.compile(r"(?:(?!\b(?:enact|pass|assent|publish|notif|receiv|introduc|sign|dated))[^,;.]){1,60}?\s(?:on|from|with\s+effect\s+from)\s+(?=\d|[A-Z])")  # "replaced the IPC on 1 July 2024"
+_FRONT = re.compile(r"(?:^\W*|[,;]\s*)(?:on|since|from|with\s+effect\s+from)\s+(?=\w)", re.IGNORECASE)  # "On 1 July 2024 the BNS came into force"
+_OF_DATE = re.compile(r".{4,20}?\d{4}\b\s*,?")
+_WHICH = re.compile(r"\bwhich(?:\s+(?:has|have|had|is|was|were|been|only|itself|then|also))*\s*$", re.IGNORECASE)
+_LATER = re.compile(r"\b(?:amend\w*|insert\w*|added|rules|orders?|notifications?|schemes?)\b", re.IGNORECASE)  # these have days of their own
+_AUXILIARY = re.compile(r"(?:\s+(?:is|are|was|were|has|have|had|been|also|only|itself|then|now|still|both|all))*\s*$", re.IGNORECASE)
+_ADJACENT = re.compile(r"\d[\w()]*\s+(?:of\s+)?(?:the\s+)?$", re.IGNORECASE)  # "section 302 of the" IPC
+_IN_A_LIST = re.compile(r"(?:\W|\b(?:and|as|well|also|the|of|in|its|new|old|sections?|s|\d+[a-z]{0,2}|[a-z])\b)*", re.IGNORECASE)
+_SUCCESSOR = re.compile(r"\b(?:successors?|replacements?)\b|\b(?:that|which|what)\s+(?:has\s+|have\s+)?(?:replaced|succeeded|superseded|took\s+(?:over|the\s+place))\b", re.IGNORECASE)
 _ANOTHER_DAY = re.compile(r"^\s*(?:before|until|till|on\s+\d)\b", re.IGNORECASE)
 _OLD_LAW = re.compile(r"\b(?:old(?:er)?|earlier|previous|former|erstwhile|colonial)\s+(?:\w+\s+)?(?:code|act|law|provision|section|statute|enactment)s?\b", re.IGNORECASE)
 _PART_OF = re.compile(r"\b(?:clauses?|provisos?|explanations?|exceptions?|words?|sub-?sections?|illustrations?|schedules?|amendments?)\b", re.IGNORECASE)
-_ASIDE = re.compile(r"\((?=[^()]{0,200}[A-Za-z]{3})[^()]{0,200}\)|,\s*(?:which|that|who|(?:and\s+)?not|rather\s+than|instead\s+of|formerly|earlier|previously|replacing|corresponding|now|the\s+(?:successor|predecessor|old|new))\b[^,]{0,200},", re.IGNORECASE)
+_ASIDE = re.compile(r"\((?=[^()]{0,200}[A-Za-z]{3})[^()]{0,200}\)|,\s*(?:which|that|who|(?:and\s+)?not|rather\s+than|instead\s+of|formerly|earlier|previously|replacing|corresponding|now|the\s+(?:successors?|predecessors?|old|new))\b[^,]{0,200},", re.IGNORECASE)
 _PARTS = re.compile(r"[,;:]|\b(?:that|but|while|whereas|however|although|though)\b", re.IGNORECASE)
-_REPLACES = re.compile(r"\b(?:replac|repeal|succe|supersed|correspond|took\s+over|instead\s+of|unlike|not\s+the)", re.IGNORECASE)
+_REPLACES = re.compile(r"\b(?:in\s+(?:the\s+)?place\s+of|replac|repeal|succe|supersed|correspond|took\s+(?:over|the\s+place)|instead\s+of|unlike|not\s+the)", re.IGNORECASE)
 _NEAR = 400  # characters around a claim in which its subject is looked for
 _MAX_CLAIMS = 8  # in one sentence
 
@@ -138,22 +166,36 @@ _A_LAWYER = r"(?:lawyers?|advocates?|legal\s+(?:aid|advice|help|counsel|practiti
 _LAWYER = re.compile(rf"\b{_A_LAWYER}", re.IGNORECASE)
 # Only these words may be about the reader, not the rest of such a sentence: "you will get bail even without a lawyer"
 _ASK_A_LAWYER = re.compile(
-    r"\b(?:whether|what|how|if)\s+you(?:r)?\b[^.;,]*(?=\b(?:is|are|depends?)\b[^.;,]*\b" + _A_LAWYER + r")|\b(?:(?:I|we)\s+(?:would\s+)?(?:advise|recommend|suggest)\s+(?:that\s+)?)?"
+    r"\b(?:(?:I|we)\s+(?:would\s+)?(?:advise|recommend|suggest)\s+(?:that\s+)?)?"
     r"(?:\byou\s+)?(?:(?:should|must|ought\s+to|need\s+to|had\s+better|have\s+to|will|would|may|can|to)\s+)*(?:(?:also|please|therefore|first|immediately|urgently)\s+)?"
     r"(?:consult|see|ask|talk|speak|contact|get|seek|hire|engage|approach|need|meet|have|find|want)(?:ing)?\s+"
     r"(?:(?:to|with|a|an|the|your|own|good|qualified|criminal|free|from|help|advice|services?|of|for|experienced|independent|local|some|legal|professional|or|defen[cs]e|practising)\s+){0,6}" + _A_LAWYER
     + r"|\b" + _A_LAWYER + r"\s+(?:can|could|may|might|will|would|should|has\s+to|must)\s+(?:be\s+able\s+to\s+)?(?:tell|advise|explain|say|help|assess|check|judge|clarify|look|examine|review)\b[^.;]*", re.IGNORECASE)
+_WHAT_YOU = re.compile(r"\b(?:what|how|if)\s+your?\b", re.IGNORECASE)
+_IS = re.compile(r"\b(?:is|are|depends?)\b", re.IGNORECASE)
+# What stays open is no conclusion: "whether you will get bail is for the court to decide", "the law does not say that you are guilty"
+_OPEN = re.compile(r"\bwhether\b[^.;,]*?(?=\b(?:depends?|is|are)\b|[.;,]|$)"
+                   r"|\b(?:not|nobody|no)\b(?![^.;,]{0,40}?\b(?:doubt|question|true|correct|likely)\b)[^.;,]{0,40}?\bthat\b[^.;,]*", re.IGNORECASE)
+_YOUR_CASE = r"\bin\s+your\s+(?:own\s+)?(?:case|situation)\b"
+_WHAT_APPLIES = re.compile(rf"\b(?:what|which|how)\b[^.;,]{{0,120}}?{_YOUR_CASE}", re.IGNORECASE)
+_ONLY_IN_YOUR_CASE = re.compile(rf"{_YOUR_CASE}\s*,?\s*(?:it\s+(?:is|would\s+be|may\s+be|might\s+be)\s+(?:(?:always|very|best|better|advisable|wise|important|sensible|necessary|a\s+good\s+idea)\s*){{1,3}})?(?=(?:an?|the)?\W*$)", re.IGNORECASE)
+_GENERAL_IF = re.compile(r"\b(?:for|of)\s+(?:an?\s+|any\s+)?bailable\s+offen|\b(?:if|when|where|unless|once|in)\s+(?:(?:the|an?|any|such|your|alleged)\s+)*(?:(?:non-)?bailable\s+)?(?:offen[cs]es?|police|investigation|charge\s?-?\s?sheet|magistrate)\b", re.IGNORECASE)
+_BY_RIGHT = re.compile(r"\byou\s+are\s+(?:\w+\s+)?entitled\s+to\s+(?:be\s+)?(?:\w+\s+){0,2}(?:bail|released?)\b|\byou\s+(?:must|shall|should|have\s+to)\s+be\s+released\b|\b(?:must|shall|should|has\s+to|have\s+to)\s+release\s+you\b", re.IGNORECASE)
 _ADVISES = re.compile(r"\b(?:I|we)\s+(?:would\s+)?(?:advise|recommend|suggest)\b|\bmy\s+advice\b", re.IGNORECASE)
 _ABOUT_YOU = re.compile(
     r"\byou(?:\s+(?:will|would|shall|won.?t|wouldn.?t)|['\u2019]ll)\s+(?:\w+\s+){0,2}(?:get|be|face|go|win|lose|receive|have|need|succeed|fail)\b"
     r"|\byou(?:\s+(?:are|were)|['\u2019]re)\s+(?:\w+\s+){0,2}(?:guilty|liable|innocent|safe|punishable|responsible)\b"
     r"|\byou\s+(?:should|must|ought\s+to|need\s+to|had\s+better|have\s+to)\b"
-    r"|\byou\s+(?:can|may|might|could)\s+(?:expect\b|(?:\w+\s+)?be\s+(?:acquitted|convicted|discharged)\b)|\byou\s+are\s+(?:\w+\s+)?entitled\s+to\s+(?:\w+\s+){0,2}(?:bail|release|acquittal)\b"
+    r"|\byou\s+(?:can|may|might|could)\s+(?:expect\b|(?:\w+\s+)?be\s+(?:acquitted|convicted|discharged)\b)|\byou\s+are\s+(?:\w+\s+)?entitled\s+to\s+(?:be\s+)?(?:\w+\s+){0,2}(?:bail|released?|acquittal|acquitted)\b"
+    r"|\byou\s+(?:are|were)\s+(?:\w+\s+){0,2}likely\b|\byou\s+have\s+(?:(?:an?|no|every|some|very)\s+)*(?:\w+\s+)?(?:chances?|prospects?)\b|\byou\s+(?:qualify|are\s+(?:not\s+)?eligible)\s+for\s+(?:\w+\s+){0,2}bail\b"
+    r"|\byou\s+(?:cannot|can\s+not|can['\u2019]t)\s+be\s+(?:punished|convicted)\b(?!\s+(?:twice|again|for\s+the\s+same|more\s+than|with(?:out)?|unless|only)\b)"
+    r"|\bwhat\s+you\s+(?:did|have\s+done)\s+(?:is|was|amounts?|constitutes?|does)\b|(?:^\W*|[.;:,]\s*|\b(?:so|then|thus|therefore|because|means(?:\s+that)?)\s+)you\s+(?:(?:have|had|did|clearly|probably|not|never)\s+){0,3}(?:commit(?:ted)?|acted|violated)\b"
     r"|\bbail\b[^.;]{0,40}\bto\s+you\b|\b(?:will|would|must|should|shall)\s+(?:\w+\s+)?(?:release|acquit|convict|punish|sentence|discharge|(?:grant|give)\s+you\s+(?:\w+\s+)?bail)(?:\s+you)?\b(?<=you|ail)"
     r"|\byour\s+(?:\w+\s+){1,3}(?:is|are|was|were|will|would|amounts?|constitutes?|should|must)\b|\bin\s+your\s+(?:own\s+)?(?:case|situation)\b", re.IGNORECASE)
 
-_RIGHTS = re.compile(r"\byou\s+(?:must|shall|should|have\s+to|need\s+to|are\s+to|ought\s+to)\s+be\s+(?:\w+\s+)?(?:told|informed|produced|brought|presented|shown|heard|examined|"
-                     r"(?:given|served|provided|supplied)\s+(?:with\s+)?(?:an?\s+|the\s+|your\s+|written\s+)*(?:cop(?:y|ies)|notice|reasons?|grounds?|information|opportunity|chance|hearing|receipt|documents?)|"
+_RIGHTS = re.compile(r"\byour\s+(?:family|relatives?|friends?|parents?)\s+(?:must|shall|should|will|has\s+to|have\s+to)\s+be\s+(?:told|informed|notified)\b"
+                     r"|\byou\s+(?:must|shall|should|will|have\s+to|need\s+to|are\s+to|ought\s+to)\s+be\s+(?:\w+\s+)?(?:told|informed|produced|brought|presented|shown|heard|examined|"
+                     r"(?:given|served|provided|supplied)\s+(?:with\s+)?(?:an?\s+|the\s+|your\s+|written\s+)*(?:cop(?:y|ies)|notice|reasons?|grounds?|information|opportunity|chance|hearing|receipt|documents?|lawyer|advocate|legal\s+aid)|"
                      r"allowed\s+to\s+(?:meet|consult|inform|call|contact|see|speak|talk))\b|\byou\s+should\s+(?:be\s+aware|know|note)\b|\byour\s+(?:\w+\s+)?rights?\b[^.;]{0,30}?\b(?:is|are)\b", re.IGNORECASE)  # what the law gives to everybody
 
 _ACT_SAYS = re.compile(r"\b(?:the\s+(?:Act|Code|Sanhita|Adhiniyam|Constitution|statute|law|provision)|(?:section|article|s\.)\s*\d+\w*(?:\(\w+\))*)\b[^.;]{0,60}?\b"
@@ -353,7 +395,7 @@ class OutputGuard:
         acts = act_names(sentence)
         code = acts[0][2] if acts else ""
         others = _related({code}) - {code}
-        if {c for _, _, c in acts} != {code} or not others or _RELATES.search(sentence) or not ACTS[code].repealed_on and _PAST.search(sentence):
+        if {c for _, _, c in acts} != {code} or not others or _RELATES.search(sentence) or _BUILDS_ON.search(sentence) or (_LACKS if ACTS[code].repealed_on else _PAST).search(sentence):
             return
 
         def of(*codes: str) -> list[str]:
@@ -402,10 +444,13 @@ class OutputGuard:
 
     def _says_never(self, sentence: str) -> bool:
         """Whether a sentence says that the rule is not in force: that rule, not "the IPC is no longer in force"."""
-        if not _SAYS_NEVER.search(sentence):
-            return False
         named = self._named(sentence)
-        return any(self._status_of(a, self._today) in ("not_in_force", "partly_in_force") for a in named) if named else not _OLD_LAW.search(sentence)
+        found = {self._status_of(a, self._today) for a in named}
+        if not _SAYS_NEVER.search(sentence):
+            return "not_in_force" in found and _NEVER_APPLIES.search(sentence) is not None
+        if not named:
+            return not _OLD_LAW.search(sentence)
+        return not found.isdisjoint(("not_in_force", "partly_in_force")) or "in_force" in found and all(a.endswith(":") for a in named)  # "the BNS has another rule that was never brought into force"
 
     def _gives_dead_rule(self, blocks: Sequence[str], cited: Sequence[int]) -> None:
         """ "A hit and run is punished with ten years [2]": sub-section (2) says so, and it was never brought into force. The answer does not say that."""
@@ -414,7 +459,7 @@ class OutputGuard:
             for sentence in split_sentences(block):
                 numbers = [int(n) for n in _NUMBER.findall(sentence)] or of_block
                 bare = _NOT_SO_LONG.sub(" ", _NUMBER.sub("", sentence))
-                if not _NEGATED.search(bare) and any(self._status_of(a, self._as_of or self._today) == "not_in_force" for a in self._named(bare)):
+                if not _SAYS_NEVER.search(bare) and not _NEVER_APPLIES.search(bare) and any(self._status_of(a, self._as_of or self._today) == "not_in_force" for a in self._named(bare)):
                     self._flag("wrong_status")  # "section 106(2) punishes a driver who flees"
                 said = self._facts_of(bare).amounts
                 for number in self._never.keys() & set(numbers):
@@ -430,7 +475,10 @@ class OutputGuard:
             before, after = self._around(sentence, claim)
             if not _UNSURE.search(before) and not self._is_old_case(before, claim, after):
                 further, excepted = self._first_named(after), _EXCEPT.search(sentence) is not None
-                self._judge_current(claim[0], _POINTS_ON.search(after) and further or self._last_named(before) or further, numbers, excepted=excepted)
+                subjects = _POINTS_ON.search(after) and further or self._last_named(before) or further
+                if subjects and _SUCCESSOR.search(sentence[:claim.start()]) and all(self._status_of(s, self._today) in _BAD for s in subjects):
+                    continue  # "the laws that replaced the IPC and the CrPC are in force"
+                self._judge_current(claim[0], subjects, numbers, excepted=excepted)
                 for subject in self._all_named(before) if _SEVERAL.match(claim[0]) and not excepted else ():  # "both the IPC and the BNS are in force"
                     self._judge_current(claim[0], [subject], numbers)
         for claim in list(_THE_LAW_IS.finditer(sentence))[:_MAX_CLAIMS]:
@@ -449,11 +497,13 @@ class OutputGuard:
                 continue
             wrong = "not_in_force" if came else "in_force"
             subjects = self._subject(before)
+            if self._never and _ONE_PART.search(sentence) and all(s.endswith(":") for s in subjects):
+                continue  # "one rule of the BNS is not in force", and there is one
             if subjects and all(self._status_of(s, self._as_of or self._today) == wrong for s in subjects):
                 self._flag("wrong_status")
-        for claim in list(_SINCE.finditer(sentence))[:_MAX_CLAIMS]:
+        for claim in list(_BEGAN.finditer(sentence))[:_MAX_CLAIMS]:
             before, after = self._around(sentence, claim)
-            if (said := first_day(after)) and not _UNSURE.search(before) and not _PART_OF.search(before) and not all(self._is_day_of(s, said, gone=claim["gone"] is not None) for s in self._subject(before)):
+            if (said := _day_of(claim, before, after)) and not _UNSURE.search(before) and not _PART_OF.search(before) and not _LATER.search(before) and self._is_another_day(sentence, claim, before, said):
                 self._flag("wrong_status")
         for claim in list(_GONE.finditer(sentence))[:_MAX_CLAIMS]:
             before, _ = self._around(sentence, claim)
@@ -482,14 +532,19 @@ class OutputGuard:
         matters = _CURRENTLY.search(side[0]) or _ENDED.search(side[0]) or any(self._status_of(a, self._today) in _BAD for a in self._named(side[0]))
         return side[0] if matters else ","
 
-    @staticmethod
-    def _is_day_of(anchor: str, said: tuple[int, ...], *, gone: bool) -> bool:
-        """Whether that is the day on which our records have the Act come into force, or go. True if they do not say it."""
-        act = ACTS.get(anchor.split(":")[1])
-        if act is None or not gone and act.predecessor is None and not anchor.endswith(":"):  # a section can have been added to an old Act later
-            return True
-        day = act.repealed_on if gone else act.in_force_from
-        return day is None or any(said == (d.year, d.month, d.day)[:len(said)] for d in (day, *([day - timedelta(days=1)] if gone else [])))
+    def _is_another_day(self, sentence: str, claim: re.Match[str], before: str, said: tuple[int, ...]) -> bool:
+        """Whether a new code is said to have begun, or an old one to have ended, on a day on which none of the Acts in this sentence did.
+
+        Only these: whatever came into force of the old codes at some time can be an amendment."""
+        named = act_names(sentence)
+        if claim["gone"]:
+            meant = {code for _, _, code in named if code in ACTS and ACTS[code].repealed_on}
+        else:
+            subjects = self._last_named(before) if _WHICH.search(before) else self._subject(_AUXILIARY.sub(" ", before))
+            meant = {code for s in subjects if (code := s.split(":")[1]) in ACTS and ACTS[code].predecessor}
+        acts = [ACTS[code] for code in _related({code for _, _, code in named}) if code in ACTS]
+        days = {day for act in acts for day in (act.in_force_from, act.repealed_on, act.repealed_on and act.repealed_on - timedelta(days=1)) if day}
+        return bool(meant) and not any(said == (d.year, d.month, d.day)[:len(said)] for d in days)
 
     def _subject(self, before: str) -> list[str]:
         """What was repealed, struck down or brought into force. "The BNS has no section on this; the rule was omitted" is not about the BNS."""
@@ -503,8 +558,15 @@ class OutputGuard:
         return [] if found and all(a.endswith(":") for a in found) and acts and _WITHIN.search(rest[:acts[-1][0]]) else found
 
     def _all_named(self, before: str) -> list[str]:
-        last = _PARTS.split(before)[-1]
-        return self._named(last) if re.search(r"\band\b|\bas\s+well\s+as\b", last, re.IGNORECASE) and not _REPLACES.search(last) else []
+        """The Acts of a list that ends here: "both the IPC and the BNS", but not "the IPC is gone and the BNS"."""
+        found: list[tuple[int, str]] = []
+        for start, end, code in reversed(act_names(before)):
+            if not _IN_A_LIST.fullmatch(before[end:found[-1][0]] if found else _AUXILIARY.sub("", before[end:])):
+                break
+            found.append((start, f"act:{code}:"))
+        if len(found) < 2 or _REPLACES.search(before[:found[-1][0]]):
+            return []
+        return [anchor for _, anchor in found]
 
     def _last_named(self, text: str) -> list[str]:
         """What a claim after this text is about: what was named last; everything, if one thing replaced the other and either can be meant."""
@@ -515,6 +577,9 @@ class OutputGuard:
                 codes = _related({code for code in map(_code_of, self._sources.values()) if code})
                 return [f"act:{code}:" for code in codes if code in ACTS and ACTS[code].repealed_on]
             if named := self._named(part):
+                acts, bare = act_names(part), _AUXILIARY.sub("", part)
+                if not _REPLACES.search(part) and acts and acts[-1][1] == len(bare) and not _ADJACENT.search(part[:acts[-1][0]]):
+                    return [f"act:{acts[-1][2]}:"]  # "section 106(2) was left out when the BNS"
                 if not _REPLACES.search(part) or re.match(r"\s*which\b", parts[-1], re.IGNORECASE):
                     return named[-1:]
                 return named if len(named) > 1 or not i else [*self._last_named(" ; ".join(parts[:i])), *named]  # "the provisions of the BNS that replaced the IPC"
@@ -554,8 +619,41 @@ class OutputGuard:
 
 
 def _to_reader(sentence: str) -> str:
-    """Without the words that send the reader to a lawyer."""
-    return _ASK_A_LAWYER.sub(" ", sentence) if _LAWYER.search(sentence) else sentence
+    """Without what stays open, what the law gives to everybody, and the words that send the reader to a lawyer."""
+    text = _OPEN.sub(" ", sentence)
+    if _GENERAL_IF.search(text):
+        text = _BY_RIGHT.sub(" ", text)
+    if lawyer := _LAWYER.search(text):
+        text = _ASK_A_LAWYER.sub(" ", _left_to_a_lawyer(text))
+    if lawyer or _IS.search(text):
+        text = _WHAT_APPLIES.sub(" ", text)
+    return _ONLY_IN_YOUR_CASE.sub(" ", text) if lawyer else text
+
+
+def _left_to_a_lawyer(text: str) -> str:
+    """ "What you should do is a question for a lawyer". As one expression this took 44 seconds for the text of a model that repeats itself."""
+    parts = re.split(r"([.;,])", text)
+    for i, part in enumerate(parts):
+        lawyers = [m.start() for m in _LAWYER.finditer(part)]
+        verbs = [m.start() for m in _IS.finditer(part, 0, lawyers[-1])] if lawyers else []
+        if verbs and (begin := _WHAT_YOU.search(part, 0, verbs[-1])):
+            parts[i] = f"{part[:begin.start()]} {part[verbs[-1]:]}"
+    return "".join(parts)
+
+
+def _day_of(claim: re.Match[str], before: str, after: str) -> tuple[int, ...] | None:
+    """The day that belongs to "came into force": behind it, or in front of the sentence."""
+    if m := _SINCE.match(after) or (None if claim["state"] else _ON.match(after)):
+        said = first_day(after[m.end():])
+        return said if said is None or len(said) == 3 or not claim["gone"] or claim["gone"].lower() == "repealed" else None  # "replaced in 2023" by an Act of that year
+    if claim["gone"] and (m := _THEN_ON.match(after)):
+        said = first_day(after[m.end():])
+        return said if said and len(said) == 3 else None
+    for front in reversed(list(_FRONT.finditer(before))):
+        rest = before[front.end():]
+        if (said := first_day(rest)) and (dated := _OF_DATE.match(rest)):
+            return said if len(said) == 3 and "," not in rest[dated.end():] else None
+    return None
 
 
 def _code_of(item: Evidence) -> str | None:
@@ -589,7 +687,7 @@ def _runs(text: str, length: int) -> set[tuple[str, ...]]:
 
 
 def _shares_words(text: str, system: str) -> bool:
-    return not _runs(text, _LEAK_WORDS).isdisjoint(_runs(system, _LEAK_WORDS))
+    return not (_runs(text, _LEAK_WORDS) & _runs(system, _LEAK_WORDS)) <= {run for words_ in MAY_SAY for run in _runs(words_, _LEAK_WORDS)}
 
 
 def _group(sentence: str, start: int) -> set[str]:

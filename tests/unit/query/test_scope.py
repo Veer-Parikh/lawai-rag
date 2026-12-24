@@ -48,6 +48,8 @@ OURS = [
     "law on trafficking of girls from Nepal", "is beef eating a crime in Kerala", "Punjab kidnapping case under the Explosives Act", "is online betting on a site in Malta illegal",
     "Karnataka couple Medical Termination of Pregnancy Act", "Punjab man Transplantation of Human Organs Act", "Assam tea worker Bonded Labour Act", "Mumbai builder RERA act",
     "Maharashtra doctor PCPNDT Act", "Punjab farmer burning stubble Air Pollution Act", "in Dubai an Indian killed an Indian, can India try him", "In Nepal, can an Indian be arrested for theft",
+    "in USA can I apply for anticipatory bail from the Delhi High Court", "in Dubai can I be arrested for an FIR registered in Mumbai", "In America what happens to my husband if I file a 498A case here",
+    "in UK can I be summoned by a court in Pune",
 ]
 
 

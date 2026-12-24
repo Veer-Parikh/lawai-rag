@@ -50,6 +50,9 @@ FORM
 
 PROMPTS: dict[str, str] = {"v1": _V1}
 
+# Words of the prompt that an answer is asked to say. It is no leak when it does
+MAY_SAY = ("that this other rule exists but has not been brought into force", "was never brought into force. It is not the law")
+
 _ON = {
     "in_force": "in force on {day}",
     "partly_in_force": "only partly in force on {day}: the marked part of its text is not the law",

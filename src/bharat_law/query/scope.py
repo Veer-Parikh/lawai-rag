@@ -48,7 +48,7 @@ _KNOWN_FOREIGN = re.compile(r"\bppc\b|\bstgb\b|\b\d+\s+u\.?\s?s\.?\s?c\b|\b(?:fi
                             r"|\bpolice\s+and\s+criminal\s+evidence\s+act\b|\bqisas\b", re.IGNORECASE)
 _THEIR_ACT = re.compile(rf"\b{_OF_A_COUNTRY}\s+(?:\w+\s+){{1,5}}?act(?=,?\s+(?:1[6-9]|20)\d\d\b)", re.IGNORECASE)
 # The place is part of the facts, and the question may be what our own law says about them
-_FACTS = re.compile(r"\b(?:india\w*|extradit\w*|treat(?:y|ies)|abroad|foreign\w*|passports?|visas?|smuggl\w*|import\w*|export\w*|decrees?|nri|extra-?territorial\w*|outside"
+_FACTS = re.compile(r"\b(?:here|498-?\s?a|delhi|mumbai|kolkata|chennai|bengaluru|bangalore|hyderabad|pune|ahmedabad|lucknow|india\w*|extradit\w*|treat(?:y|ies)|abroad|foreign\w*|passports?|visas?|smuggl\w*|import\w*|export\w*|decrees?|nri|extra-?territorial\w*|outside"
                     r"|(?:committed|done|happened|occurred|killed|arrested|living|lives|working|works)\s+in)\b", re.IGNORECASE)
 
 _STATE = (r"(?:maharashtra|gujarat|karnataka|kerala|tamil\s+nadu|telangana|andhra(?:\s+pradesh)?|uttar\s+pradesh|(?-i:U\.?\s?P\b\.?)|madhya\s+pradesh|(?-i:M\.?\s?P\b\.?)|himachal(?:\s+pradesh)?"
