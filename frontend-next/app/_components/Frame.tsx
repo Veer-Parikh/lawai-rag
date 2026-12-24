@@ -149,7 +149,7 @@ export function Frame({ children }: { children: ReactNode }) {
         <Wordmark />
         <Side place="side" />
       </header>
-      <header className={`${styles.bar} no-print`}>
+      <header className={`${styles.bar} stays no-print`}>
         <Wordmark />
         <button type="button" className={styles.icon} onClick={() => menu.current?.showModal()} aria-label="Open the menu"><List size={24} aria-hidden="true" /></button>
       </header>

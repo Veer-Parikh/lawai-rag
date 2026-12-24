@@ -103,7 +103,7 @@ src/bharat_law/
 infra/          docker-compose.yml (Qdrant, Redis, Jaeger, Prometheus, Grafana) + their config
 legacy/         the pre-revamp code and tests, ported phase by phase, deleted in Phase 7 (not collected by pytest)
 frontend-next/  Next.js 16 workspace: app/api.ts (typed client), _lib/ (rules without React, with tests), _components/, (workspace)/ (pages: ask,
-                codes, law/[code]/[section], judgment/[id], changes, matters, admin). What waits for a route is in _lib/unserved.ts
+                codes, law/[code]/[section], judgment/[id], changes, matters, admin). What is still missing is in _lib/unserved.ts
 tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient; `infra`-marked tests need compose)
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```

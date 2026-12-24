@@ -64,7 +64,9 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
 - **Planes** have radius 0, controls are fully round. Shadows only under what floats (dialog, menu, tooltip).
 - **A long text** has a bar that stays at the top, with the name of the case and a way to a paragraph.
 - The composer is docked at the bottom of the window. A new question goes to the top of it, so that its answer is read from the start.
-  On a phone it has two rows: the question with its button, and what limits the search.
+  Where it is narrow, on a phone or beside the façade of a laptop, it has two rows: the question with its button, and what limits the search.
+- **A part that stands in places of different width follows its own width** (`container`), not that of the window: the composer, the headline of the home page.
+- **The number of a source stays on the line of the word before it.** It is never alone at the start of a line.
 
 ## Parts
 
@@ -81,7 +83,7 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
 | Sources | `Sources.tsx` | Numbered as in the answer: quote, state, reference, link to the page |
 | Spread, Redline | `Spread.tsx`, `Redline.tsx` | Two texts side by side, or as one with the changes in it |
 | Curves | `admin/study/Curves.tsx` | A chart. The line it is about is blue, the others are ink and grey, each with a mark of its own. Pointer and arrow keys name a point; a table under it has every figure |
-| NotAvailable | `basics.tsx` | What the design has and the service does not serve yet, and what to do meanwhile |
+| NotAvailable | `basics.tsx` | What is planned and cannot be shown yet, what works meanwhile, and what it waits for |
 
 ## Motion
 
@@ -98,6 +100,6 @@ Only as the answer to an action: 120ms on colour, a turning chevron, the bar whi
 
 - [ ] Text at 4.5:1 or more, borders of controls at 3:1, in both themes; `axe-core` reports nothing
 - [ ] 375, 768, 1024 and 1440px without sideways scrolling
-- [ ] Usable by keyboard alone; focus is visible, and goes somewhere sensible after a dialog or a deletion
+- [ ] Usable by keyboard alone; focus is visible, and goes somewhere sensible after a dialog, a deletion, and whatever else takes the control away
 - [ ] Loading, empty, failed, abstained and "not available yet" all look different, and each says what to do next
 - [ ] Prints as a memo: white paper, no controls, links written out

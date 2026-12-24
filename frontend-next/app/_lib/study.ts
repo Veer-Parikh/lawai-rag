@@ -17,8 +17,8 @@ export type Study = {
   sample: number;
   before: Point;
   chosen: Point & { questions: number; sentences: number; acts: number };
-  /** The live index, measured with the chosen settings. Null until that has been done. */
-  live: Point | null;
+  /** The live index, measured with the chosen settings, and in how many parts it is. Null until that has been done. */
+  live: (Point & { parts: number }) | null;
   curves: { chosen: Curve; bytes: Curve; before: Curve };
   copies: Copy[];
   graphs: Graph[][];
@@ -93,7 +93,7 @@ export function readStudy(files: Files): Study {
     sample: Number(SAMPLE),
     before: pointOf(rowWith(inUse, { ...BEFORE, hnsw_ef: "128" })),
     chosen: { ...pointOf(built), questions: share(built, "recall10_question"), sentences: share(built, "recall10_passage"), acts: share(built, "recall10_acts") },
-    live: live ? pointOf(live) : null,
+    live: live ? { ...pointOf(live), parts: value(live, "segments") } : null,
     curves: { chosen: curveOf(finalists, CHOSEN), bytes: curveOf(finalists, { ...CHOSEN, quantization: "int8" }), before: curveOf(inUse, BEFORE) },
     copies: (["none", "int8", "turbo4", "binary2", "binary"] as const).map((kind) => {
       const rows = rowsWith(qdrant, { ...small(32, 256, kind), hnsw_ef: EFFORT });

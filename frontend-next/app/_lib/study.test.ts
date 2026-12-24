@@ -59,9 +59,9 @@ test("figures are rounded as in the documents", () => {
 
 test("the live index is shown once it was measured with the chosen settings", () => {
   const [head, ...rows] = files.qdrant.trim().split(/\r?\n/);
-  const again = rows.find((row) => /,ann_1727743_\w+,1727743,32,256,turbo4,.*,256,True,2\.0,50,/.test(row))!.replace(/ann_1727743_\w+/, "chunks_v1").replace("0.9554", "0.9561");
+  const again = rows.find((row) => /,ann_1727743_\w+,1727743,32,256,turbo4,.*,256,True,2\.0,50,/.test(row))!.replace(/ann_1727743_\w+/, "chunks_v1").replace("turbo4,1,", "turbo4,3,").replace("0.9554", "0.9561");
   const measured = readStudy({ ...files, qdrant: [head, ...rows, again].join("\n") });
-  assert.equal(about(measured.live!.found, 2), 95.61);
+  assert.deepEqual([about(measured.live!.found, 2), measured.live!.parts], [95.61, 3]);
   // The curves stay those of the study, whatever is added for the live index.
   assert.deepEqual(measured.curves, study.curves);
 });

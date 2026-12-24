@@ -137,6 +137,9 @@ export function Study({ study }: { study: Figures }) {
             ? <Tag sign="full">Measured again on the index in use: {inTime(live)}</Tag>
             : <Tag sign="open">The figures are from an index that was built with all passages for the study. The one in use has not been measured with these settings yet.</Tag>}
         </p>
+        {live && live.parts > 1 && live.found > chosen.found && (
+          <p>The index in use is in {live.parts} parts, and each of them is searched with {live.effort} candidates. So it finds more than the one of the study, which is in one piece, and takes longer.</p>
+        )}
       </Part>
 
       <Part

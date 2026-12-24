@@ -130,7 +130,7 @@ Admin login without `BL_AUTH__ADMIN_PASSWORD` is a 503 that names the variable.
 
 Next.js 16 App Router, React 19, TypeScript. All HTTP goes through `app/api.ts` (base URL
 `NEXT_PUBLIC_API_URL`, default `http://localhost:8000`). `/ask` is a conversation on `POST /chat/stream`; each section of the
-six codes has a page of its own (`/law/IPC/302`). What waits for a route (`app/_lib/unserved.ts`) says "not available yet"
+six codes has a page of its own (`/law/IPC/302`), and so has each judgment (`/judgment/<id>`). What is still missing (`app/_lib/unserved.ts`) says "not available yet"
 instead of failing. Contract: [`skills/frontend.md`](../../skills/frontend.md). Visual rules: [`design-system/lawai/MASTER.md`](../../design-system/lawai/MASTER.md).
 
 ## Target pipeline (Phases 1–9)

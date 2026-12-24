@@ -180,7 +180,7 @@ export function Codes() {
         </label>
       </div>
 
-      <div className={styles.columns}>
+      <div className={`${styles.columns} stays`}>
         {(["old", "fresh"] as const).map((side) => (
           <button key={side} type="button" aria-pressed={order === side} onClick={() => setOrder(side)} title={`Put in the order of the ${ACT[pair[side === "old" ? "old" : "new"]].spoken}`}>
             {ACT[pair[side === "old" ? "old" : "new"]].spoken}

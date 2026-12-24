@@ -11,4 +11,6 @@ Applies to `/admin`, `/admin/corpus`, `/admin/sources`, `/admin/review` and `/ad
   is until another list is opened, so that nothing jumps away under the pointer. The number of open reports stands beside the link in the navigation.
 - **Index study:** each heading is a finding ("More effort finds more, and takes longer"), the words stand on the left and the drawing on the right. The numbers in the
   sentences come from the same tables as the drawings. The names of the settings in the code stand under their plain names, in monospace.
-- **Not served yet:** the corpus uses `NotAvailable` with `routes`, which names the routes that are missing.
+- **Corpus:** a table of what is searched, and the steps that add a document. Numbers in front, because it is a sequence; what to do on the left, the command on the right
+  with a way to copy it.
+- **Not there yet:** `NotAvailable` says what it will show, what works meanwhile and, if it waits for a route, which one.

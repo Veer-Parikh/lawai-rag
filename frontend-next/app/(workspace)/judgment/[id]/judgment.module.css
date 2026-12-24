@@ -29,6 +29,8 @@
 
 /* Stays in view, because a judgment can be a thousand pages long. */
 .bar { position: sticky; top: var(--bar); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 6px 28px; min-height: 60px; padding: 8px var(--inset) 8px var(--rib); background: var(--ground); }
+/* What the keyboard reaches in the text does not stay hidden behind it. */
+.passage, .passage a { scroll-margin-top: 72px; }
 .bar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goTo { position: relative; display: flex; flex: none; align-items: center; gap: 10px; }
 .goTo label { font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -42,7 +44,7 @@
 .headnote summary span { display: block; margin-top: 4px; color: var(--ink-2); font-size: 15px; }
 
 .text { margin-top: 22px; font: 400 18.5px/1.62 var(--serif); overflow-wrap: break-word; }
-.passage { display: grid; grid-template-columns: 76px minmax(0, 68ch); gap: 0 20px; padding: 9px 0; scroll-margin-top: 72px; }
+.passage { display: grid; grid-template-columns: 76px minmax(0, 68ch); gap: 0 20px; padding: 9px 0; }
 .margin { display: grid; align-content: start; justify-items: end; font-family: var(--sans); font-variant-numeric: tabular-nums; }
 .margin a { min-width: 28px; padding: 1px 4px 0; font-size: 17px; font-weight: 700; text-align: right; text-decoration: none; }
 .margin a:hover { text-decoration: underline; text-underline-offset: 3px; }

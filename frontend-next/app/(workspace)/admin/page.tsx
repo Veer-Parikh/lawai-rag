@@ -11,8 +11,8 @@ export default function AdminPage() {
       <h1>Overview</h1>
       <Overview />
       <div className={styles.missing}>
-        <NotAvailable feature="analytics" routes />
-        <NotAvailable feature="evals" routes />
+        <NotAvailable feature="usage" />
+        <NotAvailable feature="evals" />
       </div>
     </>
   );

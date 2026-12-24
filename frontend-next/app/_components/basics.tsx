@@ -1,12 +1,11 @@
 // The small shared pieces: signs with their words, messages, loading, and what is not available yet.
 
 import { CircleNotch, Info, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
-import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import type { Relation } from "../api";
 import { errorText } from "../_lib/data";
 import { RELATION, type Sign as SignName, statusLabel } from "../_lib/status";
-import { UNSERVED, type UnservedKey } from "../_lib/unserved";
+import { type Unserved, UNSERVED, type UnservedKey } from "../_lib/unserved";
 import styles from "./basics.module.css";
 import { Sign } from "./Sign";
 
@@ -84,25 +83,16 @@ export function Empty({ title, children, action }: { title: string; children?: R
   );
 }
 
-/** For everything the design has and the service does not serve yet. `routes` names them, for administrators. */
-export function NotAvailable({ feature, routes = false }: { feature: UnservedKey; routes?: boolean }) {
-  const { title, what, meanwhile, routes: missing } = UNSERVED[feature];
+/** For everything the design has and that cannot be shown yet. */
+export function NotAvailable({ feature }: { feature: UnservedKey }) {
+  const { title, what, meanwhile, route }: Unserved = UNSERVED[feature];
   return (
     <section className={styles.unavailable} aria-label={title}>
       <h2>{title}</h2>
       <div>
         <p>{what}</p>
-        <p>
-          {meanwhile.text}
-          {"href" in meanwhile && <> <Link className="link" href={meanwhile.href}>{meanwhile.link}</Link></>}
-        </p>
-        {routes && (
-          <p className={styles.routes}>
-            Waiting for {missing.map((route, index) => (
-              <span key={route}>{index > 0 && (index === missing.length - 1 ? " and " : ", ")}<code>{route.replace(" ", "\u00a0")}</code></span>
-            ))} in the service.
-          </p>
-        )}
+        <p>{meanwhile}</p>
+        {route && <p className={styles.route}>Waiting for <code>{route.replace(" ", "\u00a0")}</code> in the service.</p>}
       </div>
     </section>
   );

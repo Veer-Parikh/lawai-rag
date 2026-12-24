@@ -51,6 +51,8 @@
 .dock > * { max-width: 852px; margin-inline: auto; }
 .dock::before { content: ""; position: absolute; inset: auto 0 100% 0; height: 26px; background: linear-gradient(transparent, var(--surface)); pointer-events: none; }
 .dock > p { margin-top: 8px; color: var(--muted); font-size: 14px; text-align: center; }
+/* What the keyboard reaches in a turn scrolls up from behind it. */
+.turn :is(a, button, input, summary, [tabindex]) { scroll-margin-bottom: 190px; }
 
 .panel { position: sticky; top: var(--rib); align-self: start; height: calc(100dvh - 2 * var(--rib)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--control) transparent; padding: 20px 24px 40px; background: var(--surface); scroll-padding-top: 8px; }
 .panelHead { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: space-between; column-gap: 16px; margin-bottom: 8px; }
@@ -64,6 +66,7 @@
   .start { padding-top: 32px; }
 }
 @media (max-width: 720px) {
+  .turn :is(a, button, input, summary, [tabindex]) { scroll-margin-bottom: 250px; }
   .room { padding: 0; }
   .thread { --edge: 14px; }
   .examples > div { grid-template-columns: minmax(0, 1fr); padding: 10px 0; }

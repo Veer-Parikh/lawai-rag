@@ -5,33 +5,23 @@ export type Unserved = {
   title: string;
   /** What it will do, for the reader. */
   what: string;
-  routes: string[];
   /** What works in the meantime. */
-  meanwhile: { text: string; href?: string; link?: string };
+  meanwhile: string;
+  /** Without one it is waiting for something else than the service. */
+  route?: string;
 };
 
 export const UNSERVED = {
-  corpus: {
-    title: "Managing the corpus is not available yet",
-    what: "This page will list the documents in the corpus, take uploads and start ingestion.",
-    routes: ["GET /admin/corpus", "POST /admin/corpus/upload", "POST /admin/ingest", "GET /admin/ingest/jobs"],
-    meanwhile: {
-      text: "Documents are added on the computer that runs the service, with the commands in the development guide.",
-      href: "/admin/sources",
-      link: "See the official sources that are watched",
-    },
-  },
-  analytics: {
+  usage: {
     title: "Usage figures are not available yet",
     what: "Questions a day, how often no answer was given, and response times.",
-    routes: ["GET /admin/analytics"],
-    meanwhile: { text: "Response times are recorded in Prometheus and shown in Grafana." },
+    meanwhile: "The service counts them already, and Prometheus keeps them. The dashboards in Grafana that will show them are not made yet.",
   },
   evals: {
     title: "Evaluation results are not available yet",
     what: "How well the search does on a fixed set of legal questions, one run beside the other.",
-    routes: ["GET /admin/evals"],
-    meanwhile: { text: "The smoke questions can be run on the computer that runs the service." },
+    meanwhile: "The smoke questions can be run on the computer that runs the service.",
+    route: "GET /admin/evals",
   },
 } as const satisfies Record<string, Unserved>;
 

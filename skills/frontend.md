@@ -18,6 +18,7 @@ for the page about the index study [ADR-0021](../docs/decisions/0021-index-study
 | `/matters`, `/matters/[id]` | Saved answers with notes; print and Markdown memo | `/matters` |
 | `/admin/review` | Reports of researchers: what they said, the answer, a decision, a test case | `/admin/review` |
 | `/admin/study` | How the settings of the search index were chosen, with charts | No route: `reports/ann/*.csv`, read when the site is built |
+| `/admin/corpus` | What is searched, and the commands that add a document, step by step | No route. The Acts and courts come from `_lib/filters.ts`; change the rest by hand when the corpus or a command changes |
 | `/login`, `/admin/*` | Sign-in; state of the service, cache, texts, sources | `/auth/*`, `/health`, `/admin/*` |
 
 Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) are redirected in `next.config.ts`.
@@ -25,7 +26,7 @@ Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) 
 - `app/api.ts`: the only place that calls the service. Its types mirror `api/schemas/` by hand.
 - `app/_lib/`: rules without React, with a test beside each (`npm test`). Imports between tested files end in `.ts`.
 - `app/_components/`: parts used by more than one page. A part of one page lives beside that page.
-- `app/_lib/unserved.ts`: every feature that waits for a route. Remove its entry when the route is served.
+- `app/_lib/unserved.ts`: every feature that is still missing, and what it waits for. Remove its entry when it is there.
 
 ## Rules
 
@@ -39,14 +40,17 @@ Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) 
 6. **No second legal pipeline here.** The service decides state, evidence and citations. The browser may arrange texts and complete a follow-up
    (`_lib/follow-up.ts`), and then shows the question as it was read, with a way back to the words that were typed.
 7. **No secrets in the browser** (R7). Only `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_JAEGER_URL` are configurable.
-8. **Quotes are verbatim.** Only the watermark "IndiaCode" and the heading of the next chapter are left out of a text (`_lib/bare-act.ts`).
+8. **Quotes are verbatim.** Only the watermark "IndiaCode" and the heading of the next chapter are left out of a text (`_lib/bare-act.ts`). Headings and notes of the official
+   table of correspondences are no quotes of the law: words that its print broke at the end of a line are joined (`_lib/broken-words.ts`), and only those.
 9. **A filter that a source cannot have is not offered** (`_lib/filters.ts`): an Act has no year, a judgment no subject, and most reports no year in the index. A
    limit that finds nothing would read as "there is nothing".
 10. **A headnote is not the judgment.** It is closed until it is opened, and its citation says "headnote".
 11. **A draft is not an answer.** Until the service has checked it, a text is quieter, says that it is a draft, and cannot be copied, saved or rated. The checked
     text takes its place. A draft that was cut off or stopped is thrown away.
 12. **The model can fail while the search works.** Then the sources and what the records say stay, with the reason beside them.
-13. **The question and the answer of a report are kept only if the researcher allows it** (`_lib/feedback.ts`). Sources, evidence, model and settings always go along.
+13. **Whoever uses the keyboard keeps the place.** A control that goes away when it is used says where the focus goes: to what takes its place, to the next one in the list, or to
+    the heading above. A wrong field gets it as soon as it is wrong. A bar at the top that stays in view has the class `stays`, or reaching it would move the page.
+14. **The question and the answer of a report are kept only if the researcher allows it** (`_lib/feedback.ts`). Sources, evidence, model and settings always go along.
 
 ## Checks
 

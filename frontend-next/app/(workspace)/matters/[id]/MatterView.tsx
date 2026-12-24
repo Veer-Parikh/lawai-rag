@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { deleteMatter, fetchMemo, isStatus, type Matter, updateMatter } from "../../../api";
+import { deleteMatter, fetchMemo, isStatus, type Matter, type MatterEntry, updateMatter } from "../../../api";
 import { refreshMatters, useMatter } from "../../../_lib/data";
 import { longDate, shortDate, today } from "../../../_lib/dates";
 import { say } from "../../../_lib/say";
@@ -16,6 +16,9 @@ import { MatterForm, type MatterFields } from "../MatterForm";
 import { savedResults } from "../Matters";
 import styles from "../matters.module.css";
 import { SavedResult } from "./SavedResult";
+
+/** Takes over what was saved, and nothing else: another note may have been saved in the meantime. */
+type Change = (saved: (matter: Matter) => Partial<Matter>) => Promise<unknown>;
 
 /** True while the page is being printed: then every saved result is open. */
 function usePrinting() {
@@ -63,13 +66,14 @@ function DownloadMemo({ matter }: { matter: Matter }) {
   );
 }
 
-function Header({ matter, onChange }: { matter: Matter; onChange: (matter: Matter) => Promise<unknown> }) {
+function Header({ matter, onChange }: { matter: Matter; onChange: Change }) {
   const router = useRouter();
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
   const close = () => setOpen(null);
   const saved = matter.entries.length;
   const edit = async (fields: MatterFields) => {
-    await onChange(await updateMatter(matter.id, fields));
+    const { title, reference } = await updateMatter(matter.id, fields);
+    await onChange(() => ({ title, reference }));
     close();
   };
   const remove = async () => {
@@ -100,7 +104,7 @@ function Header({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
   );
 }
 
-function Opened({ matter, onChange }: { matter: Matter; onChange: (matter: Matter) => Promise<unknown> }) {
+function Opened({ matter, onChange }: { matter: Matter; onChange: Change }) {
   const printing = usePrinting();
   const { entries } = matter;
   // A link from an answer names the result that was just saved.
@@ -112,11 +116,19 @@ function Opened({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
     if (entries.length < count.current) heading.current?.focus();
     count.current = entries.length;
   }, [entries.length]);
+  const saveNotes = async (text: string) => {
+    const { notes } = await updateMatter(matter.id, { notes: text });
+    await onChange(() => ({ notes }));
+  };
+  const changeEntries = (list: (entries: MatterEntry[]) => MatterEntry[]) => onChange((matter) => {
+    const entries = list(matter.entries);
+    return { entries, entry_count: entries.length };
+  });
   return (
     <>
       <Header matter={matter} onChange={onChange} />
       <section className={`plane ${styles.notes}`} aria-label="Notes on the matter">
-        <NoteField of={matter.id} label="Notes on the matter" rows={3} value={matter.notes} save={async (notes) => onChange(await updateMatter(matter.id, { notes }))} />
+        <NoteField of={matter.id} label="Notes on the matter" rows={3} value={matter.notes} save={saveNotes} />
       </section>
       <section className={`plane ${styles.results}`} aria-labelledby="results-title">
         <div className="section-head">
@@ -130,7 +142,7 @@ function Opened({ matter, onChange }: { matter: Matter; onChange: (matter: Matte
         ) : (
           <ol>
             {entries.map((entry, index) => (
-              <SavedResult key={entry.id} number={index + 1} entry={entry} startOpen={entry.id === linked || entries.length === 1} printing={printing} onChange={(list) => onChange({ ...matter, entries: list(entries), entry_count: list(entries).length })} />
+              <SavedResult key={entry.id} number={index + 1} entry={entry} startOpen={entry.id === linked || entries.length === 1} printing={printing} onChange={changeEntries} />
             ))}
           </ol>
         )}
@@ -152,8 +164,8 @@ function Loaded({ id }: { id: string }) {
     );
   }
   if (!data) return <div className="plane">{error ? <Problem error={error} retry={() => mutate()} /> : <Loading label="Loading the matter" />}</div>;
-  const change = async (matter: Matter) => {
-    await mutate(matter, { revalidate: false });
+  const change: Change = async (saved) => {
+    await mutate((matter) => matter && { ...matter, ...saved(matter) }, { revalidate: false });
     void refreshMatters();
   };
   return <Opened key={data.id} matter={data} onChange={change} />;

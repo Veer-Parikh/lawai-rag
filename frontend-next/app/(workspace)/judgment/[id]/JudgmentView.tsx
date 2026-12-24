@@ -187,7 +187,7 @@ function Text({ judgment }: { judgment: Judgment }) {
   const from = body < 0 ? passages.length : body;
   return (
     <>
-      <div className={`${styles.bar} no-print`}>
+      <div className={`${styles.bar} stays no-print`}>
         <strong>{partiesOf(judgment.title).join(" v. ")}</strong>
         <GoTo passages={passages} />
       </div>

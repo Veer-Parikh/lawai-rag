@@ -31,7 +31,10 @@
 .columns button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .columns button[aria-pressed="true"]::after { content: ""; display: inline-block; margin-left: 6px; vertical-align: 2px; border: 5px solid transparent; border-top-color: currentColor; border-bottom: 0; }
 
-.entry { border-bottom: 1px solid var(--rule); scroll-margin-top: 44px; }
+/* What the keyboard reaches in a row does not stay hidden behind it, and neither does the row. */
+.entry, .entry :is(a, button) { scroll-margin-top: 44px; }
+
+.entry { border-bottom: 1px solid var(--rule); }
 .entry[data-open] { border-bottom: 2px solid var(--ink); }
 .row { width: 100%; padding: 11px 0; align-items: baseline; }
 .row:hover { background: var(--ground); }
