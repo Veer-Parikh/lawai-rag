@@ -12,6 +12,7 @@ import { useAsk } from "../../../../_lib/conversation";
 import { useActs, useCrosswalk, useSectionIndex } from "../../../../_lib/data";
 import { isDate, today } from "../../../../_lib/dates";
 import { facadeOf } from "../../../../_lib/facade";
+import { PLAIN } from "../../../../_lib/filters";
 import { inWords } from "../../../../_lib/follow-up";
 import { codesHref, rangeText, refKey, refText, sectionHref, type SectionRef } from "../../../../_lib/sections";
 import { isWithdrawn } from "../../../../_lib/status";
@@ -137,7 +138,7 @@ function AskAbout({ of }: { of: SectionRef }) {
       <h2 id="ask-title" className="heading">Ask about it</h2>
       <ul>
         {questions.map((question) => (
-          <li key={question}><button type="button" className="btn" onClick={() => { ask({ question, scope: "all", asOf: null }, true); router.push("/ask"); }}>{question}</button></li>
+          <li key={question}><button type="button" className="btn" onClick={() => { ask({ question, ...PLAIN }, true); router.push("/ask"); }}>{question}</button></li>
         ))}
       </ul>
     </section>

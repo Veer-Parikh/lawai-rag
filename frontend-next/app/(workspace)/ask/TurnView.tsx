@@ -3,8 +3,9 @@
 import { type ReactNode, useState } from "react";
 import type { SearchResponse } from "../../api";
 import { domainOf } from "../../_lib/acts";
-import { SCOPES, scopeWords, talk, type Turn, useAsk } from "../../_lib/conversation";
+import { talk, type Turn, useAsk } from "../../_lib/conversation";
 import { useSectionIndex } from "../../_lib/data";
+import { isNarrowed, SCOPES, scopeWords } from "../../_lib/filters";
 import { readings, sameSearch } from "../../_lib/follow-up";
 import { toSavedAnswer } from "../../_lib/saved-answer";
 import { nameAct, parseSection } from "../../_lib/sections";
@@ -90,7 +91,11 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
         {!answered && <WhichAct question={turn.sent} />}
         {!answered && <WhichSection question={turn.sent} before={before} />}
         {state === "abstained" && turn.scope !== "all" && (
-          <p>Only {SCOPES[turn.scope].what} were searched. <button type="button" className="link" onClick={() => talk.again(turn.id, { scope: "all" })}>Search everything</button></p>
+          <p>
+            Only {SCOPES[turn.scope].what} were searched{isNarrowed(turn.narrow) && ", within your filters"}.{" "}
+            {isNarrowed(turn.narrow) && <><button type="button" className="link" onClick={() => talk.again(turn.id, { narrow: {} })}>Search without the filters</button> or </>}
+            <button type="button" className="link" onClick={() => talk.again(turn.id, { scope: "all", narrow: {} })}>{isNarrowed(turn.narrow) ? "search everything" : "Search everything"}</button>
+          </p>
         )}
         {result.cache && (
           <p className={styles.kept}>
@@ -107,14 +112,14 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
             <button type="button" className="btn btn-small" aria-expanded={below} onClick={() => setBelow(!below)}>{below ? "Hide the sources" : list.length === 1 ? "Show the source" : `Show ${list.length} sources`}</button>
           ))}
           <button type="button" className="btn btn-small" onClick={() => setSaving(true)}>Save to a matter</button>
-          <CopyButton text={() => `${turn.sent}\n\n${toSavedAnswer(result).answer}\n\n${result.citations.map(({ number, text }) => `[${number}] ${text}`).join("\n")}`}>Copy</CopyButton>
+          <CopyButton text={() => `${turn.sent}\n\n${toSavedAnswer(result, turn).answer}\n\n${result.citations.map(({ number, text }) => `[${number}] ${text}`).join("\n")}`}>Copy</CopyButton>
         </div>
       )}
       {!beside && below && <Sources list={list} asOf={result.plan.as_of} scope={scope} open={open} onOpen={setOpen} />}
       {answered && (
-        <HowFound asked={turn} result={result}><NotAvailable feature="feedback" /></HowFound>
+        <HowFound turn={turn} result={result}><NotAvailable feature="feedback" /></HowFound>
       )}
-      <SaveDialog open={saving} onClose={() => setSaving(false)} question={turn.sent} asOf={result.plan.as_of} result={result} />
+      <SaveDialog open={saving} onClose={() => setSaving(false)} asked={{ ...turn, question: turn.sent }} result={result} />
     </>
   );
 }

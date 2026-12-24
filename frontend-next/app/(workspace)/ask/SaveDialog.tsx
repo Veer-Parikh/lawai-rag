@@ -5,20 +5,21 @@ import { type FormEvent, useId, useState } from "react";
 import { createMatter, type Matter, saveEntry, type SearchResponse } from "../../api";
 import { useSession } from "../../auth";
 import { useMatters } from "../../_lib/data";
+import type { Question } from "../../_lib/filters";
 import { toSavedAnswer } from "../../_lib/saved-answer";
 import { BusyButton, Loading, Problem } from "../../_components/basics";
 import { Dialog, FIRST } from "../../_components/Dialog";
 import { ResearcherSignIn } from "../../_components/SignIn";
 import styles from "./save.module.css";
 
-type Props = { open: boolean; onClose: () => void; question: string; asOf: string | null; result: SearchResponse };
+type Props = { open: boolean; onClose: () => void; asked: Question; result: SearchResponse };
 
 /** Where the result went, so that the matter can open with it. */
 type Saved = { matter: Matter; entryId: string };
 
 const NEW = "new";
 
-function Form({ question, asOf, result, onSaved, onCancel }: Omit<Props, "open" | "onClose"> & { onSaved: (saved: Saved) => void; onCancel: () => void }) {
+function Form({ asked, result, onSaved, onCancel }: Omit<Props, "open" | "onClose"> & { onSaved: (saved: Saved) => void; onCancel: () => void }) {
   const { data: matters, error: loadError, mutate } = useMatters();
   const [chosen, setChosen] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -48,7 +49,7 @@ function Form({ question, asOf, result, onSaved, onCancel }: Omit<Props, "open" 
         await mutate();
         setChosen(matter.id);
       }
-      const entry = await saveEntry(matter.id, { question, as_of: asOf, answer: toSavedAnswer(result), note: note.trim() });
+      const entry = await saveEntry(matter.id, { question: asked.question, as_of: result.plan.as_of, answer: toSavedAnswer(result, asked), note: note.trim() });
       void mutate();
       onSaved({ matter, entryId: entry.id });
     } catch (problem) {

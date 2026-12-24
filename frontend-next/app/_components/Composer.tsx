@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowUp, CalendarBlank, Stop } from "@phosphor-icons/react/dist/ssr";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef } from "react";
+import { ArrowUp, CalendarBlank, FunnelSimple, Stop, X } from "@phosphor-icons/react/dist/ssr";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useHydrated } from "../auth";
-import { type Scope, SCOPES, talk, useAsk, useTalk } from "../_lib/conversation";
+import { talk, useAsk, useTalk } from "../_lib/conversation";
 import { isDate, longDate, today } from "../_lib/dates";
+import { limitsOf, type Scope, SCOPES, without } from "../_lib/filters";
 import styles from "./Composer.module.css";
+import { Filters } from "./Filters";
 
 const LONGEST = 2_000;
 const onTouch = () => window.matchMedia("(hover: none)").matches;
@@ -26,6 +28,8 @@ export function Composer({ placeholder, inNew = false, onAsk, first = false }: P
   const { draft, busy: asking } = useTalk();
   const ask = useAsk();
   const field = useRef<HTMLTextAreaElement>(null);
+  const filters = useRef<HTMLButtonElement>(null);
+  const [filtering, setFiltering] = useState(false);
   const now = useHydrated() ? today() : "";
   const busy = asking && !inNew;
   const empty = !draft.question.trim();
@@ -48,38 +52,57 @@ export function Composer({ placeholder, inNew = false, onAsk, first = false }: P
     submit();
   };
   const left = LONGEST - draft.question.length;
+  const limits = limitsOf(draft.narrow);
+  // The button is gone once it was pressed, so the focus goes to the one that opens the filters.
+  const drop = (key: string) => {
+    talk.edit({ narrow: without(draft.narrow, key) });
+    filters.current?.focus();
+  };
 
   return (
-    <form className={styles.composer} onSubmit={submit} aria-label="Ask a question">
-      <div className={styles.text} data-text={draft.question || placeholder}>
-        <textarea
-          ref={field} data-composer rows={1} aria-label="Your question" placeholder={placeholder} maxLength={LONGEST} spellCheck
-          value={draft.question} onChange={(event) => talk.edit({ question: event.target.value })} onKeyDown={onKeyDown}
-        />
-      </div>
-      <div className={styles.row}>
-        <label className={styles.pick}>
-          <span className="sr-only">Where to search</span>
-          <select value={draft.scope} onChange={(event) => talk.edit({ scope: event.target.value as Scope })}>
-            {(Object.keys(SCOPES) as Scope[]).map((scope) => <option key={scope} value={scope}>{SCOPES[scope].label}</option>)}
-          </select>
-        </label>
-        <label className={styles.pick} data-set={draft.asOf ? "" : undefined}>
-          <CalendarBlank size={17} aria-hidden="true" />
-          <span>{draft.asOf ? `Law as on ${longDate(draft.asOf)}` : "Law as on today"}</span>
-          <input
-            type="date" aria-label="The law as on" min="1860-01-01" max={now} value={draft.asOf ?? now}
-            onClick={(event) => { try { event.currentTarget.showPicker(); } catch { /* The field itself still works. */ } }}
-            onChange={({ target: { value } }) => (isDate(value) || !value) && talk.edit({ asOf: value && value < now ? value : null })}
+    <>
+      <form className={styles.composer} onSubmit={submit} aria-label="Ask a question">
+        <div className={styles.text} data-text={draft.question || placeholder}>
+          <textarea
+            ref={field} data-composer rows={1} aria-label="Your question" placeholder={placeholder} maxLength={LONGEST} spellCheck
+            value={draft.question} onChange={(event) => talk.edit({ question: event.target.value })} onKeyDown={onKeyDown}
           />
-        </label>
-        {left < 200 && <span className={styles.left}>{left} characters left</span>}
-        {busy ? (
-          <button type="button" className={styles.send} onClick={talk.stop} aria-label="Stop"><Stop size={18} weight="fill" aria-hidden="true" /></button>
-        ) : (
-          <button type="submit" className={styles.send} aria-disabled={empty} aria-label="Ask"><ArrowUp size={20} weight="bold" aria-hidden="true" /></button>
+        </div>
+        {limits.length > 0 && (
+          <ul className={styles.limits} aria-label="Filters in use">
+            {limits.map(({ key, label }) => (
+              <li key={key}><button type="button" onClick={() => drop(key)}><span className="sr-only">Remove the filter: </span><span className={styles.limit}>{label}</span><X size={14} weight="bold" aria-hidden="true" /></button></li>
+            ))}
+          </ul>
         )}
-      </div>
-    </form>
+        <div className={styles.row}>
+          <label className={styles.pick}>
+            <span className="sr-only">Where to search</span>
+            <select value={draft.scope} onChange={(event) => talk.edit({ scope: event.target.value as Scope })}>
+              {(Object.keys(SCOPES) as Scope[]).map((scope) => <option key={scope} value={scope}>{SCOPES[scope].label}</option>)}
+            </select>
+          </label>
+          <label className={styles.pick} data-set={draft.asOf ? "" : undefined}>
+            <CalendarBlank size={17} aria-hidden="true" />
+            <span>{draft.asOf ? `Law as on ${longDate(draft.asOf)}` : "Law as on today"}</span>
+            <input
+              type="date" aria-label="The law as on" min="1860-01-01" max={now} value={draft.asOf ?? now}
+              onClick={(event) => { try { event.currentTarget.showPicker(); } catch { /* The field itself still works. */ } }}
+              onChange={({ target: { value } }) => (isDate(value) || !value) && talk.edit({ asOf: value && value < now ? value : null })}
+            />
+          </label>
+          <button ref={filters} type="button" className={styles.pick} aria-haspopup="dialog" onClick={() => setFiltering(true)}>
+            <FunnelSimple size={17} aria-hidden="true" /><span className={styles.word}>Filters</span>
+          </button>
+          {left < 200 && <span className={styles.left}>{left} characters left</span>}
+          {busy ? (
+            <button type="button" className={styles.send} onClick={talk.stop} aria-label="Stop"><Stop size={18} weight="fill" aria-hidden="true" /></button>
+          ) : (
+            <button type="submit" className={styles.send} aria-disabled={empty} aria-label="Ask"><ArrowUp size={20} weight="bold" aria-hidden="true" /></button>
+          )}
+        </div>
+      </form>
+      <div className={styles.beside}><Filters open={filtering} onClose={() => setFiltering(false)} /></div>
+    </>
   );
 }

@@ -14,6 +14,7 @@ test("after signing in, only pages of this site are opened", () => {
 test("a page marks its entry in the navigation, and the pages that belong to it too", () => {
   const current = (pathname: string, items = MAIN) => items.filter((item) => isCurrent(pathname, item)).map(({ label }) => label);
   assert.deepEqual(current("/law/IPC/302"), ["Codes"]);
+  assert.deepEqual(current("/judgment/sc:2024_1_114_139"), ["Ask"]);
   assert.deepEqual(current("/matters/1"), ["Matters"]);
   assert.deepEqual(current("/mattersof"), []);
   assert.deepEqual(current("/"), []);

@@ -91,7 +91,8 @@ src/bharat_law/
                 fastpath + textdiff (answers from records, no search), types.py
   retrieval/    qdrant_store.py (collection schema, points, BM25 documents, alias), orchestrator.py (Retriever: search,
                 fusion, rerank, evidence with legal status, trim, gate, cite), law_places.py (which sections are shown),
-                clauses.py (sub-section, exception or explanation of some words; central text only), references.py (numbered citations), filters.py (as_of dates), types.py
+                clauses.py (sub-section, exception or explanation of some words; central text only), judgment_text.py (one judgment in
+                paragraphs, for reading), references.py (numbered citations), filters.py (as_of dates), types.py
   cache/        search.py (CachedSearch: plan, stored result or search), keys.py (what must be the same for a hit), results, semantic (Redis vector
                 index + guard), embedding (vectors of questions), store.py (the only code that talks to Redis; outages)
   benchmarks/   cache.py (hit times, wrong hits on labelled pairs), smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out)
@@ -101,7 +102,7 @@ src/bharat_law/
 infra/          docker-compose.yml (Qdrant, Redis, Jaeger, Prometheus, Grafana) + their config
 legacy/         the pre-revamp code and tests, ported phase by phase, deleted in Phase 7 (not collected by pytest)
 frontend-next/  Next.js 16 workspace: app/api.ts (typed client), _lib/ (rules without React, with tests), _components/, (workspace)/ (pages: ask,
-                codes, law/[code]/[section], changes, matters, admin). What waits for a route is in _lib/unserved.ts
+                codes, law/[code]/[section], judgment/[id], changes, matters, admin). What waits for a route is in _lib/unserved.ts
 tests/          unit/ (no keys, no network, no infra) + integration/ (TestClient; `infra`-marked tests need compose)
 docs/ memory/ skills/ design-system/   documentation, cross-session memory, subsystem contracts, UI system
 ```

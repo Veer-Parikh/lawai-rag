@@ -6,8 +6,8 @@
 import { useMemo } from "react";
 import useSWR, { mutate, type SWRConfiguration } from "swr";
 import {
-  ApiError, compareDocuments, fetchActs, fetchCatalogBuild, fetchChanges, fetchCrosswalk, fetchDocuments, fetchHealth, fetchMatter,
-  fetchMatters, fetchProvision, fetchSources, fetchTimeline, type Job, type Provision,
+  ApiError, compareDocuments, fetchActs, fetchCacheFigures, fetchCatalogBuild, fetchChanges, fetchCrosswalk, fetchDocuments, fetchHealth, fetchJudgment,
+  fetchMatter, fetchMatters, fetchProvision, fetchSources, fetchTimeline, type Job, type Provision,
 } from "../api";
 import { useSession } from "../auth";
 import { baseSection, refText, sectionIndex, type SectionRef } from "./sections";
@@ -79,6 +79,8 @@ export const useTimeline = (ref: SectionRef | null, on: string | null) =>
 export const useDocumentComparison = (from: string | null, to: string | null) =>
   useSWR(from && to && from !== to ? ["documents", from, to] : null, () => compareDocuments(from!, to!), ONCE);
 
+export const useJudgment = (id: string) => useSWR(["judgment", id], () => fetchJudgment(id), ONCE);
+
 // ── What belongs to the person signed in ─────────────────────────────────────
 
 export function useMatters() {
@@ -100,6 +102,11 @@ const whileRunning = (job: Job | null | undefined) => (job?.status === "running"
 export function useCatalogBuild() {
   const { session } = useSession();
   return useSWR(session?.role === "admin" ? KEYS.catalogBuild : null, fetchCatalogBuild, { refreshInterval: (data) => whileRunning(data?.job) });
+}
+
+export function useCacheFigures() {
+  const { session } = useSession();
+  return useSWR(session?.role === "admin" ? "admin/cache" : null, fetchCacheFigures, { refreshInterval: 60_000 });
 }
 
 export function useSources() {

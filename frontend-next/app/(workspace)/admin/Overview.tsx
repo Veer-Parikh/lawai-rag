@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type CatalogResult, startCatalogBuild } from "../../api";
-import { forgetTexts, useActs, useCatalogBuild, useCrosswalk, useHealth, useSources } from "../../_lib/data";
+import { forgetTexts, useActs, useCacheFigures, useCatalogBuild, useCrosswalk, useHealth, useSources } from "../../_lib/data";
 import { dateAndTime, longDate, shortDate } from "../../_lib/dates";
 import { BusyButton, Loading, Note, Problem, StatusTag, Tag } from "../../_components/basics";
 import { StackTable } from "../../_components/StackTable";
@@ -61,6 +61,53 @@ function Service() {
             </tbody>
           </table>
         </div>
+      )}
+    </section>
+  );
+}
+
+/** The three places where something is kept, in the order in which a question meets them. */
+const LAYER: Record<string, { name: string; what: string }> = {
+  retrieval: { name: "The same question", what: "The result is shown again as it was." },
+  semantic: { name: "The same question in other words", what: "Only if both name the same sections, Acts and dates." },
+  embedding: { name: "Numbers of a question", what: "Saves one step of a new search. Counts the examples that the service reads when it starts, too." },
+};
+const HOUR = 3_600;
+const lasting = (seconds: number) => (seconds >= 48 * HOUR ? `${Math.round(seconds / 24 / HOUR)} days` : seconds >= 2 * HOUR ? `${Math.round(seconds / HOUR)} hours` : `${Math.round(seconds / 60)} minutes`);
+
+function Cache() {
+  const { data, error, mutate } = useCacheFigures();
+  const asked = data?.layers.some(({ hits, misses, errors }) => hits + misses + errors > 0);
+  return (
+    <section className="plane" aria-labelledby="cache-title">
+      <h2 id="cache-title">Stored results</h2>
+      <Problem error={error} retry={() => mutate()} />
+      {!data && !error && <Loading label="Loading the figures of the cache" />}
+      {data && (
+        <>
+          <p className={styles.about}>
+            Counted since {dateAndTime(data.since)}, when the service started. A result is kept for {lasting(data.ttl_s)}, the numbers of a question for {lasting(data.vector_ttl_s)}.
+            {!asked && " Nothing has been asked since then."}
+          </p>
+          <StackTable
+            columns={["What is stored", { name: "Looked up", end: true }, { name: "Found", end: true }, { name: "Share", end: true }, { name: "Time when found", end: true }, "Trouble"]}
+            rows={data.layers.map(({ layer, on, hits, misses, errors, not_stored: lost, mean_hit_ms: ms }) => {
+              const looked = hits + misses + errors;
+              const trouble = [errors && `${number(errors)} without an answer from Redis`, lost && `${number(lost)} could not be stored`].filter(Boolean).join(", ");
+              return {
+                key: layer,
+                cells: [
+                  <><strong>{LAYER[layer]?.name ?? layer}</strong><small>{LAYER[layer]?.what}</small></>,
+                  on ? number(looked) : <Tag key="off" sign="open">Switched off</Tag>,
+                  on && number(hits),
+                  on && looked > 0 && `${Math.round((hits / looked) * 100)}%`,
+                  ms !== null && `${number(ms)} ms`,
+                  trouble ? <Tag key="trouble" sign="crossed">{trouble}</Tag> : on && "None",
+                ],
+              };
+            })}
+          />
+        </>
       )}
     </section>
   );
@@ -145,6 +192,7 @@ export function Overview() {
     <>
       <Figures />
       <Service />
+      <Cache />
       <Texts />
     </>
   );

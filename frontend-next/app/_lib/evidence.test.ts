@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Citation, Evidence } from "../api.ts";
 import { authorities, caseName, readable, sectionOf, sourceLink, sourceName } from "./evidence.ts";
+import { plateOf } from "./plate.ts";
 
 const citation = (number: number, extra: Partial<Citation>): Citation => ({
   number, kind: "statute", label: "", text: "", anchor: null, quote: "", page: null, source: "", url: null, file: null, issued_on: null, retrieved_on: null, licence: "", ...extra,
@@ -22,7 +23,29 @@ test("names of cases are written in ordinary letters", () => {
     ["BHANWAR SINGH & ORS. versus CBI", "Bhanwar Singh & Ors. v. CBI"],
     ["SMT. MARY D'SOUZA versus B.S.N.L. LTD.", "Smt. Mary D'Souza v. B.S.N.L. Ltd."],
     ["Joseph Shine v. Union of India", "Joseph Shine v. Union of India"],
+    // The Delhi High Court: the number of the case comes first, and some judgments have no title at all.
+    ["CRL.M.C./7811/2025 of SHARMA WELDING STORE & ORS. Vs FORTUNE WELD", "Sharma Welding Store & Ors. v. Fortune Weld"],
+    ["W.P.(CRL)/213/2024 of MR. ROHIT SHARMA Vs THE STATE NCT OF DELHI  & ANR.", "Mr. Rohit Sharma v. The State NCT of Delhi & Anr."],
+    ["BAIL APPLN./184/2024 of NEERAJ KUAMR ALIAS RAHUL Vs STATE GNCT OF DELHI", "Neeraj Kuamr alias Rahul v. State GNCT of Delhi"],
+    ["DLHC010000312025_1_2025-08-19", "Case without a title, DLHC010000312025"],
   ]) assert.equal(caseName(printed), name);
+});
+
+test("a judgment of the High Court has its number once, and is not taken for one of the Supreme Court", () => {
+  const cited = citation(1, {
+    kind: "judgment", source: "High Court of Delhi (via the AWS Open Data registry)", issued_on: "2025-11-06",
+    label: "SHARMA WELDING STORE & ORS. v. FORTUNE WELD, CRL.M.C./7811/2025, High Court of Delhi, para 18",
+    text: "SHARMA WELDING STORE & ORS. v. FORTUNE WELD, CRL.M.C./7811/2025 (High Court of Delhi, 6 November 2025), para 18",
+  });
+  const passage = item("hc:7_26:DLHC010863282025_1_2025-11-06:p18", "CRL.M.C./7811/2025 of SHARMA WELDING STORE & ORS. Vs FORTUNE WELD", { status: "judgment", citation: 1 });
+  const [shown] = authorities({ citations: [cited], evidence: [passage] });
+  assert.equal(shown.title, "Sharma Welding Store & Ors. v. Fortune Weld");
+  assert.equal(shown.from, "High Court of Delhi, 6 November 2025");
+  assert.equal(shown.reference, "CRL.M.C./7811/2025 (High Court of Delhi, 6 November 2025), para 18");
+  assert.equal(plateOf(shown).small, "High Ct");
+  const [named] = authorities({ citations: [cited], evidence: [] });
+  assert.equal(named.title, "Sharma Welding Store & Ors. v. Fortune Weld");
+  assert.equal(plateOf(named).small, "High Ct");
 });
 
 test("anchors name a section only for the six codes", () => {

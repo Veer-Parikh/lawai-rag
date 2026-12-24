@@ -7,6 +7,7 @@ import { deleteEntry, type MatterEntry, type SavedAnswer, updateEntryNote } from
 import { longDate, shortDate } from "../../../_lib/dates";
 import { authorities, type Found } from "../../../_lib/evidence";
 import { talk, useAsk } from "../../../_lib/conversation";
+import { PLAIN, scopeWords } from "../../../_lib/filters";
 import { say } from "../../../_lib/say";
 import { type Sign, statusLabel, type Verdict, verdict } from "../../../_lib/status";
 import { Tag } from "../../../_components/basics";
@@ -98,6 +99,8 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
   const place = useRef<HTMLLIElement>(null);
   const { label, sign, names } = useMemo(() => summary(entry.answer), [entry.answer]);
   const open = opened || printing;
+  const asked = { ...PLAIN, ...entry.answer.found?.asked };
+  const limits = scopeWords(asked);
   const panel = `result-${entry.id}`;
 
   useEffect(() => {
@@ -115,7 +118,7 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
   };
   const askAgain = () => {
     talk.begin();
-    ask({ question: entry.question, scope: "all", asOf: entry.as_of }, true);
+    ask({ question: entry.question, ...asked, asOf: entry.as_of }, true);
     router.push("/ask");
   };
 
@@ -140,7 +143,7 @@ export function SavedResult({ number, entry, startOpen, printing, onChange }: Pr
         <div id={panel} className={styles.panel}>
           <div className={styles.then}>
             <p>
-              Saved on {longDate(entry.created_at)}{entry.as_of && `, for the law as on ${longDate(entry.as_of)}`}. Texts and statuses are as they were that day and are not updated.
+              Saved on {longDate(entry.created_at)}{entry.as_of && `, for the law as on ${longDate(entry.as_of)}`}. Texts and statuses are as they were that day and are not updated.{limits && ` The search was limited: ${limits.replace(/^Only/, "only")}.`}
             </p>
             <div className="actions no-print">
               <button type="button" className="link" onClick={askAgain}>Ask again now</button>

@@ -60,6 +60,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | `BL_CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of allowed origins |
 | `BL_FLAGS__<AREA>__<FLAG>` | see `core/flags.py` | One switch per technique for ablations, e.g. `BL_FLAGS__RETRIEVAL__RERANK=never`, `BL_FLAGS__LLM__PROVIDER=stub` |
 | `NEXT_PUBLIC_API_URL` (frontend, `.env.local`) | `http://localhost:8000` | API base URL |
+| `NEXT_PUBLIC_JAEGER_URL` (frontend, `.env.local`) | `http://localhost:16686` | Where an administrator opens the trace of a question |
 
 ## Stores
 

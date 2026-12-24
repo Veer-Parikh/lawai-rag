@@ -62,6 +62,7 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
   Below that a bar with a menu.
 - **Ask** is a conversation in the middle and the sources beside it. On narrower screens the sources stand under their answer.
 - **Planes** have radius 0, controls are fully round. Shadows only under what floats (dialog, menu, tooltip).
+- **A long text** has a bar that stays at the top, with the name of the case and a way to a paragraph.
 - The composer is docked at the bottom of the window. A new question goes to the top of it, so that its answer is read from the start.
 
 ## Parts
@@ -70,7 +71,10 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
 | --- | --- | --- |
 | Plate | `Plate.tsx` | A section as a sign: number, Act, state. Small in lists, large beside an answer |
 | Façade | `Facade.tsx` | All sections of an Act. Pointer and arrow keys find an opening. The table under it says the same in words |
-| Composer | `Composer.tsx` | The question, where to search, and on which day |
+| Composer | `Composer.tsx` | The question, where to search, and on which day. What limits the search stands under it as chips that can be taken off |
+| Filters | `Filters.tsx` | A dialog with the limits that fit the place that is searched, and no others |
+| How this was found | `ask/HowFound.tsx` | Closed until asked for: how the question was read, times, and the place of each passage in each search |
+| Judgment | `judgment/[id]/JudgmentView.tsx` | The case on a blue wall, its particulars beside it, the text with its numbers in the margin. The paragraph that was meant has a blue edge |
 | Sources | `Sources.tsx` | Numbered as in the answer: quote, state, reference, link to the page |
 | Spread, Redline | `Spread.tsx`, `Redline.tsx` | Two texts side by side, or as one with the changes in it |
 | NotAvailable | `basics.tsx` | What the design has and the service does not serve yet, and what to do meanwhile |

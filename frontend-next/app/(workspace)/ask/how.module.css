@@ -11,7 +11,12 @@
 .times td { padding: 4px 0; font-variant-numeric: tabular-nums; }
 .times td:last-child { width: 86px; text-align: right; white-space: nowrap; }
 .times span { display: block; height: 10px; background: var(--blue); }
-.howBody :global(.table) { --cell: 6px; margin-top: 8px; font-size: 14.5px; }
+.trace { margin-top: 10px; }
+.howBody :global(.table) { --cell: 6px; margin-top: 8px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.howBody tbody th { padding: 6px 20px 6px 0; border-bottom: 1px solid var(--rule); font-weight: 400; white-space: normal; }
+.howBody .times th { padding: 4px 16px 4px 0; border: 0; }
+.howBody :global(.end) { white-space: nowrap; }
+.others { margin-top: 14px; }
 
 @media (max-width: 720px) {
   .howBody { padding: 16px; }

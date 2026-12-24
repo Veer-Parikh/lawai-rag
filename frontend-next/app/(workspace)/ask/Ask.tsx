@@ -3,7 +3,8 @@
 import { X } from "@phosphor-icons/react/dist/ssr";
 import { useEffect, useRef } from "react";
 import type { SearchResponse } from "../../api";
-import { lastUseful, type Question, talk, type Turn, useAsk, useTalk } from "../../_lib/conversation";
+import { lastUseful, talk, type Turn, useAsk, useTalk } from "../../_lib/conversation";
+import { PLAIN, type Question } from "../../_lib/filters";
 import { nextQuestions } from "../../_lib/follow-up";
 import { useMedia } from "../../_lib/media";
 import { verdict } from "../../_lib/status";
@@ -36,7 +37,7 @@ function Start() {
         {EXAMPLES.map(([kind, question]) => (
           <div key={kind}>
             <dt>{kind}</dt>
-            <dd><button type="button" onClick={() => ask({ question, scope: "all", asOf: null })}>{question}</button></dd>
+            <dd><button type="button" onClick={() => ask({ question, ...PLAIN })}>{question}</button></dd>
           </div>
         ))}
       </dl>

@@ -1,0 +1,15 @@
+.form { display: grid; gap: 24px; }
+.form legend { margin-bottom: 8px; }
+.choices { margin: 0 -4px; }
+.acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 20px; margin-top: 8px; }
+.acts label, .courts label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; line-height: 1.3; cursor: pointer; }
+.acts label { align-items: start; }
+.acts input { margin-top: 1px; }
+.courts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 20px; }
+.courts label { align-items: start; }
+.courts input { margin-top: 1px; }
+.courts small { display: block; color: var(--ink-2); font-size: 14.5px; }
+.years { display: flex; align-items: center; gap: 12px; }
+.years input { width: 110px; font-variant-numeric: tabular-nums; }
+.years ~ :global(.field-error) { margin-top: 7px; }
+.options { max-height: 240px; border: 1.5px solid var(--rule); }

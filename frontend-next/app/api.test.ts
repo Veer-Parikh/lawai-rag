@@ -83,10 +83,23 @@ test("an answer that is no JSON is an error, never an empty result", async () =>
   assert.match((await failure(fetchActs())).message, /cannot read/);
 });
 
+const TRACE = "0af7651916cd43dd8448eb211c80319c";
+
+test("a search tells the service the name of its trace, so that the page can open it", async () => {
+  let sent = new Headers();
+  globalThis.fetch = (async (_: string, init: RequestInit) => {
+    sent = new Headers(init.headers);
+    return Response.json({});
+  }) as typeof fetch;
+  await search({ query: "theft" }, TRACE);
+  assert.equal(sent.get("traceparent"), `00-${TRACE}-8448eb211c80319c-01`);
+  assert.equal(sent.get("content-type"), "application/json");
+});
+
 test("a stopped question stays a stop", async () => {
   const stop = new AbortController();
   globalThis.fetch = ((_: string, init: RequestInit) => new Promise((_done, fail) => init.signal!.addEventListener("abort", () => fail(init.signal!.reason)))) as typeof fetch;
-  const asked = search({ query: "theft" }, stop.signal).then(() => null, (problem) => problem);
+  const asked = search({ query: "theft" }, TRACE, stop.signal).then(() => null, (problem) => problem);
   stop.abort();
   assert.ok(!((await asked) instanceof ApiError));
 });

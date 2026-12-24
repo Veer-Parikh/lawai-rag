@@ -68,3 +68,14 @@ test("an unknown status keeps its own name and does not look like a known one", 
   assert.equal(isWithdrawn("repealed"), true);
   assert.equal(isWithdrawn("undated"), false);
 });
+
+test("a result of a limited search says so for good, in the memo and when it is asked again", () => {
+  const asked = { scope: "judgments", narrow: { court: "delhi", from: 2023 } } as const;
+  const low = result({ gate: { tier: "LOW", reasons: ["Nothing found is relevant enough."], top_score: 0 } });
+  const saved = toSavedAnswer(low, asked);
+  assert.equal(saved.answer, "Limited search: only judgments, Delhi High Court, from 2023.\n\nNothing found is relevant enough.");
+  assert.deepEqual(saved.found?.asked, asked);
+  assert.deepEqual(saved.citation_warnings, []); // the memo reads a warning as "partly supported"
+  assert.equal(toSavedAnswer(low).answer, "Nothing found is relevant enough.");
+  assert.equal(toSavedAnswer(low).found?.asked, undefined);
+});

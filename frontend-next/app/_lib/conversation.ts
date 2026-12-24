@@ -2,29 +2,18 @@
 // tab is closed. Nothing about a question is written to an address, to storage or to a log (rule R5).
 
 import { useSyncExternalStore } from "react";
-import { search, type SearchFilters, type SearchResponse } from "../api";
+import { search, type SearchResponse } from "../api";
 import { randomId } from "./compat";
 import { useHealth } from "./data";
-import { longDate } from "./dates";
+import { keepFor, PLAIN, type Question, toFilters } from "./filters";
 import { complete } from "./follow-up";
-
-export const SCOPES = {
-  all: { label: "Everything", what: "everything", filters: {} },
-  acts: { label: "Acts", what: "the Acts", filters: { tiers: ["t0", "t1"] } },
-  judgments: { label: "Judgments", what: "judgments", filters: { tiers: ["t3", "t4"] } },
-  reports: { label: "Reports", what: "reports and handbooks", filters: { tiers: ["t2"] } },
-} as const satisfies Record<string, { label: string; what: string; filters: SearchFilters }>;
-
-export type Scope = keyof typeof SCOPES;
-export type Question = { question: string; scope: Scope; asOf: string | null };
-
-/** "Only judgments, law as on 1 January 2020", or nothing when that is how every question starts. */
-export const scopeWords = ({ scope, asOf }: Question) => [scope !== "all" && `Only ${SCOPES[scope].what}`, asOf && `Law as on ${longDate(asOf)}`].filter(Boolean).join(", ");
 
 export type Turn = Question & {
   id: string;
   /** What was sent, when the question leaned on the one before and was completed here. */
   sent: string;
+  /** The name of its trace in Jaeger; a new one each time it is asked. */
+  trace: string;
   state: "asking" | "answered" | "failed" | "stopped";
   result: SearchResponse | null;
   error: unknown;
@@ -42,7 +31,7 @@ type State = {
   shown: { turn: string; source: number | null } | null;
 };
 
-const EMPTY: Question = { question: "", scope: "all", asOf: null };
+const EMPTY: Question = { question: "", ...PLAIN };
 const START: State = { conversations: [], open: null, draft: EMPTY, shown: null };
 
 let state = START;
@@ -66,8 +55,8 @@ async function send(id: string, turn: Turn, fresh: boolean) {
   const request = new AbortController();
   running.set(turn.id, request);
   try {
-    const filters = { ...SCOPES[turn.scope].filters, ...(turn.asOf ? { as_of: turn.asOf } : {}) } as SearchFilters;
-    const result = await search({ query: turn.sent, filters, session_id: id, ...(fresh ? { fresh } : {}) }, request.signal);
+    // `debug` adds what each search found on its own, for "How this was found".
+    const result = await search({ query: turn.sent, filters: toFilters(turn), session_id: id, debug: true, ...(fresh ? { fresh } : {}) }, turn.trace, request.signal);
     update(id, turn.id, { state: "answered", result });
   } catch (error) {
     update(id, turn.id, request.signal.aborted ? { state: "stopped" } : { state: "failed", error });
@@ -76,7 +65,10 @@ async function send(id: string, turn: Turn, fresh: boolean) {
 }
 
 export const talk = {
-  edit: (patch: Partial<Question>) => set({ draft: { ...state.draft, ...patch } }),
+  edit(patch: Partial<Question>) {
+    const draft = { ...state.draft, ...patch };
+    set({ draft: { ...draft, narrow: keepFor(draft.scope, draft.narrow) } });
+  },
 
   /** `completes`: the service has no language model, so questions that lean on the one before are completed here. */
   ask(patch: Partial<Question>, { completes = false, inNew = false } = {}) {
@@ -86,7 +78,7 @@ export const talk = {
     const open = inNew ? null : current();
     if (open?.turns.some((turn) => turn.state === "asking")) return;
     const before = lastUseful(open?.turns ?? []);
-    const turn: Turn = { ...draft, question, id: randomId(), sent: (completes && complete(question, before)) || question, state: "asking", result: null, error: null };
+    const turn: Turn = { ...draft, question, id: randomId(), sent: (completes && complete(question, before)) || question, trace: randomId(), state: "asking", result: null, error: null };
     const id = open?.id ?? randomId();
     set({
       conversations: open ? state.conversations : [{ id, turns: [] }, ...state.conversations],
@@ -103,7 +95,7 @@ export const talk = {
     const open = current();
     const old = open?.turns.find((turn) => turn.id === id);
     if (!open || !old || running.has(id)) return;
-    const turn: Turn = { ...old, ...patch, state: "asking", result: null, error: null };
+    const turn: Turn = { ...old, ...patch, trace: randomId(), state: "asking", result: null, error: null };
     update(open.id, id, turn);
     set({ shown: { turn: id, source: null } });
     void send(open.id, turn, fresh);
@@ -111,7 +103,7 @@ export const talk = {
 
   stop: () => current()?.turns.forEach((turn) => running.get(turn.id)?.abort()),
 
-  /** A new conversation: "it" and "that section" start over. The others stay in the list. */
+  /** A new conversation: "it" and "that section" start over, and so do the limits. The others stay in the list. */
   begin: () => set({ open: null, draft: { ...EMPTY, scope: state.draft.scope }, shown: null }),
   show(id: string) {
     const last = state.conversations.find((item) => item.id === id)?.turns.at(-1);

@@ -8,6 +8,7 @@ import { ACT, domainOf } from "../_lib/acts";
 import { useSectionIndex } from "../_lib/data";
 import { longDate, shortDate } from "../_lib/dates";
 import { authorities, type Authority, type Found, readable, sourceLink, sourceName } from "../_lib/evidence";
+import { judgmentHref, pointAt } from "../_lib/judgment";
 import { plateOf } from "../_lib/plate";
 import { excerpt, locateQuote } from "../_lib/quote";
 import { refKey, sectionHref, type SectionRef } from "../_lib/sections";
@@ -63,13 +64,13 @@ function Origin({ citation }: { citation: Citation }) {
   const link = sourceLink(citation);
   const from = `${sourceName(source)}${page ? `, page ${page}` : ""}${retrieved ? `. Our copy is from ${shortDate(retrieved)}` : ""}.`;
   if (!file) return <p>{from} {link && <a href={link} target="_blank" rel="noreferrer">{/\.pdf/i.test(link) ? "Open the official PDF" : "Open the source"}</a>}</p>;
-  // A judgment is a file inside the archive of a whole year, so its link must not look like a link to the judgment.
+  // A judgment is a file inside a large archive, so its link must not look like a link to the judgment.
   return (
     <>
       <p>{from}</p>
       <details>
         <summary>Where to find the judgment</summary>
-        <p>It is the file <span className="mono">{file}</span> in a yearly archive of the AWS Open Data registry.{link && <> <a href={link} rel="noreferrer">Download the archive</a> (all judgments of that year).</>}</p>
+        <p>It is the file <span className="mono">{file}</span> in an archive of the AWS Open Data registry.{link && <> <a href={link} rel="noreferrer">Download the archive</a>, a large file with many judgments of that year.</>}</p>
       </details>
     </>
   );
@@ -77,6 +78,8 @@ function Origin({ citation }: { citation: Citation }) {
 
 /** What has to be known about a source, and what can be done with it. */
 function About({ authority: { item, citation, ref, kind, reference } }: { authority: Authority }) {
+  const anchor = item?.anchor ?? citation?.anchor ?? "";
+  const judgment = judgmentHref(anchor);
   return (
     <div className={styles.about}>
       {kind !== "statute" && reference && <p>{reference}</p>}
@@ -85,6 +88,7 @@ function About({ authority: { item, citation, ref, kind, reference } }: { author
       {item?.notes.map((note) => <p key={note}>{readable(note)}</p>)}
       {citation && <Origin citation={citation} />}
       <div className="actions no-print">
+        {judgment && <Link className="link" href={judgment} onClick={() => pointAt(anchor, citation?.quote ?? "")}>Read the judgment</Link>}
         {citation && <CopyButton text={citation.text}>Copy the citation</CopyButton>}
         {ref && <Link className="link" href={sectionHref(ref)}>{ACT[ref.code].era === "old" ? "Its history, and what replaced it" : "Its history, and what it replaced"}</Link>}
       </div>

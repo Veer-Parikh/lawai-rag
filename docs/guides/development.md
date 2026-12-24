@@ -28,7 +28,7 @@ Nothing is required to start the API. For a stable login across restarts set `BL
 (`python -c "import secrets; print(secrets.token_hex(32))"`); for the admin UI set
 `BL_AUTH__ADMIN_PASSWORD`; for LLM features set `BL_GEMINI__API_KEY` (free tier, see the
 [revamp spec](../superpowers/specs/2026-12-21-rag-learning-revamp-design.md) for its limits).
-The frontend reads `NEXT_PUBLIC_API_URL` from `frontend-next/.env.local`.
+The frontend reads `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_JAEGER_URL` from `frontend-next/.env.local`; both have a default for this machine.
 
 ## Run
 

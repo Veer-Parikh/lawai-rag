@@ -41,7 +41,7 @@ export const readable = (text: string) => text.replace(/\b\d{4}-\d{2}-\d{2}\b/g,
 
 const SMALL = new Set("a alias an and as at by etc for from in of on or the through thr to with".split(" "));
 const TITLES = new Set("ANR DR JT LRS LTD MR MRS MS ORS PVT RS SH SHRI SK SMT ST".split(" "));
-const ACRONYMS = new Set("AIIMS CBI CID CPI DIG ED FCI GAIL GNCTD IAS IB IOCL IPS ITO LIC NABARD NIA ONGC SAIL SBI SEBI SFIO UCO UGC UOI UPSC UT".split(" "));
+const ACRONYMS = new Set("AIIMS CBI CID CPI DIG ED FCI GAIL GNCTD IAS IB IOCL IPS ITO LIC NABARD NIA ONGC SAIL SBI SEBI SFIO SHO UCO UGC UOI UPSC UT".split(" "));
 
 function word(raw: string, first: boolean): string {
   if (/^(?:\p{L}\.)+\p{L}?$/u.test(raw)) return raw;
@@ -53,9 +53,17 @@ function word(raw: string, first: boolean): string {
   return raw.toLowerCase().replace(/^\p{L}|(?<=^\p{L}['’])\p{L}/gu, (letter) => letter.toUpperCase());
 }
 
+/** "CRL.M.C./7811/2025": High Courts call a case by its number, and their titles begin with it. */
+const CASE_NUMBER = String.raw`\S[^,]*?\/\d+\/\d{4}`;
+const NUMBERED = new RegExp(`^${CASE_NUMBER} of (?=\\S)`);
+/** Where the report or the number of a case begins, after its name. */
+const REPORTED = new RegExp(`,\\s+(?=\\[\\d{4}\\]|${CASE_NUMBER}(?:\\s\\(|,|$))`);
+
 /** The reports print names in capitals; a page that lists ten of them is easier to read in ordinary letters. */
 export function caseName(title: string): string {
-  const name = title.replace(/\s+/g, " ").trim().replace(/\s+(?:versus|v\.|vs\.?)$/i, "").replace(/\s+(?:versus|vs\.?)\s+/i, " v. ");
+  const file = /^([A-Z]{4}\d{12})_/.exec(title);
+  if (file) return `Case without a title, ${file[1]}`;
+  const name = title.replace(NUMBERED, "").replace(/\s+/g, " ").trim().replace(/\s+(?:versus|v\.|vs\.?)$/i, "").replace(/\s+(?:versus|vs\.?)\s+/i, " v. ");
   if (/\p{Ll}/u.test(name.replace(/\sv\.\s/, ""))) return name;
   return name
     .split(" v. ")
@@ -68,7 +76,7 @@ export function caseName(title: string): string {
 /** The text of a citation without the name that already stands above it. */
 function referenceOf(citation: Citation | null, name: string): string {
   if (!citation) return "";
-  const report = /,\s+(?=\[\d{4}\])/.exec(citation.text);
+  const report = REPORTED.exec(citation.text);
   if (report) return citation.text.slice(report.index + report[0].length);
   return citation.text.startsWith(name) ? citation.text.slice(name.length).replace(/^[\s,.]+/, "") : citation.text;
 }
@@ -95,7 +103,7 @@ function describe(citation: Citation | null, item: Evidence | null, headings: (r
   }
   // Named in a statement, without a passage of its own: the repealing section, the notification, the mapping table.
   const judgment = citation?.kind === "judgment";
-  const name = judgment ? caseName(title.split(/,\s+(?=\[\d{4}\])/)[0]) : title;
+  const name = judgment ? caseName(title.split(REPORTED)[0]) : title;
   return { kind: "reference", from: "", section: "", title: name, label: name, reference: referenceOf(citation, title), ref };
 }
 

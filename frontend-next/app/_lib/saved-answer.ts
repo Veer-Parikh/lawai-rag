@@ -1,6 +1,7 @@
 // A search result in the form that a matter keeps. src/bharat_law/workspace/memo.py writes the memo from these fields.
 
 import type { SavedAnswer, SearchResponse } from "../api.ts";
+import { PLAIN, type Question, scopeWords } from "./filters.ts";
 import { verdict } from "./status.ts";
 
 /** The service refuses an answer above 200,000 bytes; the text of a whole schedule is the only thing that comes near. */
@@ -25,11 +26,13 @@ function titleParts(title: string): { act: string; section: string } {
   return { act, section: section.replace(/^Section\s+/, "") };
 }
 
-export function toSavedAnswer(result: SearchResponse): SavedAnswer {
+/** `asked` says where it was searched: "not enough evidence" means little without that. The law's date is kept with the question. */
+export function toSavedAnswer(result: SearchResponse, { scope, narrow }: Pick<Question, "scope" | "narrow"> = PLAIN): SavedAnswer {
+  const limits = scopeWords({ scope, narrow, asOf: null });
   const relied = verdict(result).state !== "abstained";
   const url = (number: number | null) => result.citations.find((citation) => citation.number === number)?.url ?? null;
   return {
-    answer: written(result),
+    answer: `${limits && `Limited search: ${limits.replace(/^Only/, "only")}.\n\n`}${written(result)}`,
     confidence_tier: result.gate.tier,
     // Citations are taken from the evidence itself, so each one has its source.
     citations: relied
@@ -50,6 +53,7 @@ export function toSavedAnswer(result: SearchResponse): SavedAnswer {
     }),
     citation_warnings: [...new Set([...(relied ? result.gate.reasons : []), ...result.warnings])],
     found: {
+      ...(limits && { asked: { scope, narrow } }),
       route: result.route,
       answer: result.answer,
       gate: result.gate,

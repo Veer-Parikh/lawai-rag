@@ -10,6 +10,7 @@ import { useAsk } from "../_lib/conversation";
 import { useActs, useChanges, useCrosswalk, useMatters } from "../_lib/data";
 import { longDate, shortDate } from "../_lib/dates";
 import { facadeOf } from "../_lib/facade";
+import { PLAIN } from "../_lib/filters";
 import { listSections } from "../_lib/sections";
 import { Loading, Problem } from "../_components/basics";
 import { ChangeLine } from "../_components/ChangeLine";
@@ -98,7 +99,7 @@ export function Home() {
           <div className={styles.composer}><Composer first inNew placeholder="A section, a change, a case or the facts" onAsk={() => router.push("/ask")} /></div>
           <ul className={styles.examples} aria-label="Examples">
             {EXAMPLES.map((question) => (
-              <li key={question}><button type="button" onClick={() => { ask({ question, scope: "all", asOf: null }, true); router.push("/ask"); }}>{question}</button></li>
+              <li key={question}><button type="button" onClick={() => { ask({ question, ...PLAIN }, true); router.push("/ask"); }}>{question}</button></li>
             ))}
           </ul>
           <p className={styles.fine}>Research support, not legal advice. Check every authority against the official text before you rely on it.</p>

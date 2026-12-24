@@ -2,8 +2,12 @@
 // by hand. Only routes that the service serves are called here; what is missing is listed in _lib/unserved.ts.
 
 import { anySignal, randomId } from "./_lib/compat.ts";
+import type { Question } from "./_lib/filters.ts";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+
+/** Where Jaeger shows the traces of the service. */
+export const JAEGER_URL = (process.env.NEXT_PUBLIC_JAEGER_URL ?? "http://localhost:16686").replace(/\/+$/, "");
 
 const SESSION_KEY = "lawai.session";
 const DEVICE_KEY = "lawai.device";
@@ -401,7 +405,43 @@ export type SearchResponse = {
   corpus_version: string;
 };
 
-export const search = (body: SearchRequest, signal?: AbortSignal) => request<SearchResponse>("/search", { ...json("POST", body), signal });
+/** `trace` is the name under which the service records the steps of this search: 32 hexadecimal digits (W3C Trace Context). */
+export const search = (body: SearchRequest, trace: string, signal?: AbortSignal) =>
+  request<SearchResponse>("/search", { ...json("POST", body), headers: { traceparent: `00-${trace}-${trace.slice(-16)}-01` }, signal });
+
+// ── Judgments ────────────────────────────────────────────────────────────────
+
+export type JudgmentPassage = {
+  /** After the name of the judgment: "p12", or "pg3" for a page without a numbered paragraph yet. */
+  anchor: string;
+  paragraph: number | null;
+  /** Of the PDF. */
+  page: number;
+  /** Written by the editors of the law report, not by the court. */
+  headnote: boolean;
+  /** With the lines of the PDF. */
+  text: string;
+};
+
+export type Judgment = {
+  doc_id: string;
+  title: string;
+  court: string | null;
+  citation: string | null;
+  case_id: string | null;
+  decided_on: string | null;
+  judge: string | null;
+  cited_sections: string[];
+  source: string;
+  url: string;
+  /** The PDF inside the archive at `url`. */
+  file: string | null;
+  licence: string;
+  retrieved_on: string;
+  passages: JudgmentPassage[];
+};
+
+export const fetchJudgment = (docId: string) => request<Judgment>(`/judgments/${id(docId)}`);
 
 // ── Changes ──────────────────────────────────────────────────────────────────
 
@@ -439,7 +479,10 @@ export type SavedAnswer = {
   }[];
   citation_warnings: string[];
   /** The result as it was when it was saved, for showing it again. Entries of the old workspace do not have it. */
-  found?: Pick<SearchResponse, "route" | "answer" | "gate" | "evidence" | "citations" | "warnings">;
+  found?: Pick<SearchResponse, "route" | "answer" | "gate" | "evidence" | "citations" | "warnings"> & {
+    /** Where it was searched, if not everywhere. */
+    asked?: Pick<Question, "scope" | "narrow">;
+  };
 };
 
 export type MatterEntry = {
@@ -498,6 +541,22 @@ export type CatalogResult = { code: string; status: "built" | "skipped" | "faile
 
 export const fetchCatalogBuild = () => request<{ job: Job<CatalogResult[]> | null }>("/admin/catalog/build");
 export const startCatalogBuild = () => request<Job<CatalogResult[]>>("/admin/catalog/build", json("POST", { codes: null }));
+
+export type CacheLayer = {
+  layer: string;
+  /** Off when a setting of the service switches it off. */
+  on: boolean;
+  hits: number;
+  misses: number;
+  errors: number;
+  not_stored: number;
+  mean_hit_ms: number | null;
+};
+
+/** The counters start at zero with the service. */
+export type CacheFigures = { since: string; ttl_s: number; vector_ttl_s: number; layers: CacheLayer[] };
+
+export const fetchCacheFigures = () => request<CacheFigures>("/admin/cache");
 
 export type WatchedSource = {
   source_id: string;
