@@ -1,4 +1,4 @@
-"""Request and response of POST /search."""
+"""Request and response of POST /search. The chat uses both (schemas/chat.py)."""
 from __future__ import annotations
 
 from datetime import date
@@ -11,13 +11,16 @@ from bharat_law.query.types import MAX_QUESTION, QueryPlan
 from bharat_law.retrieval.types import Answer, Candidate, Citation, Evidence, SearchFilters
 
 
-class SearchRequest(BaseModel):
+class Question(BaseModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION)]
     filters: SearchFilters = SearchFilters()
     # Chosen by the client, new for each conversation. Random and long, because whoever knows it can ask about its questions.
     session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")] | None = None
+    fresh: bool = False  # search and write again instead of using what is stored, and replace it
+
+
+class SearchRequest(Question):
     debug: bool = False  # also return the separate dense and BM25 lists
-    fresh: bool = False  # search again instead of using a stored result, and replace it
 
 
 class GateModel(BaseModel):

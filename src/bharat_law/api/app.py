@@ -13,12 +13,13 @@ from fastapi import Depends, FastAPI
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from bharat_law import __version__
-from bharat_law.api.deps import crosswalk_store
+from bharat_law.api.deps import crosswalk_store, make_answerer
 from bharat_law.api.middleware import enforce_default_limit, register_middleware
 from bharat_law.api.routers import (
     admin_legal,
     auth,
     changes,
+    chat,
     documents,
     health,
     legal,
@@ -31,7 +32,7 @@ from bharat_law.core.clients import close_clients, open_clients
 from bharat_law.core.config import Settings, config_hash, get_settings
 from bharat_law.core.logging import configure_logging, get_logger
 from bharat_law.core.tracing import redact_url_attributes, setup_tracing
-from bharat_law.generation.llm import make_llm
+from bharat_law.generation.llm import LazyLLM, make_llm
 from bharat_law.query.plan import Planner
 from bharat_law.retrieval.orchestrator import Retriever
 
@@ -50,7 +51,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         retriever = app.state.retriever = Retriever(app.state.clients.qdrant, settings, vectors=caches.vectors,
                                                     crosswalk=lambda: crosswalk_store(settings).all(),
                                                     crosswalk_state=lambda: crosswalk_store(settings).state())
-        app.state.planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: make_llm(settings, purpose="api"))
+        llm = app.state.llm = LazyLLM(lambda: make_llm(settings, purpose="api"))  # one for rewriting and answering: it counts the calls
+        app.state.planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: llm)
+        make_answerer(app)  # a wrong setting stops the start, not the first question
         watch = (asyncio.create_task(changes.periodic_watch(settings))
                  if settings.sources.watch_interval_hours > 0 else None)
         logger.info("Bharat Law API %s ready (config %s)", __version__, config_hash(settings))
@@ -77,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(metrics.router, tags=["Observability"])
     app.include_router(auth.router, tags=["Auth"])
     app.include_router(search.router, tags=["Search"])
+    app.include_router(chat.router, tags=["Answers"])
     app.include_router(legal.router, tags=["Legal reference"])
     app.include_router(documents.router, tags=["Documents"])
     app.include_router(matters.router, tags=["Matters"])
