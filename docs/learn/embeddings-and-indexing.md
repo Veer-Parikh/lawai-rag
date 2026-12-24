@@ -61,14 +61,15 @@ Phase 4 joins the two result lists. Phase 2 only makes sure both exist on every 
 ## HNSW: finding neighbours without looking at everything
 
 Comparing a query with every vector is exact and slow. **HNSW** is a graph in which each point links to some near neighbours
-(`m`, here 16). A search walks along the links towards the query. `ef_construct` (128) is how carefully links are chosen
-while building; `ef` is how widely a search looks. More of each means better recall and more time or memory. Phase 3 measures it.
+(`m`, here 32). A search walks along the links towards the query. `ef_construct` (256) is how carefully links are chosen
+while building; `ef` (256) is how widely a search looks. More of each means better recall and more time or memory. We measured how
+much: [near neighbours](ann.md). What a search compares are not the vectors themselves but [small copies](quantization.md).
 
 Two choices in `create_collection`:
 
 - **Defer the graph.** `indexing_threshold=0` turns building off during the bulk load, and `enable_indexing` turns it on
   once at the end. Otherwise Qdrant builds graphs for small segments, then throws them away when it merges them.
-  This is done for a new collection only. When every point of the live one was written again on 2026-12-23 (a new BM25 text), Qdrant kept
+  The same happens when a run writes more than 50,000 points into the live collection. Before that rule, on 2026-12-23, every point was written again (a new BM25 text): Qdrant kept
   seven of eight processor threads busy with such graphs and the run fell to 120 points/s. With the threshold set to 0 by hand it did 300 to 500, and one
   build at the end took 17 minutes. During that time a search finds everything, but compares more vectors one by one.
 - **Create payload indexes first.** Qdrant adds extra links for indexed fields, so a filtered search ("only the IPC")
@@ -97,7 +98,7 @@ Two choices in `create_collection`:
 | `BL_FLAGS__EMBEDDER__MODEL` | `bge-small-en-v1.5` | Another model needs a new corpus version |
 | `BL_EMBED__WORKERS` / `BL_EMBED__BATCH_SIZE` | 4 / 8 | Processes and texts per batch. Lower the workers to keep the laptop free |
 | `BL_INDEX__CORPUS_VERSION` | `v1` | Name of the collection: `chunks_v1` |
-| `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | 16 / 128 | Graph density and build effort |
+| `BL_INDEX__HNSW_M` / `BL_INDEX__HNSW_EF_CONSTRUCT` | 32 / 256 | Graph density and build effort |
 | `BL_INDEX__MAX_CHUNKS` | 3,000,000 | Hard cap on the corpus (rule R8) |
 
 ## What we saw

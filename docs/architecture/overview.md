@@ -36,6 +36,7 @@ The system is mid-revamp ([ADR-0004](../decisions/0004-library-based-revamp-src-
 | `retrieval/` | `qdrant_store.py`: collection schema, points, BM25 documents, alias. `orchestrator.py` (`Retriever.retrieve`) runs `search.py`, `fusion.py`, `rerank.py`, `law_places.py`, `evidence.py`, `trim.py`, `gate.py` and `references.py` (citations); `filters.py` holds the legal-date conditions. |
 | `cache/` | `search.py` (`CachedSearch.find`: plan, look for a stored result, search, store) on top of `results.py`, `semantic.py` (vector index of Redis), `embedding.py` (vectors of questions) and `store.py` (the only code that talks to Redis); `keys.py` says what must be the same for a hit. |
 | `benchmarks/` | `cache.py` and `cache_pairs.yaml`: hit times and wrong hits. `smoke.py` and `smoke_queries.yaml`: 86 questions against the live index; `concept_queries.yaml`: 48 in everyday words, half of them held out. |
+| `benchmarks/ann/` | The index study (Phase 3): recall, speed and memory of Qdrant configurations and FAISS families on our own vectors, built in a second, throwaway Qdrant. |
 | `workspace/` | Matters (saved answers per researcher) and Markdown memo export. |
 | `api/` | `create_app()` with a lifespan that sets up tracing and opens the clients; routers; HMAC auth; CORS, a slowapi default of 30/min on every route (health and metrics exempt) and a catch-all 500 middleware that logs the route, error type and stack frames but never the exception message (R5). |
 

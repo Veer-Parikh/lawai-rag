@@ -6,6 +6,7 @@ the same normalisation and options.
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -13,9 +14,12 @@ import numpy as np
 from qdrant_client import QdrantClient, models
 
 from bharat_law.core.config import Settings
+from bharat_law.core.logging import get_logger
 from bharat_law.ingest.embedder import model_spec
 from bharat_law.ingest.legal_text import bm25_text
 from bharat_law.ingest.models import Chunk
+
+logger = get_logger(__name__)
 
 DENSE = "dense"
 BM25 = "bm25"
@@ -25,6 +29,8 @@ _BM25_OPTIONS: dict[str, Any] = {"language": "english", "avg_len": 200.0}  # avg
 _KEYWORD_FIELDS = ("tier", "authority", "doc_type", "domain", "act_code", "section", "court", "kind", "cited_sections")
 _DEFERRED = 0  # indexing_threshold 0 = never build HNSW
 _INDEXING_THRESHOLD_KB = 10_000
+_BUILD_GRAPHS = models.OptimizersConfigDiff(indexing_threshold=_INDEXING_THRESHOLD_KB)
+_FLOAT_BYTES = 4
 
 
 def make_sync_client(settings: Settings) -> QdrantClient:
@@ -59,6 +65,36 @@ def payload_schema() -> dict[str, Any]:
     }
 
 
+def quantization_config(kind: str) -> Any | None:
+    """The small copy of the vectors that a search compares. It stays in memory; that is said, because by default it lies where the originals lie."""
+    memory = models.Memory.PINNED
+    match kind:
+        case "none":
+            return None
+        case "int8":
+            return models.ScalarQuantization(scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, quantile=0.99, memory=memory))
+        case "turbo4":
+            return models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig(bits=models.TurboQuantBitSize.BITS4, memory=memory))
+        case "binary":
+            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig(encoding=models.BinaryQuantizationEncoding.ONE_BIT, memory=memory))
+    raise ValueError(f"unknown quantization {kind!r}")
+
+
+def originals_memory(kind: str) -> models.Memory:
+    """With a small copy the originals are read only to put the best results in order; without one every search compares them."""
+    return models.Memory.CACHED if kind == "none" else models.Memory.COLD
+
+
+def search_params(settings: Settings) -> models.SearchParams:
+    """What to do with a quantized copy is always said: by default Qdrant uses one that is there, and rescores binary ones only."""
+    wanted = settings.retrieval
+    if settings.flags.index.quantization == "none":
+        quantized = models.QuantizationSearchParams(ignore=True)
+    else:
+        quantized = models.QuantizationSearchParams(rescore=wanted.rescore, oversampling=wanted.oversampling if wanted.rescore else None)
+    return models.SearchParams(hnsw_ef=wanted.hnsw_ef, quantization=quantized)
+
+
 def create_collection(client: QdrantClient, name: str, settings: Settings) -> None:
     """Create an empty collection with HNSW construction deferred.
 
@@ -69,14 +105,60 @@ def create_collection(client: QdrantClient, name: str, settings: Settings) -> No
     client.create_collection(
         name,
         vectors_config={DENSE: models.VectorParams(size=spec.dim, distance=models.Distance.COSINE,
-                                                   memory=models.Memory.COLD)},
+                                                   memory=originals_memory(settings.flags.index.quantization))},
         sparse_vectors_config={BM25: models.SparseVectorParams(modifier=models.Modifier.IDF)},
         hnsw_config=models.HnswConfigDiff(m=settings.index.hnsw_m, ef_construct=settings.index.hnsw_ef_construct),
+        quantization_config=quantization_config(settings.flags.index.quantization),
         optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_DEFERRED),
         payload=models.PayloadStorageParams(memory=models.Memory.COLD),
         metadata={"embedder": spec.name, "embedder_revision": spec.revision},
     )
     ensure_payload_indexes(client, name)
+
+
+def _plain(config: Any | None) -> Any:
+    """To compare what was sent with what comes back: Qdrant keeps numbers with 32 bits, and gRPC shows it (0.9900000095367432)."""
+    return config and json.loads(config.model_dump_json(exclude_none=True), parse_float=lambda text: float(np.float32(text)))
+
+
+def apply_index_config(client: QdrantClient, name: str, settings: Settings) -> bool:
+    """Bring graph, quantization and placement of an existing collection into line with the settings. Returns whether anything had to change.
+
+    Qdrant then rebuilds one segment after the other, is ``yellow`` until the last one is ready, and answers from the old ones meanwhile.
+    """
+    kind = settings.flags.index.quantization
+    graph, copy, originals = (settings.index.hnsw_m, settings.index.hnsw_ef_construct), quantization_config(kind), originals_memory(kind)
+    config = client.get_collection(name).config
+    vectors, there = config.params.vectors, config.quantization_config
+    assert isinstance(vectors, dict)  # ours have names
+    now = ((config.hnsw_config.m, config.hnsw_config.ef_construct), _plain(there), vectors[DENSE].memory)
+    if now == (graph, _plain(copy), originals):
+        return False
+    logger.warning("%s follows the settings now: graph %s, copy %s, originals %s; it was %s, %s, %s. Qdrant rebuilds its segments", name, graph, _plain(copy), originals, *now)
+    client.update_collection(name, hnsw_config=models.HnswConfigDiff(m=graph[0], ef_construct=graph[1]),
+                             quantization_config=copy or models.Disabled.DISABLED,  # left out, the old copy would stay
+                             vectors_config={DENSE: models.VectorParamsDiff(memory=originals)},
+                             optimizers_config=_BUILD_GRAPHS)  # in the same call: if building is off, the new segments get no graph
+    return True
+
+
+def index_state(info: models.CollectionInfo) -> str:
+    """Names the index that answers now. Another graph or copy finds other neighbours, and while Qdrant builds it (``yellow``) the old one still answers."""
+    config = info.config
+    return json.dumps([info.status.value, config.hnsw_config.m, config.hnsw_config.ef_construct, _plain(config.quantization_config)])
+
+
+def dense_in_graph(info: models.CollectionInfo, points: int) -> int:
+    """How many dense vectors are in a graph. Qdrant also counts the sparse ones (BM25), and those always have their index."""
+    return (info.indexed_vectors_count or 0) - points * len(info.config.params.sparse_vectors or ())
+
+
+def has_graph(info: models.CollectionInfo, points: int) -> bool:
+    """Whether only small segments are without one; Qdrant compares those completely. The status does not say it: ``green`` means that nothing is left to do."""
+    vectors = info.config.params.vectors
+    assert isinstance(vectors, dict)  # ours have names
+    small = _INDEXING_THRESHOLD_KB * 1024 // (vectors[DENSE].size * _FLOAT_BYTES)
+    return points - dense_in_graph(info, points) <= info.segments_count * small
 
 
 def ensure_payload_indexes(client: QdrantClient, name: str) -> None:
@@ -86,9 +168,14 @@ def ensure_payload_indexes(client: QdrantClient, name: str) -> None:
         client.create_payload_index(name, field, field_schema=schema, wait=position == len(fields))
 
 
+def defer_indexing(client: QdrantClient, name: str) -> None:
+    """Until `enable_indexing`: what arrives gets no graph, and a search compares all of it."""
+    client.update_collection(name, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_DEFERRED))
+
+
 def enable_indexing(client: QdrantClient, name: str) -> None:
-    client.update_collection(
-        name, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=_INDEXING_THRESHOLD_KB))
+    """Any change, also one that changes nothing, wakes a Qdrant that waits after a restart."""
+    client.update_collection(name, optimizers_config=_BUILD_GRAPHS)
 
 
 def embedder_id(settings: Settings) -> str:
@@ -105,11 +192,14 @@ def alias_target(client: QdrantClient, alias: str) -> str | None:
     return next((a.collection_name for a in client.get_aliases().aliases if a.alias_name == alias), None)
 
 
+def point_payload(chunk: Chunk) -> dict[str, Any]:
+    """No text: Qdrant finds chunk ids, SQLite holds what they say."""
+    return {**chunk.payload, "doc_id": chunk.doc_id, "parent_id": chunk.parent_id, "anchor": chunk.anchor,
+            "kind": chunk.kind, "chunker": chunk.chunker}
+
+
 def to_point(chunk: Chunk, vector: np.ndarray) -> models.PointStruct:
-    """No text in the payload: Qdrant finds chunk ids, SQLite holds what they say."""
-    payload = {**chunk.payload, "doc_id": chunk.doc_id, "parent_id": chunk.parent_id, "anchor": chunk.anchor,
-               "kind": chunk.kind, "chunker": chunk.chunker}
-    return models.PointStruct(id=chunk.chunk_id, payload=payload,
+    return models.PointStruct(id=chunk.chunk_id, payload=point_payload(chunk),
                               vector={DENSE: vector.tolist(), BM25: bm25_document(chunk.embed_text, chunk.anchor)})
 
 

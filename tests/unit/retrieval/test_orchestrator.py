@@ -18,7 +18,7 @@ from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.query.entities import read_entities
 from bharat_law.query.types import QueryPlan, plan_from_text
 from bharat_law.retrieval.orchestrator import RetrievalUnavailable, Retriever
-from bharat_law.retrieval.qdrant_store import embedder_id
+from bharat_law.retrieval.qdrant_store import embedder_id, quantization_config
 from bharat_law.retrieval.rerank import RERANKERS
 from bharat_law.retrieval.types import SearchFilters
 from tests.unit.retrieval.conftest import OLD, Library, words
@@ -41,6 +41,7 @@ class FakeQdrant:
         self.metadata = {"embedder": name, "embedder_revision": revision}
         self.aliases = [SimpleNamespace(alias_name="chunks", collection_name="chunks_v1")]
         self.error: Exception | None = None
+        self.status, self.hnsw, self.copy = models.CollectionStatus.GREEN, models.HnswConfig(m=16, ef_construct=128, full_scan_threshold=1), None
 
     async def get_aliases(self):
         if self.error:
@@ -48,7 +49,7 @@ class FakeQdrant:
         return SimpleNamespace(aliases=self.aliases)
 
     async def get_collection(self, _name):
-        return SimpleNamespace(config=SimpleNamespace(metadata=self.metadata))
+        return SimpleNamespace(status=self.status, config=SimpleNamespace(metadata=self.metadata, hnsw_config=self.hnsw, quantization_config=self.copy))
 
     async def query_points(self, collection, *, using=None, **query):
         self.calls.append((collection, using, query))
@@ -499,6 +500,25 @@ async def test_the_epoch_names_the_collection_behind_the_alias(make, settings):
     shutil.copy(settings.paths.chunks_dir / "v1.sqlite3", settings.paths.chunks_dir / "v1b.sqlite3")
     retriever._index = replace(retriever._index, checked_at=float("-inf"))
     assert await retriever.epoch() != before
+
+
+async def test_the_epoch_names_the_index_that_is_searched(make):
+    """A new graph or copy finds other neighbours, although no document changed. While Qdrant builds it, the old one still answers, and the settings already name the new one."""
+    retriever, client = make()
+
+    async def epoch() -> str:
+        retriever._index = retriever._index and replace(retriever._index, checked_at=float("-inf"))
+        return await retriever.epoch()
+
+    old = await epoch()
+    assert await epoch() == old
+    client.status, client.hnsw = models.CollectionStatus.YELLOW, client.hnsw.model_copy(update={"m": 32})
+    client.copy = quantization_config("turbo4")
+    building = await epoch()
+    client.status = models.CollectionStatus.GREEN
+    ready = await epoch()
+    client.copy = quantization_config("int8")
+    assert len({old, building, ready, await epoch()}) == 4
 
 
 async def test_the_epoch_does_not_wait_for_a_job_that_holds_the_ledger(make, settings):
