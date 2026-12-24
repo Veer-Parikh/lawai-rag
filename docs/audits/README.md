@@ -12,3 +12,4 @@ a result you did not observe.
 - [2026-12-22 Phase 4 hybrid retrieval exit check](2026-12-22-phase-4.md)
 - [2026-12-22 Phase 5 query understanding exit check](2026-12-22-phase-5.md)
 - [2026-12-23 Phase 6 caching exit check](2026-12-23-phase-6.md)
+- [2026-12-24 Data refresh: corrected citations and headnotes, Delhi High Court](2026-12-24-data-refresh.md)
