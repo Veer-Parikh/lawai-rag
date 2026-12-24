@@ -7,7 +7,7 @@ _Last updated: 2026-12-24 16:20 IST by Claude Opus 5.6_
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
 [roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0017). All revamp work happens on
-one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 are merged since then and not pushed.
+one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 were also pushed to main on 2026-12-24. Phase 7 and the frontend upgrade were pushed separately on their own branches.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
   clients, Gemini interface, the ported legal layer and API.
