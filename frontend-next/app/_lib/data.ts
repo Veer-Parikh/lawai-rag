@@ -10,6 +10,7 @@ import {
   fetchMatter, fetchMatters, fetchProvision, fetchReports, fetchSearches, fetchSources, fetchTimeline, type Job, type Provision, type ReportStatus, type SearchFilters,
 } from "../api";
 import { useSession } from "../auth";
+import { mender, mendTable } from "./broken-words";
 import { baseSection, refText, sectionIndex, type SectionRef } from "./sections";
 
 /** Tries again only where that can help: while the service is away or busy. */
@@ -30,7 +31,7 @@ export const KEYS = { acts: "acts", crosswalk: "crosswalk", changes: "changes", 
 
 export const useHealth = () => useSWR("health", fetchHealth, { refreshInterval: 60_000 });
 export const useActs = () => useSWR(KEYS.acts, fetchActs);
-export const useCrosswalk = () => useSWR(KEYS.crosswalk, fetchCrosswalk, ONCE);
+export const useCrosswalk = () => useSWR(KEYS.crosswalk, () => fetchCrosswalk().then((table) => ({ ...table, rows: mendTable(table.rows) })), ONCE);
 export const useChanges = () => useSWR(KEYS.changes, () => fetchChanges());
 export const useDocuments = () => useSWR("documents", fetchDocuments, ONCE);
 
@@ -38,6 +39,12 @@ export const useDocuments = () => useSWR("documents", fetchDocuments, ONCE);
 export function useSectionIndex() {
   const { data } = useCrosswalk();
   return useMemo(() => (data ? sectionIndex(data.rows) : []), [data]);
+}
+
+/** For what the service quotes from the crosswalk, such as the history of a section. */
+export function useMender() {
+  const { data } = useCrosswalk();
+  return useMemo(() => mender(data?.rows ?? []), [data]);
 }
 
 /** The text of a section. A missing one is an entry with the reason, so that one gap does not hide the others. */

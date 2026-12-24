@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  baseSection, compareSections, counterparts, crosswalkEntries, entryMatches, insertedLater, listSections, type Mapping, nameAct, parseSection, sectionIndex, suggest,
+  baseSection, compareSections, counterparts, crosswalkEntries, entryMatches, insertedLater, listSections, type Mapping, nameAct, parseSection, rowNote, sectionIndex, suggest,
 } from "./sections.ts";
 
 const row = (from: string | null, to: string | null, extra: Partial<Mapping> = {}): Mapping => {
@@ -73,6 +73,16 @@ test("omitted, new and unknown are three different answers", () => {
 test("302 and 304 never share an answer", () => {
   assert.deepEqual(counterparts(ROWS, { code: "IPC", section: "302" })?.refs.map((ref) => ref.section), ["103(1)"]);
   assert.equal(counterparts(ROWS, { code: "IPC", section: "304" }), null);
+});
+
+test("a note says only what the relation does not say already", () => {
+  const read = (note: string) => rowNote({ note });
+  for (const empty of ["", "No change", "No change.", "Deleted", "New Provision", "Grouped in source: IPC 63, 64. No change."]) assert.equal(read(empty), "", empty);
+  assert.equal(read("Altered Provision In Section 361 IPC, age difference has been removed."), "In Section 361 IPC, age difference has been removed.");
+  assert.equal(read("Altered provision Moveable property now includes incorporeal property"), "Moveable property now includes incorporeal property");
+  assert.equal(read("New Provision [NOT NOTIFIED] In case of death by rash driving"), "[NOT NOTIFIED] In case of death by rash driving");
+  assert.equal(read("New Provision pertaining to Mob Lynching"), "New Provision pertaining to Mob Lynching");
+  assert.equal(read("Minor change in wording"), "Minor change in wording");
 });
 
 test("a bare number offers every Act that has it", () => {

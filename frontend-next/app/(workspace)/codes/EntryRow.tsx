@@ -6,9 +6,9 @@ import { type CrosswalkRow, verifyCrosswalkRow } from "../../api";
 import { useSession } from "../../auth";
 import { ACT } from "../../_lib/acts";
 import { useCrosswalk } from "../../_lib/data";
-import { type Entry, newSide, oldSide, rangeText, refText, sameSection, sectionHref, type SectionRef } from "../../_lib/sections";
+import { type Entry, newSide, oldSide, rangeText, refText, rowNote, sameSection, sectionHref, type SectionRef } from "../../_lib/sections";
 import { BusyButton, Problem, RelationTag, Tag } from "../../_components/basics";
-import { CheckedTag, rowNote } from "../../_components/Correspondence";
+import { CheckedTag } from "../../_components/Correspondence";
 import { ChangeSummary, Spread, useSpread } from "../../_components/Spread";
 import styles from "./codes.module.css";
 
@@ -29,7 +29,8 @@ function useChecking() {
       const updated = await verifyCrosswalkRow(row.id, !row.verified);
       await mutate((data) => {
         if (!data) return data;
-        const rows = data.rows.map((other) => (other.id === updated.id ? updated : other));
+        const { verified, verified_by, verified_at } = updated;
+        const rows = data.rows.map((other) => (other.id === updated.id ? { ...other, verified, verified_by, verified_at } : other));
         return { ...data, rows, verified: rows.filter((other) => other.verified).length };
       }, { revalidate: false });
     } catch (problem) {

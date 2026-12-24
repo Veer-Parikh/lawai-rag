@@ -71,7 +71,7 @@ function Reported({ report, expect }: { report: Report; expect?: (anchor: string
       {answer && (
         <section className={styles.answer}>
           <h4>The answer</h4>
-          <Prose blocks={proseOf(answer, sources.map((_, index) => index + 1))} cite={(at) => <CiteLink key={at} number={at} href={`#${number(at)}`} />} />
+          <Prose blocks={proseOf(answer, sources.map((_, index) => index + 1))} cite={(at) => <CiteLink number={at} href={`#${number(at)}`} />} />
         </section>
       )}
       <section>

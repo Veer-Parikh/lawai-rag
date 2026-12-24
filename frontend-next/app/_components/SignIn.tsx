@@ -73,6 +73,9 @@ export function AdminSignIn({ onDone }: { onDone?: () => void }) {
   );
 }
 
+/** The page takes the place of the sign-in, so the next Tab starts with the page. */
+const toPage = () => document.getElementById("main")?.focus({ preventScroll: true });
+
 /** Pages that need a session ask for it in place, and show themselves as soon as it is there. */
 export function Gate({ need, title, heading: Heading = "h2", className = "", children }: { need: Role; title: string; heading?: "h1" | "h2"; /** Where the page has no wall of its own around it. */ className?: string; children: ReactNode }) {
   const { session, ready } = useSession();
@@ -84,10 +87,10 @@ export function Gate({ need, title, heading: Heading = "h2", className = "", chi
       {need === "admin" ? (
         <>
           {session && <p className="muted">You are signed in as {session.name}, who cannot open this page.</p>}
-          <AdminSignIn />
+          <AdminSignIn onDone={toPage} />
         </>
       ) : (
-        <ResearcherSignIn />
+        <ResearcherSignIn onDone={toPage} />
       )}
     </section>
   );

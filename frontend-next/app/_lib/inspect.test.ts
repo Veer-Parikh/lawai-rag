@@ -15,6 +15,17 @@ test("a passage is named as a reader would name it", () => {
   assert.equal(placeName("doc:lci:report-289-part-2:p3"), "Law Commission report 289, part 2, page 3");
 });
 
+test("a part of a section, and what an Act has besides its sections, has a name in words", () => {
+  assert.equal(placeName("act:BSA:s156:ill1"), "BSA 156, illustrations");
+  assert.equal(placeName("act:IPC:s300:ill2"), "IPC 300, illustrations 2");
+  assert.equal(placeName("act:IPC:s300:exc4"), "IPC 300, exception 4");
+  assert.equal(placeName("act:BNSS:s35(1):prov1"), "BNSS 35(1), proviso 1");
+  assert.equal(placeName("act:pocso-act-2012:s6(1):expl1"), "POCSO Act, s. 6(1), explanation 1");
+  assert.equal(placeName("act:BNS:preamble"), "BNS, preamble");
+  assert.equal(placeName("act:BNSS:sch:pg212"), "BNSS, schedules, page 212");
+  assert.equal(placeName("act:BSA:sor:pg50"), "BSA, reasons given for the Bill, page 50");
+});
+
 test("a judgment as a whole has a name too", () => {
   assert.equal(placeName("sc:2024_1_114_139"), "[2024] 1 S.C.R. 114");
   assert.equal(placeName("sc:S_1959_1_1_10"), "[1959] SUPP. 1 S.C.R. 1");

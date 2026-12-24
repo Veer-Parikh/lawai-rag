@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { talk, useTalk } from "../_lib/conversation";
 import { today } from "../_lib/dates";
 import { ACTS_COVERED, type Court, COURTS, fieldsOf, FIRST_YEAR, keepFor, type Narrow, type Scope, SCOPES, type Subject, SUBJECTS, yearProblem } from "../_lib/filters";
@@ -56,8 +57,11 @@ function Form({ onClose }: { onClose: () => void }) {
 
   const use = (event: FormEvent) => {
     event.preventDefault();
-    setChecked(true);
-    if (fields.includes("from") && (yearProblem(from, to, thisYear()) || (cites.trim() && !cited))) return;
+    if (fields.includes("from") && (yearProblem(from, to, thisYear()) || (cites.trim() && !cited))) {
+      const form = event.currentTarget as HTMLFormElement;
+      flushSync(() => setChecked(true));
+      return form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(); // What is wrong is read out with the field.
+    }
     talk.edit({ scope, narrow: keepFor(scope, { ...narrow, from: number(from), to: number(to), cites: cited }) });
     onClose();
   };

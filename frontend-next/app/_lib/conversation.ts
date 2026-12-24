@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { chat, type ChatAnswer, type ChatFailure, type ChatFound } from "../api";
 import { randomId } from "./compat";
 import { useHealth } from "./data";
-import { keepFor, PLAIN, type Question, toFilters } from "./filters";
+import { keepFor, PLAIN, type Question, scopeWords, toFilters } from "./filters";
 import { complete } from "./follow-up";
 
 export type Turn = Question & {
@@ -127,7 +127,9 @@ export const talk = {
     if (!open || !old || running.has(id)) return;
     const turn: Turn = { ...old, ...patch, trace: randomId(), state: "asking", ...BLANK };
     update(open.id, id, turn);
-    set({ shown: { turn: id, source: null } });
+    // A filter that was taken off this question stays off for the next one, unless others were chosen since.
+    const draft = scopeWords(state.draft) === scopeWords(old) ? { ...state.draft, scope: turn.scope, narrow: turn.narrow } : state.draft;
+    set({ shown: { turn: id, source: null }, draft });
     void send(open.id, turn, fresh);
   },
 

@@ -3,7 +3,8 @@
 import { Desktop, List, Moon, Plus, Sun, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useRef, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { useSession, useSignIn } from "../auth";
 import { talk, useTalk } from "../_lib/conversation";
 import { useHealth } from "../_lib/data";
@@ -26,24 +27,31 @@ function Wordmark({ onFollow }: { onFollow?: () => void }) {
 
 const ADMIN_LINK: NavItem = { href: "/admin", label: "Admin" };
 
-function Conversations({ onFollow }: { onFollow?: () => void }) {
+function Conversations({ beside, onFollow }: { /** What the focus goes to when nothing is left. */ beside: RefObject<HTMLElement | null>; onFollow?: () => void }) {
   const { conversations, open } = useTalk();
   const router = useRouter();
   const pathname = usePathname();
+  const list = useRef<HTMLUListElement>(null);
   if (conversations.length === 0) return null;
   const show = (id: string) => {
     talk.show(id);
     onFollow?.();
     router.push("/ask");
   };
+  /** What was forgotten takes its button with it, so the focus goes on to the one that takes its place. */
+  const forget = (id: string, at: number) => {
+    flushSync(() => talk.forget(id));
+    const left = list.current?.querySelectorAll<HTMLElement>("[data-forget]") ?? [];
+    (left[Math.min(at, left.length - 1)] ?? beside.current)?.focus();
+  };
   return (
     <section className={styles.visit} aria-labelledby="visit-title">
       <h2 id="visit-title">This visit</h2>
-      <ul>
-        {conversations.map(({ id, turns }) => (
+      <ul ref={list}>
+        {conversations.map(({ id, turns }, index) => (
           <li key={id}>
             <button type="button" onClick={() => show(id)} aria-current={pathname === "/ask" && id === open ? "true" : undefined}>{turns[0]?.question}</button>
-            <button type="button" className={styles.forget} onClick={() => talk.forget(id)} aria-label={`Forget “${turns[0]?.question}”`} title="Forget this conversation"><X size={14} aria-hidden="true" /></button>
+            <button type="button" data-forget className={styles.forget} onClick={() => forget(id, index)} aria-label={`Forget “${turns[0]?.question}”`} title="Forget this conversation"><X size={14} aria-hidden="true" /></button>
           </li>
         ))}
       </ul>
@@ -85,12 +93,18 @@ function Account({ onFollow }: { onFollow?: () => void }) {
   const { session, ready } = useSession();
   const { signOut } = useSignIn();
   const pathname = usePathname();
+  const signIn = useRef<HTMLAnchorElement>(null);
   if (!ready) return null;
-  if (!session) return <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="link" onClick={onFollow}>Sign in</Link>;
+  if (!session) return <Link ref={signIn} href={`/login?next=${encodeURIComponent(pathname)}`} className="link" onClick={onFollow}>Sign in</Link>;
+  const leave = () => {
+    onFollow?.();
+    flushSync(signOut);
+    signIn.current?.focus();
+  };
   return (
     <>
       <span className={styles.name}>{session.name}</span>
-      <button type="button" className="link" onClick={() => { onFollow?.(); signOut(); }}>Sign out</button>
+      <button type="button" className="link" onClick={leave}>Sign out</button>
     </>
   );
 }
@@ -99,6 +113,7 @@ function Side({ place, onFollow }: { place: string; onFollow?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const { session } = useSession();
+  const first = useRef<HTMLButtonElement>(null);
   const items = session?.role === "admin" ? [...MAIN, ADMIN_LINK] : MAIN;
   const begin = () => {
     talk.begin();
@@ -108,13 +123,13 @@ function Side({ place, onFollow }: { place: string; onFollow?: () => void }) {
   return (
     <>
       <div className={styles.first}>
-        <button type="button" className={styles.new} onClick={begin}><Plus size={18} weight="bold" aria-hidden="true" />New question</button>
+        <button ref={first} type="button" className={styles.new} onClick={begin}><Plus size={18} weight="bold" aria-hidden="true" />New question</button>
         <button type="button" className={styles.find} onClick={() => { onFollow?.(); openFinder(); }} aria-keyshortcuts="/ Control+K">Find a section<kbd aria-hidden="true">/</kbd></button>
       </div>
       <nav className={styles.nav} aria-label="Main">
         {items.map((item) => <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item) ? "page" : undefined} onClick={onFollow}>{item.label}</Link>)}
       </nav>
-      <Conversations onFollow={onFollow} />
+      <Conversations beside={first} onFollow={onFollow} />
       <div className={styles.foot}>
         <ServiceState />
         <div className={styles.account}><Account onFollow={onFollow} /></div>

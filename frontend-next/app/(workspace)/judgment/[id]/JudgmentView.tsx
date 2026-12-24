@@ -92,6 +92,12 @@ function Cited({ anchors }: { anchors: string[] }) {
   );
 }
 
+/** Whoever goes on with the keyboard, or listens, goes on from there. A focus that is somewhere else already is left alone. */
+function showPassage(passage: HTMLElement | null, asked = false) {
+  passage?.scrollIntoView({ block: "start" });
+  if (asked || document.activeElement === document.body) passage?.focus({ preventScroll: true });
+}
+
 const NUMBER = /^\s*\d{1,3}\s*\.\s+/;
 
 /** The words of the court as they are in the PDF; the number of the paragraph hangs in the margin and is its address. */
@@ -101,7 +107,7 @@ function Passage({ passage, id, meant, words, newPage, judgment }: { passage: Ju
   const marks = useMemo(() => (meant && words ? locateQuote(text, words) : []), [meant, words, text]);
   const lead = paragraph ? (NUMBER.exec(text)?.[0].length ?? 0) : 0;
   return (
-    <div id={id} className={styles.passage} data-meant={meant || undefined}>
+    <div id={id} className={styles.passage} data-meant={meant || undefined} tabIndex={-1}>
       <div className={styles.margin}>
         {paragraph && <a href={`#${id}`} aria-label={`Paragraph ${paragraph}`}>{paragraph}</a>}
         {newPage && <span>page {page}</span>}
@@ -136,7 +142,9 @@ function GoTo({ passages }: { passages: JudgmentPassage[] }) {
     if (!wanted) return;
     if (!known.includes(wanted)) return setProblem(`There is no ${what} ${wanted} in this text. The last one is ${last}.`);
     setProblem("");
-    window.location.hash = `${numbered ? "p" : "pg"}${wanted}`;
+    const address = `${numbered ? "p" : "pg"}${wanted}`;
+    window.location.hash = address;
+    showPassage(document.getElementById(address), true);
   };
   return (
     <form className={styles.goTo} onSubmit={go}>
@@ -163,7 +171,7 @@ function Text({ judgment }: { judgment: Judgment }) {
 
   // The browser looked for the paragraph before the text was here, and the quoted words may be in a later one.
   useEffect(() => {
-    if (meant >= 0) document.querySelector("[data-meant]")?.scrollIntoView({ block: "start" });
+    if (meant >= 0) showPassage(document.querySelector<HTMLElement>("[data-meant]"));
   }, [meant]);
 
   const seen = new Set<string>();

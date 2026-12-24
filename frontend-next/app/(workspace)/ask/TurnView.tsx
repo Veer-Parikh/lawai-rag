@@ -21,6 +21,12 @@ import { ago, HowFound } from "./HowFound";
 import { Rate } from "./Rate";
 import { SaveDialog } from "./SaveDialog";
 
+/** Whatever asks again stands in the old answer and goes away with it, so the focus moves to the question, which stays. */
+function askAgain({ id }: Turn, patch?: Partial<Turn>, fresh?: boolean) {
+  document.getElementById(id)?.querySelector("h2")?.focus({ preventScroll: true });
+  talk.again(id, patch, fresh);
+}
+
 const MASKED: Record<string, string> = { phone: "a phone number", email: "an e-mail address", aadhaar: "an Aadhaar number", pan: "a PAN" };
 
 /** Personal numbers never reach the search or the language model. */
@@ -38,7 +44,7 @@ function ReadAs({ turn, result }: { turn: Turn; result: SearchResponse }) {
   if (!text || sameSearch(text, turn.question)) return null;
   return (
     <p className={styles.readAs}>
-      Read as “{text}”{turn.sent !== turn.question && <> <button type="button" className="link" onClick={() => talk.again(turn.id, { sent: turn.question })}>Search it as typed</button></>}
+      Read as “{text}”{turn.sent !== turn.question && <> <button type="button" className="link" onClick={() => askAgain(turn, { sent: turn.question })}>Search it as typed</button></>}
     </p>
   );
 }
@@ -81,7 +87,7 @@ function Unwritten({ turn }: { turn: Turn }) {
   const { unwritten } = turn;
   if (!unwritten || unwritten.kind === "not_configured") return null;
   if (unwritten.kind === "quota") return <Note>{unwritten.message}</Note>;
-  return <Problem error={unwritten.message} retry={() => talk.again(turn.id)} />;
+  return <Problem error={unwritten.message} retry={() => askAgain(turn)} />;
 }
 
 /** How old the answer is, or the search, if either was stored. */
@@ -91,7 +97,7 @@ function Kept({ turn, result }: { turn: Turn; result: SearchResponse }) {
   return (
     <p className={styles.kept}>
       {stored ? "Written " : result.cache?.layer === "semantic" ? "Found for a question in slightly different words, " : "Found "}{ago((stored ? turn.written?.age_s : result.cache?.age_s) ?? 0)}.{" "}
-      <button type="button" className="link" onClick={() => talk.again(turn.id, {}, true)}>{stored ? "Search and write it again" : "Search again"}</button>
+      <button type="button" className="link" onClick={() => askAgain(turn, {}, true)}>{stored ? "Search and write it again" : "Search again"}</button>
     </p>
   );
 }
@@ -132,13 +138,14 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
         {state === "abstained" && turn.scope !== "all" && (
           <p>
             Only {SCOPES[turn.scope].what} were searched{isNarrowed(turn.narrow) && ", within your filters"}.{" "}
-            {isNarrowed(turn.narrow) && <><button type="button" className="link" onClick={() => talk.again(turn.id, { narrow: {} })}>Search without the filters</button> or </>}
-            <button type="button" className="link" onClick={() => talk.again(turn.id, { scope: "all", narrow: {} })}>{isNarrowed(turn.narrow) ? "search everything" : "Search everything"}</button>
+            {isNarrowed(turn.narrow) && <><button type="button" className="link" onClick={() => askAgain(turn, { narrow: {} })}>Search without the filters</button> or </>}
+            <button type="button" className="link" onClick={() => askAgain(turn, { scope: "all", narrow: {} })}>{isNarrowed(turn.narrow) ? "search everything" : "Search everything"}</button>
           </p>
         )}
         {turn.unwritten?.kind === "not_configured" && (
           <p className={styles.kept}>{result.answer ? "Nothing more was written about it" : "No answer was written from them"}, because this service has no language model.</p>
         )}
+        {turn.written?.state === "withheld" && <p className={styles.kept}><button type="button" className="link" onClick={() => askAgain(turn)}>Have it written again</button></p>}
         <Kept turn={turn} result={result} />
       </Answer>
       {answered && (
@@ -176,13 +183,13 @@ export function TurnView({ turn, before, beside, pointed, marked, children }: Pr
   return (
     <article id={turn.id} className={styles.turn} data-marked={marked || undefined}>
       <div className={styles.question}>
-        <h2>{turn.question}</h2>
+        <h2 tabIndex={-1}>{turn.question}</h2>
         {where && <p>{where}</p>}
       </div>
       <div className={styles.reply}>
         {turn.state === "asking" && <div className={styles.searching}><Loading label="Searching" /><p>Reading the records, the Acts and the judgments</p></div>}
-        {turn.state === "failed" && <Problem error={turn.error} retry={() => talk.again(turn.id)} />}
-        {turn.state === "stopped" && <p className="muted">{turn.result ? "Stopped before the answer was complete, so nothing of it counts." : "Stopped."} <button type="button" className="link" onClick={() => talk.again(turn.id)}>Ask it again</button></p>}
+        {turn.state === "failed" && <Problem error={turn.error} retry={() => askAgain(turn)} />}
+        {turn.state === "stopped" && <p className="muted">{turn.result ? "Stopped before the answer was complete, so nothing of it counts." : "Stopped."} <button type="button" className="link" onClick={() => askAgain(turn)}>Ask it again</button></p>}
         {turn.result && <Result turn={turn} result={turn.result} before={before} beside={beside} pointed={pointed} />}
       </div>
       {children}

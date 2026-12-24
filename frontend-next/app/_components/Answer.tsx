@@ -27,6 +27,9 @@ function platesOf(found: Found, list: readonly Authority[]) {
 /** Without the dash that stood between the heading and the text in the printed Act. */
 const clean = (quote: string) => quote.replace(/^[\s.–—-]+/, "");
 
+/** Keeps the number of a source on the line of the word that it belongs to. */
+const GLUE = "\u00a0";
+
 /** The number of a source, which leads to it. */
 export const CiteLink = ({ number, ...rest }: { number: number; href: string; onClick?: MouseEventHandler }) => <a {...rest} className={styles.cite} aria-label={`Source ${number}`}>{number}</a>;
 
@@ -34,9 +37,11 @@ type Cite = (number: number) => ReactNode;
 
 /** What was written. The words that it quotes from a source are set in the letters of the law. */
 export function Prose({ blocks, cite, draft = false }: { blocks: Block[]; cite: Cite; draft?: boolean }) {
-  const line = (pieces: Block["items"][number]) => pieces.map((piece, index) => (
-    <Fragment key={index}>{typeof piece === "number" ? cite(piece) : typeof piece === "string" ? piece : <span className={styles.words}>“{piece.quote}”</span>}</Fragment>
-  ));
+  const line = (pieces: Block["items"][number]) => pieces.map((piece, index) => {
+    if (typeof piece === "number") return <Fragment key={index}>{index > 0 && GLUE}{cite(piece)}</Fragment>;
+    if (typeof piece === "string") return typeof pieces[index + 1] === "number" ? piece.trimEnd() : piece;
+    return <span key={index} className={styles.words}>“{piece.quote}”</span>;
+  });
   return (
     <div className={styles.prose} data-draft={draft || undefined}>
       {blocks.map(({ list, items }, index) => (list ? <ul key={index}>{items.map((item, at) => <li key={at}>{line(item)}</li>)}</ul> : <p key={index}>{line(items[0])}</p>))}
@@ -66,7 +71,7 @@ function Notices({ found, list, cite }: { found: Found; list: readonly Authority
     <ul className={styles.notices}>
       {notices.map(({ number, text }) => {
         const item = list.find((authority) => number !== null && authority.number === number)?.item;
-        return <li key={`${number} ${text}`}><Sign name={statusLabel(item?.status).sign} /><span>{text}{number !== null && <> {cite(number)}</>}</span></li>;
+        return <li key={`${number} ${text}`}><Sign name={statusLabel(item?.status).sign} /><span>{text}{number !== null && <>{GLUE}{cite(number)}</>}</span></li>;
       })}
     </ul>
   );
@@ -101,14 +106,14 @@ export function Answer({ found, list, scope, onCite, writing, children }: Props)
   const compared = plates[0]?.ref;
 
   const cite = (number: number) => (
-    <CiteLink key={number} number={number} href={`#${scope}-${number}`} onClick={onCite && ((event) => { event.preventDefault(); onCite(number); })} />
+    <CiteLink number={number} href={`#${scope}-${number}`} onClick={onCite && ((event) => { event.preventDefault(); onCite(number); })} />
   );
 
   return (
     <div className={styles.answer}>
       {answer && (
         <div className={styles.said}>
-          {answer.statements.map(({ text, citations: numbers }) => <p key={text}>{text} {numbers.map(cite)}</p>)}
+          {answer.statements.map(({ text, citations: numbers }) => <p key={text}>{text}{numbers.map((number) => <Fragment key={number}>{GLUE}{cite(number)}</Fragment>)}</p>)}
         </div>
       )}
       {prose && <Prose blocks={proseOf(prose.text, known)} cite={cite} />}
@@ -140,7 +145,7 @@ export function Answer({ found, list, scope, onCite, writing, children }: Props)
               <Plate {...plateOf(authority)} />
               <div>
                 <h3>{authority.title || authority.label}</h3>
-                <blockquote>{clean(authority.citation!.quote)} {cite(authority.number!)}</blockquote>
+                <blockquote>{clean(authority.citation!.quote)}{GLUE}{cite(authority.number!)}</blockquote>
               </div>
             </li>
           ))}

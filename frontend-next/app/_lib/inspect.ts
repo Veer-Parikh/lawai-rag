@@ -9,14 +9,24 @@ import { judgmentHref } from "./judgment.ts";
 import { sectionHref } from "./sections.ts";
 
 const PARA: Record<string, string> = { p: "para", pg: "page" };
+/** What the service calls the parts of a section. They are counted in the order of the text. */
+const PART: Record<string, string> = { prov: "proviso", expl: "explanation", exc: "exception", ill: "illustrations" };
+/** An Act without its sections has pages only. */
+const REST: Record<string, string> = { preamble: "preamble", sch: "schedules", sor: "reasons given for the Bill" };
 
 /** "sc:2024_1_114_139:pg2" as "[2024] 1 S.C.R. 114, page 2", in the spelling of the citations. What has another form keeps the name the service gave it. */
 export function placeName(anchor: string): string {
-  const statute = /^act:([^:]+):([sa])(\d.*)$/.exec(anchor);
+  const statute = /^act:([^:]+):([sa])(\d[^:]*)(?::(prov|expl|exc|ill)(\d+))?$/.exec(anchor);
   if (statute) {
-    const [, act, kind, place] = statute;
-    if (isCode(act)) return `${ACT[act].spoken} ${place}`;
-    return `${actCovered(act)?.label ?? act}, ${kind === "a" ? "Article" : "s."} ${place}`;
+    const [, act, kind, place, part, count] = statute;
+    const inside = part ? `, ${PART[part]}${part === "ill" && count === "1" ? "" : ` ${count}`}` : "";
+    if (isCode(act)) return `${ACT[act].spoken} ${place}${inside}`;
+    return `${actCovered(act)?.label ?? act}, ${kind === "a" ? "Article" : "s."} ${place}${inside}`;
+  }
+  const rest = /^act:([^:]+):(preamble|sch|sor)(?::pg(\d+))?$/.exec(anchor);
+  if (rest) {
+    const [, act, what, page] = rest;
+    return `${isCode(act) ? ACT[act].spoken : (actCovered(act)?.label ?? act)}, ${REST[what]}${page ? `, page ${page}` : ""}`;
   }
   const [, judgment = anchor, kind, passage] = /^(.+):(pg?)(\d+)$/.exec(anchor) ?? [];
   const at = kind ? `, ${PARA[kind]} ${passage}` : "";

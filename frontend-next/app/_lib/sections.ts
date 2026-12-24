@@ -190,6 +190,12 @@ export function rangeText(refs: readonly SectionRef[], limit = 4): string {
   return listSections(parts, limit);
 }
 
+/** What the table notes about a row, unless it only repeats the relation. */
+export function rowNote({ note }: Pick<Mapping, "note">): string {
+  const text = note.trim().replace(/^Grouped in source:[^.]*\.\s*/, "").replace(/^(?:New|Altered) [Pp]rovision\s+(?=[A-Z[‘“])/, "");
+  return /^(?:no change|deleted|omitted|new(?: provision)?)?\.?$/i.test(text) ? "" : text;
+}
+
 // ── Finding a section while typing ───────────────────────────────────────────
 
 const plain = (text: string) => text.replace(/\s*\[[^\]]*\]\s*$/, "").trim();

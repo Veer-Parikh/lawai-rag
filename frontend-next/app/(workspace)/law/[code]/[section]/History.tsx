@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Timeline, TimelineEvent } from "../../../../api";
 import { toCode } from "../../../../_lib/acts";
-import { useActs, useTimeline } from "../../../../_lib/data";
+import { useActs, useMender, useTimeline } from "../../../../_lib/data";
 import { isDate, longDate } from "../../../../_lib/dates";
 import { baseSection, insertedLater, listSections, refText, sectionHref, type SectionRef } from "../../../../_lib/sections";
 import { type Sign as SignName, statusLabel } from "../../../../_lib/status";
@@ -42,6 +42,7 @@ function Verdict({ history, of, on, now }: { history: Timeline; of: SectionRef; 
 }
 
 function Rail({ events, on, now, of, onChange }: { events: TimelineEvent[]; on: string; now: string; of: SectionRef; onChange: (date: string | null) => void }) {
+  const mend = useMender();
   const item = (event: TimelineEvent, index: number, later: boolean) => {
     const code = toCode(event.code);
     const other = code && event.section && (code !== of.code || baseSection(event.section) !== baseSection(of.section)) ? { code, section: event.section } : null;
@@ -51,7 +52,7 @@ function Rail({ events, on, now, of, onChange }: { events: TimelineEvent[]; on: 
         <button type="button" onClick={() => onChange(event.date === now ? null : event.date)} title="Show the law as on this date">{longDate(event.date)}</button>
         <div>
           <p><strong>{event.title}</strong></p>
-          {event.detail && <p>{event.detail.replace(/\b0(\d [A-Z])/g, "$1")}</p>}
+          {event.detail && <p>{mend(event.detail).replace(/\b0(\d [A-Z])/g, "$1")}</p>}
           {event.instrument && !event.detail.includes(event.instrument) && <p>{event.url ? <a href={event.url} target="_blank" rel="noreferrer">{event.instrument}</a> : event.instrument}</p>}
           {other && <p><Link href={sectionHref(other)}>Open {refText({ code: other.code, section: baseSection(other.section) })}</Link></p>}
         </div>

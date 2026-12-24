@@ -1,3 +1,5 @@
+/* It stands beside other things, so its form follows its own width and not that of the window. */
+.room { container: composer / inline-size; }
 .composer { display: grid; grid-template: "text text" auto "limits limits" auto "row send" auto / minmax(0, 1fr) auto; padding: 14px 10px 10px 22px; border: 2px solid var(--ink); border-radius: 30px; background: var(--surface); cursor: text; }
 .composer:focus-within { outline: 3px solid var(--blue); outline-offset: -2px; border-color: transparent; }
 
@@ -9,7 +11,7 @@
 .text > textarea::placeholder { color: var(--muted); opacity: 1; }
 .text > textarea:focus-visible { outline: none; }
 
-.row { grid-area: row; display: flex; align-items: center; gap: 6px; margin: 12px 0 0 -12px; }
+.row { grid-area: row; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0 -12px; }
 .pick { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 99px; color: var(--ink-2); font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .pick:hover { background: var(--ground); color: var(--ink); }
 .pick:focus-within { outline: 3px solid var(--blue); outline-offset: -2px; }
@@ -32,14 +34,24 @@
 .send:hover:not([aria-disabled="true"]) { background: var(--ink); color: var(--surface); }
 .send[aria-disabled="true"] { background: var(--ground-2); color: var(--ink-2); }
 
-/* On a phone it stays in view above the keyboard, so it is no higher than its two rows. */
-@media (max-width: 720px) {
-  .composer { grid-template: "text send" auto "limits limits" auto "row row" auto / minmax(0, 1fr) auto; padding: 6px 6px 2px 18px; border-radius: 26px; }
+/* The settings need the whole width of a narrow one, so what sends it stands beside the text. On a phone, where it stays in
+   view above the keyboard, it is no higher than two rows that way. */
+@container composer (max-width: 500px) {
+  .composer { grid-template: "text send" auto "limits limits" auto "row row" auto / minmax(0, 1fr) auto; padding: 6px 6px 4px 18px; border-radius: 26px; }
   .text { align-self: center; font-size: 18px; }
-  .row { flex-wrap: wrap; gap: 0; margin: 0 0 0 -8px; }
+  .row { gap: 0; margin: 0 0 0 -8px; }
   .long { display: none; }
-  .pick { min-height: 44px; gap: 6px; padding: 0 8px; }
-  .limits { margin: 6px 0 0 -6px; }
-  .limits button { min-height: 44px; }
-  .pick select { height: 44px; margin: 0 -8px; padding: 0 8px; }
+  .pick { gap: 6px; padding: 0 8px; }
+  .limits { margin: 6px 0 4px -6px; }
+  .pick select { margin: 0 -8px; padding: 0 8px; }
+}
+/* On a phone, and beside the three Acts on a laptop, the three settings still fit into one row. */
+@container composer (max-width: 330px) {
+  .row { margin-left: -5px; }
+  .pick:not([data-set]) { gap: 5px; padding: 0 5px; }
+  .pick select { margin: 0 -5px; padding: 0 5px; }
+}
+@media (max-width: 720px) {
+  .pick, .limits button { min-height: 44px; }
+  .pick select { height: 44px; }
 }

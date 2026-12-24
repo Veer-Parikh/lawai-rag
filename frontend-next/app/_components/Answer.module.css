@@ -1,7 +1,11 @@
 .answer { display: grid; gap: 22px; }
 .said { display: grid; gap: 12px; max-width: 62ch; font-size: 21px; line-height: 1.42; letter-spacing: -0.005em; }
-.cite { display: inline-block; min-width: 1.75em; padding: 0 0.5em; border-radius: 99px; background: var(--blue-tint); color: var(--ink); font: 600 14px/1.6 var(--sans); letter-spacing: 0; text-align: center; text-decoration: none; vertical-align: 0.14em; }
+.cite { padding: 0.12em 0.62em; border-radius: 99px; background: var(--blue-tint); color: var(--ink); font: 600 14px/1 var(--sans); letter-spacing: 0; text-decoration: none; vertical-align: 0.14em; }
 .cite:hover { background: var(--blue); color: var(--on-blue); }
+@media (pointer: coarse) {
+  .cite { position: relative; }
+  .cite::after { content: ""; position: absolute; inset: -9px -3px; }
+}
 
 .prose { display: grid; gap: 14px; max-width: 64ch; font-size: 19px; line-height: 1.5; transition: color var(--fast); }
 .prose[data-draft] { color: var(--ink-2); }

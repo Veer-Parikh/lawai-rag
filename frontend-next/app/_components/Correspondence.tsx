@@ -2,17 +2,11 @@ import Link from "next/link";
 import type { CrosswalkRow } from "../api";
 import { ACT } from "../_lib/acts";
 import { shortDate } from "../_lib/dates";
-import { baseSection, codesHref, type Counterparts, type Mapping, newSide, oldSide, rangeText, refText, sectionHref, type SectionRef } from "../_lib/sections";
+import { baseSection, codesHref, type Counterparts, newSide, oldSide, rangeText, refText, rowNote, sectionHref, type SectionRef } from "../_lib/sections";
 import { RelationTag, Tag } from "./basics";
 import styles from "./Correspondence.module.css";
 
 const SHOWN = 4;
-
-/** What the table notes about a row, unless it only repeats the relation. */
-export function rowNote({ note }: Pick<Mapping, "note">): string {
-  const text = note.trim().replace(/^Grouped in source:[^.]*\.\s*/, "").replace(/^New Provision\s+/i, "");
-  return /^(?:no change|deleted|omitted|new(?: provision)?)?\.?$/i.test(text) ? "" : text;
-}
 
 export function CheckedTag({ row }: { row: Pick<CrosswalkRow, "verified" | "verified_by" | "verified_at"> }) {
   if (!row.verified) return <Tag sign="open">Not checked against the Gazette</Tag>;
