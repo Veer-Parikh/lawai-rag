@@ -25,12 +25,14 @@ checks and Prometheus scrapes never use up a client's budget.
 | GET | `/documents` | public | documents | Document versions in the legal catalog |
 | GET | `/documents/{document_id}` | public | documents | One document summary |
 | GET | `/documents/{from_document_id}/compare/{to_document_id}` | public | documents | Provision-level diff between versions |
+| GET | `/judgments/{doc_id}` | public | judgments | One judgment to read, in numbered paragraphs (below). 404 for what a search cannot find either (a second copy, a case outside the scope), 422 for a name that is no judgment, 503 when the corpus or this text cannot be read |
 | GET / POST | `/matters` | signed in | matters | List / create matters |
 | GET / PATCH / DELETE | `/matters/{matter_id}` | signed in | matters | One matter (scoped to the token subject) |
 | POST | `/matters/{matter_id}/entries` | signed in | matters | Save an answer or note |
 | PATCH / DELETE | `/matters/{matter_id}/entries/{entry_id}` | signed in | matters | Edit / remove an entry |
 | GET | `/matters/{matter_id}/memo.md` | signed in | matters | Markdown research memo |
 | PATCH | `/admin/crosswalk/{row_id}` | admin | admin_legal | Mark a crosswalk row verified |
+| GET | `/admin/cache` | admin | admin_cache | What the caches did since the service started: `since`, `ttl_s`, `vector_ttl_s`, `layers` (`layer`, `on`, `hits`, `misses`, `errors`, `not_stored`, `mean_hit_ms`: null without a hit, and always for `embedding`) |
 | POST / GET | `/admin/catalog/build` | admin | admin_legal | Start / poll a catalog build (prefers the registry's India Code copies) |
 | GET | `/changes?limit=` | public | changes | New and changed official sources, newest first (`limit` 1–200, default 50) |
 | GET | `/admin/sources` | admin | changes | Watched sources (from `sources/manifests/watch.yaml`) with last check and last change, the sources not watched and why, `interval_hours` (`BL_SOURCES__WATCH_INTERVAL_HOURS`, 0 = admin-triggered only) and the latest check job |
@@ -62,9 +64,25 @@ digits, `-` or `_`; a new random UUID for each conversation, needed for follow-u
 `status` is one of `in_force`, `partly_in_force`, `not_in_force`, `not_yet_in_force`, `repealed`, `undated`, `struck_down`, `consolidated_text`,
 `notification`, `judgment`, `explanatory`; see [data contracts](data-contracts.md).
 
+**Traces:** a request may bring a `traceparent` header (W3C Trace Context); the service then records its steps under that name. The web app sends one with each
+search, so that an administrator can open the trace of a question in Jaeger.
+
+### `GET /judgments/{doc_id}`
+
+`doc_id` is that of the evidence, `sc:2024_1_114_139` or `hc:7_26:DLHC010863282025_1_2025-11-06`. Fields: `doc_id`, `title`, `court`, `citation`, `case_id`, `decided_on`,
+`judge`, `cited_sections` (anchors such as `act:IPC:s302`), `source`, `url`, `file` (the PDF where `url` is an archive), `licence`, `retrieved_on` and `passages`:
+
+| Field | Meaning |
+| --- | --- |
+| `anchor` | `p12` for paragraph 12, `pg3` for page 3 before the first number. `{doc_id}:{anchor}` is the `anchor` of the evidence. A page can have two: the end of the headnote and the beginning of the judgment |
+| `paragraph` | As printed; null in the headnote, before the first number, and in judgments without numbers |
+| `page` | Of the PDF, where the passage begins |
+| `headnote` | Written by the editors of the law report, not by the court. Never quote it as the judgment |
+| `text` | With the line breaks of the PDF, without margin letters and running heads |
+
 **Not served yet** (the frontend shows them as "not available yet" and does not call them): `/chat` (Phase 7),
-`/feedback`, `/admin/ingest*`, `/admin/corpus*`, `/admin/analytics`, `/admin/index`,
-`/admin/review*`, `/admin/evals` (ported or replaced in Phases 7 and 10).
+`/feedback` and `/admin/review*` (Phase 7), `/admin/analytics` and `/admin/evals` (Phases 9 and 10), the study of the index (after Phase 3), and
+`/admin/ingest*` and `/admin/corpus*`, which no phase of the roadmap builds yet.
 
 The frontend client is `frontend-next/app/api.ts`. Its TypeScript types mirror
 `src/bharat_law/api/schemas/*.py` by hand, so update both together.
