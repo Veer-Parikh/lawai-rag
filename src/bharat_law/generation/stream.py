@@ -246,7 +246,8 @@ class Answerer:
         more = self._limits.second_look_tokens
         if not self._flags.llm.second_look or request.thinking_tokens is None or request.thinking_tokens >= more:
             return None
-        return replace(request, thinking_tokens=more, max_output_tokens=request.max_output_tokens + more)  # thinking counts as output
+        # Thinking counts as output, and Gemini takes the number as a wish: for 512 it used 842 to 1,218
+        return replace(request, thinking_tokens=more, max_output_tokens=request.max_output_tokens + 4 * more)
 
     async def _write(self, request: LLMRequest, asked: Prepared) -> AsyncGenerator[Token | Written]:
         """What the model says, and at the end what is left of it after the check."""

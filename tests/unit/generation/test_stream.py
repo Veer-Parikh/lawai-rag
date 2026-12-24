@@ -215,7 +215,7 @@ async def test_a_model_that_declines_is_asked_once_more_with_time_to_think(make)
     _, *tokens, final = await ask(answerer)
     assert (final.state, final.text) == ("answered", GOOD) and "".join(t.text for t in tokens) == GOOD and count("bl_second_looks_total", result="answered") == before + 1
     first, second = llm.requests
-    assert (first.thinking_tokens, second.thinking_tokens) == (0, 512) and second.max_output_tokens == first.max_output_tokens + 512  # thinking counts as output
+    assert (first.thinking_tokens, second.thinking_tokens) == (0, 512) and second.max_output_tokens == first.max_output_tokens + 2048  # room for thinking
     assert replace(second, thinking_tokens=0, max_output_tokens=first.max_output_tokens) == first
 
 
