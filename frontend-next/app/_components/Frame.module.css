@@ -59,4 +59,7 @@
   .forget { width: 44px; opacity: 1; }
   .appearance label { width: 44px; height: 44px; }
 }
-@media print { .frame { display: block; } }
+@media print {
+  .frame { display: block; }
+  .printed { margin-bottom: 10pt; font-size: 9pt; }
+}

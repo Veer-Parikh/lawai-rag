@@ -85,13 +85,13 @@ export function LawText({ text, marks = [], scope = null, limit = Infinity, as =
       {blocks.map((block, index) => {
         if (shown && !shown.has(index)) {
           const first = index === 0 || shown.has(index - 1);
-          return first ? <p key={block.start} className={styles.gap} aria-label="Part of the text is left out here">…</p> : null;
+          return first ? <p key={block.start} className={styles.gap}><span aria-hidden="true">…</span><span className="sr-only">Part of the text is left out here</span></p> : null;
         }
         const aside = !!scope && !scope.some((range) => overlaps(range, block));
         return <Paragraph key={block.start} text={text} block={block} marks={marks} small={small[index]} aside={aside} />;
       })}
       {shown && shown.size < blocks.length && (
-        <button type="button" className={`link ${styles.more}`} onClick={() => setWhole(true)}>Show the whole {as === "section" ? "section" : "passage"}</button>
+        <button type="button" className={`link no-print ${styles.more}`} onClick={() => setWhole(true)}>Show the whole {as === "section" ? "section" : "passage"}</button>
       )}
       {states < text.length && (
         <details className={styles.states}>

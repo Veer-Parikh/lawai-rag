@@ -142,7 +142,7 @@ export function Facade({ openings, name, lit = null, answering, onPoint }: Props
         </svg>
       )}
       {active && (
-        <span id={`${id}-active`} role="option" aria-selected="true" className={styles.label} style={labelAt(at!)}>
+        <span id={`${id}-active`} role="option" aria-selected="true" aria-posinset={at! + 1} aria-setsize={openings.length} className={styles.label} style={labelAt(at!)}>
           <strong>{refText(active)}</strong> {active.heading}
           <span>{fate(active)}</span>
         </span>

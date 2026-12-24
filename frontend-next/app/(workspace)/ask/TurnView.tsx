@@ -8,6 +8,7 @@ import { useSectionIndex } from "../../_lib/data";
 import { isNarrowed, SCOPES, scopeWords } from "../../_lib/filters";
 import { readings, sameSearch } from "../../_lib/follow-up";
 import { searchedAs } from "../../_lib/inspect";
+import { usePrinting } from "../../_lib/media";
 import { toSavedAnswer } from "../../_lib/saved-answer";
 import { nameAct, parseSection } from "../../_lib/sections";
 import { verdict } from "../../_lib/status";
@@ -107,13 +108,14 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [below, setBelow] = useState(false);
+  const printing = usePrinting();
   const found = useMemo(() => foundOf(result, turn.written), [result, turn.written]);
   const list = useAuthorities(found);
   const { state } = verdict(found);
   const writing = turn.state === "writing";
   const answered = state !== "clarify" && state !== "refused";
   const done = answered && !writing;
-  const scope = beside ? "source" : turn.id;
+  const scope = beside && !printing ? "source" : turn.id;
   const full = searchedAs(turn.sent, result); // what is taken away from here has to stand alone
 
   const copied = () => {
@@ -140,8 +142,10 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
         {state === "abstained" && turn.scope !== "all" && (
           <p>
             Only {SCOPES[turn.scope].what} were searched{isNarrowed(turn.narrow) && ", within your filters"}.{" "}
-            {isNarrowed(turn.narrow) && <><button type="button" className="link" onClick={() => askAgain(turn, { narrow: {} })}>Search without the filters</button> or </>}
-            <button type="button" className="link" onClick={() => askAgain(turn, { scope: "all", narrow: {} })}>{isNarrowed(turn.narrow) ? "search everything" : "Search everything"}</button>
+            <span className="no-print">
+              {isNarrowed(turn.narrow) && <><button type="button" className="link" onClick={() => askAgain(turn, { narrow: {} })}>Search without the filters</button> or </>}
+              <button type="button" className="link" onClick={() => askAgain(turn, { scope: "all", narrow: {} })}>{isNarrowed(turn.narrow) ? "search everything" : "Search everything"}</button>
+            </span>
           </p>
         )}
         {turn.unwritten?.kind === "not_configured" && (
@@ -162,7 +166,8 @@ function Result({ turn, result, before, beside, pointed }: { turn: Turn; result:
           {done && <Rate turn={turn} list={list} />}
         </div>
       )}
-      {!beside && below && <Sources list={list} asOf={result.plan.as_of} scope={scope} open={open} onOpen={setOpen} />}
+      {printing && answered && <Sources list={list.filter(({ used }) => used)} asOf={result.plan.as_of} scope={scope} open="all" />}
+      {!printing && !beside && below && <Sources list={list} asOf={result.plan.as_of} scope={scope} open={open} onOpen={setOpen} />}
       {done && <HowFound turn={turn} result={result} />}
       <SaveDialog id={turn.id} open={saving} onClose={() => setSaving(false)} asked={{ ...turn, question: full }} found={found} />
     </>

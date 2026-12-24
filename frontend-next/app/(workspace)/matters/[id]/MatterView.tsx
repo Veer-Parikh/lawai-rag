@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { deleteMatter, fetchMemo, isStatus, type Matter, type MatterEntry, updateMatter } from "../../../api";
 import { refreshMatters, useMatter } from "../../../_lib/data";
-import { longDate, shortDate, today } from "../../../_lib/dates";
+import { shortDate } from "../../../_lib/dates";
+import { usePrinting } from "../../../_lib/media";
 import { say } from "../../../_lib/say";
 import { BusyButton, Empty, Loading, Problem } from "../../../_components/basics";
 import { Confirm, Dialog } from "../../../_components/Dialog";
@@ -19,22 +19,6 @@ import { SavedResult } from "./SavedResult";
 
 /** Takes over what was saved, and nothing else: another note may have been saved in the meantime. */
 type Change = (saved: (matter: Matter) => Partial<Matter>) => Promise<unknown>;
-
-/** True while the page is being printed: then every saved result is open. */
-function usePrinting() {
-  const [printing, setPrinting] = useState(false);
-  useEffect(() => {
-    const before = () => flushSync(() => setPrinting(true));
-    const after = () => setPrinting(false);
-    window.addEventListener("beforeprint", before);
-    window.addEventListener("afterprint", after);
-    return () => {
-      window.removeEventListener("beforeprint", before);
-      window.removeEventListener("afterprint", after);
-    };
-  }, []);
-  return printing;
-}
 
 /** Named as the service names it; the browser cannot read that name from the answer. */
 const memoName = (title: string) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "memo"}-memo.md`;
@@ -93,7 +77,6 @@ function Header({ matter, onChange }: { matter: Matter; onChange: Change }) {
         <button type="button" className="link" onClick={() => setOpen("edit")}>Edit</button>
         <button type="button" className="link" onClick={() => setOpen("delete")}>Delete</button>
       </div>
-      <p className="print-only">Printed from Bharat Law on {longDate(today())}. Research support, not legal advice. Check every authority against the official text.</p>
       <Dialog title="Edit the matter" open={open === "edit"} onClose={close}>
         <MatterForm start={{ title: matter.title, reference: matter.reference }} action="Save" onSave={edit} onCancel={close} />
       </Dialog>

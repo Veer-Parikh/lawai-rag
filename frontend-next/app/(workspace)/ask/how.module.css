@@ -2,7 +2,7 @@
 .how summary:hover { color: var(--ink); }
 .howBody { display: grid; gap: 28px; margin-top: 16px; padding: 20px; background: var(--ground); font-size: 15px; }
 .howBody > * { min-width: 0; }
-.howBody h4 { font-size: 16px; font-weight: 700; }
+.howBody h3 { font-size: 16px; font-weight: 700; }
 .facts { display: grid; gap: 6px; }
 .facts > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 0 16px; }
 .facts dt { color: var(--ink-2); }

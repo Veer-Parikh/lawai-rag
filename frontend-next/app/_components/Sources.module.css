@@ -20,4 +20,7 @@ button.head:hover .name strong { text-decoration: underline; text-underline-offs
 .about summary { width: fit-content; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .about details p { margin-top: 6px; }
 
-@media print { .item { break-inside: avoid; } }
+@media print {
+  .head { break-after: avoid; }
+  .number { border: 1px solid #000; background: none; color: #000; } /* readable when the browser leaves the backgrounds out */
+}

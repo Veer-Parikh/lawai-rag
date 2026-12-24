@@ -102,4 +102,4 @@ Only as the answer to an action: 120ms on colour, a turning chevron, the bar whi
 - [ ] 375, 768, 1024 and 1440px without sideways scrolling
 - [ ] Usable by keyboard alone; focus is visible, and goes somewhere sensible after a dialog, a deletion, and whatever else takes the control away
 - [ ] Loading, empty, failed, abstained and "not available yet" all look different, and each says what to do next
-- [ ] Prints as a memo: white paper, no controls, links written out
+- [ ] Prints as a memo: white paper from the dark theme too, no controls, links written out, the day on every page, and every number followed by the source it stands for (`usePrinting`)

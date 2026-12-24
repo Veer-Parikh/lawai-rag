@@ -3,11 +3,12 @@
 import { Desktop, List, Moon, Plus, Sun, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useId, useRef, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { useSession, useSignIn } from "../auth";
+import { useHydrated, useSession, useSignIn } from "../auth";
 import { talk, useTalk } from "../_lib/conversation";
 import { useHealth } from "../_lib/data";
+import { longDate, today } from "../_lib/dates";
 import { isCurrent, MAIN, type NavItem } from "../_lib/nav";
 import { chooseTheme, readTheme, subscribeToTheme, type Theme, THEMES } from "../_lib/theme";
 import { Tag } from "./basics";
@@ -32,6 +33,7 @@ function Conversations({ beside, onFollow }: { /** What the focus goes to when n
   const router = useRouter();
   const pathname = usePathname();
   const list = useRef<HTMLUListElement>(null);
+  const title = useId();
   if (conversations.length === 0) return null;
   const show = (id: string) => {
     talk.show(id);
@@ -45,8 +47,8 @@ function Conversations({ beside, onFollow }: { /** What the focus goes to when n
     (left[Math.min(at, left.length - 1)] ?? beside.current)?.focus();
   };
   return (
-    <section className={styles.visit} aria-labelledby="visit-title">
-      <h2 id="visit-title">This visit</h2>
+    <section className={styles.visit} aria-labelledby={title}>
+      <h2 id={title}>This visit</h2>
       <ul ref={list}>
         {conversations.map(({ id, turns }, index) => (
           <li key={id}>
@@ -143,6 +145,7 @@ function Side({ place, onFollow }: { place: string; onFollow?: () => void }) {
 export function Frame({ children }: { children: ReactNode }) {
   const menu = useRef<HTMLDialogElement>(null);
   const close = () => menu.current?.close();
+  const hydrated = useHydrated();
   return (
     <div className={styles.frame}>
       <header className={`${styles.side} no-print`}>
@@ -163,7 +166,11 @@ export function Frame({ children }: { children: ReactNode }) {
         </div>
       </dialog>
       <Finder />
-      <main id="main" className={styles.main} tabIndex={-1}>{children}</main>
+      <main id="main" className={styles.main} tabIndex={-1}>
+        {/* A status on paper has to say of which day it is (rule R2). */}
+        {hydrated && <p className={`print-only ${styles.printed}`}>Printed from Bharat Law on {longDate(today())}. Research support, not legal advice. Check every authority against the official text.</p>}
+        {children}
+      </main>
     </div>
   );
 }

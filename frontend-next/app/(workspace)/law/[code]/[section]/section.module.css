@@ -74,4 +74,4 @@
   .rail li > div { grid-column: 2; }
   .asOn input { width: 100%; }
 }
-@media print { .texts, .large { break-inside: avoid; } }
+@media print { .large { break-inside: avoid; } }

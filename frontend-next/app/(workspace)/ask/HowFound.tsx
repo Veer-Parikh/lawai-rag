@@ -74,7 +74,7 @@ function Ranking({ turn, result, open }: { turn: Turn; result: SearchResponse; o
   const heads = searches.map(({ name, label }) => <th key={name} scope="col" className="end">{label}</th>);
   return (
     <section aria-label="Passages that were ranked">
-      <h4>Passages that were ranked</h4>
+      <h3>Passages that were ranked</h3>
       <p className="muted">
         {searches.length > 0 && "Each search has a list of its own; the numbers are the places in it. "}The score puts the passages in order. It does not say how certain the law is.
       </p>
@@ -143,7 +143,7 @@ export function HowFound({ turn, result }: { turn: Turn; result: ChatFound }) {
         </dl>
         {total > 0 && (
           <section aria-label="Time">
-            <h4>{duration(total)} in all</h4>
+            <h3>{duration(total)} in all</h3>
             {rows.length > 1 && (
               <table className={styles.times}>
                 <tbody>

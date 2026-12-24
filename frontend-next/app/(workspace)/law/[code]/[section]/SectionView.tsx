@@ -106,12 +106,12 @@ function Texts({ of, data }: { of: SectionRef; data: SpreadData }) {
       <div className={styles.bar}>
         <ChangeSummary of={of} data={data} />
         {redline && (
-          <div className="choices" role="group" aria-label="How to show the difference">
+          <div className="choices no-print" role="group" aria-label="How to show the difference">
             <button type="button" aria-pressed={!one} onClick={() => setOne(false)}>Side by side</button>
             <button type="button" aria-pressed={one} onClick={() => setOne(true)}>As one text</button>
           </div>
         )}
-        {comparison && !redline && partner && <p>To see everything that went into it, <Link className="link" href={sectionHref(partner)}>open {refText(partner)}</Link></p>}
+        {comparison && !redline && partner && <p className="no-print">To see everything that went into it, <Link className="link" href={sectionHref(partner)}>open {refText(partner)}</Link></p>}
       </div>
       {one && redline ? (
         <div className="plane">
@@ -134,7 +134,7 @@ function AskAbout({ of }: { of: SectionRef }) {
   const ask = useAsk();
   const questions = [`Supreme Court judgments on ${inWords(of)}`, `Is ${inWords(of)} in force?`];
   return (
-    <section className={styles.ask} aria-labelledby="ask-title">
+    <section className={`${styles.ask} no-print`} aria-labelledby="ask-title">
       <h2 id="ask-title" className="heading">Ask about it</h2>
       <ul>
         {questions.map((question) => (
