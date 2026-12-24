@@ -81,7 +81,7 @@ search, so that an administrator can open the trace of a question in Jaeger.
 | `text` | With the line breaks of the PDF, without margin letters and running heads |
 
 **Not served yet** (the frontend shows them as "not available yet" and does not call them): `/chat` (Phase 7),
-`/feedback` and `/admin/review*` (Phase 7), `/admin/analytics` and `/admin/evals` (Phases 9 and 10), the study of the index (after Phase 3), and
+`/feedback` and `/admin/review*` (Phase 7), `/admin/analytics` and `/admin/evals` (Phases 9 and 10), and
 `/admin/ingest*` and `/admin/corpus*`, which no phase of the roadmap builds yet.
 
 The frontend client is `frontend-next/app/api.ts`. Its TypeScript types mirror

@@ -80,6 +80,7 @@ Numbers in tables and plates are tabular. The width of the headline on the home 
 | Judgment | `judgment/[id]/JudgmentView.tsx` | The case on a blue wall, its particulars beside it, the text with its numbers in the margin. The paragraph that was meant has a blue edge |
 | Sources | `Sources.tsx` | Numbered as in the answer: quote, state, reference, link to the page |
 | Spread, Redline | `Spread.tsx`, `Redline.tsx` | Two texts side by side, or as one with the changes in it |
+| Curves | `admin/study/Curves.tsx` | A chart. The line it is about is blue, the others are ink and grey, each with a mark of its own. Pointer and arrow keys name a point; a table under it has every figure |
 | NotAvailable | `basics.tsx` | What the design has and the service does not serve yet, and what to do meanwhile |
 
 ## Motion

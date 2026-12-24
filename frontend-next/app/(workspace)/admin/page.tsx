@@ -13,7 +13,6 @@ export default function AdminPage() {
       <div className={styles.missing}>
         <NotAvailable feature="analytics" routes />
         <NotAvailable feature="evals" routes />
-        <NotAvailable feature="tuning" routes />
       </div>
     </>
   );

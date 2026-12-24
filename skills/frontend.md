@@ -1,7 +1,8 @@
 # Frontend skill: the Next.js workspace
 
 The contract of `frontend-next/`. How it looks: [`design-system/lawai/MASTER.md`](../design-system/lawai/MASTER.md).
-Why it is built this way: [ADR-0015](../docs/decisions/0015-chandigarh-design-and-ask.md), and for written answers [ADR-0020](../docs/decisions/0020-written-answers-on-the-page.md).
+Why it is built this way: [ADR-0015](../docs/decisions/0015-chandigarh-design-and-ask.md), for written answers [ADR-0020](../docs/decisions/0020-written-answers-on-the-page.md),
+for the page about the index study [ADR-0021](../docs/decisions/0021-index-study-from-its-tables.md).
 
 ## Map
 
@@ -16,6 +17,7 @@ Why it is built this way: [ADR-0015](../docs/decisions/0015-chandigarh-design-an
 | `/changes` | What the watched sources published; two versions of one Act | `/changes`, `/documents` |
 | `/matters`, `/matters/[id]` | Saved answers with notes; print and Markdown memo | `/matters` |
 | `/admin/review` | Reports of researchers: what they said, the answer, a decision, a test case | `/admin/review` |
+| `/admin/study` | How the settings of the search index were chosen, with charts | No route: `reports/ann/*.csv`, read when the site is built |
 | `/login`, `/admin/*` | Sign-in; state of the service, cache, texts, sources | `/auth/*`, `/health`, `/admin/*` |
 
 Addresses of the old pages (`/research`, `/crosswalk`, `/timeline`, `/compare`) are redirected in `next.config.ts`.

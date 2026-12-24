@@ -27,12 +27,6 @@ export const UNSERVED = {
     routes: ["GET /admin/analytics"],
     meanwhile: { text: "Response times are recorded in Prometheus and shown in Grafana." },
   },
-  tuning: {
-    title: "The study of the search index is not available yet",
-    what: "How the settings of the index trade speed against finding everything, with the figures behind the settings in use.",
-    routes: ["GET /admin/index-study"],
-    meanwhile: { text: "Its report will be among the documents of the project when the study has ended." },
-  },
   evals: {
     title: "Evaluation results are not available yet",
     what: "How well the search does on a fixed set of legal questions, one run beside the other.",

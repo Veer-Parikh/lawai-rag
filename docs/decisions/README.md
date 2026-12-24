@@ -47,5 +47,6 @@ Two decision records exist:
 | [0017](0017-corrections-of-judgments.md) | Accepted | Errors in the published judgments (pages of another case, wrong citations, second copies) are corrected by hand, in one file |
 | [0019](0019-judgments-to-read.md) | Accepted | A judgment can be read in the app, in the passages that are cited; the browser names the trace of a search |
 | [0020](0020-written-answers-on-the-page.md) | Accepted | Written answers on the page: a draft is not an answer, what the records say comes first, a withheld text is never shown |
+| [0021](0021-index-study-from-its-tables.md) | Accepted | The page about the index study is built from the committed tables; no route, no second copy of the numbers |
 
 Open questions that still need the owner: [`open-decisions.md`](open-decisions.md).

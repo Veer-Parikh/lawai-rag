@@ -19,6 +19,7 @@ export const ADMIN: NavItem[] = [
   { href: "/admin/corpus", label: "Corpus" },
   { href: "/admin/sources", label: "Sources" },
   { href: "/admin/review", label: "Review queue" },
+  { href: "/admin/study", label: "Index study" },
 ];
 
 /** Where to go after signing in. Only pages of this site: a link that somebody sent must not lead anywhere else. */

@@ -81,7 +81,7 @@ count as unset, and secrets are excluded from `effective_config()` and `config_h
 | Chunks | `data_dir/chunks/<version>.sqlite3` | `ingest/parent_store.py` | Parents and chunks with their text (below) |
 | Vectors | `data_dir/vectors/<model>@<revision>.sqlite3` | `ingest/vector_store.py` | Dense vectors (float32) keyed by the hash of the embedded text; reused by every collection |
 | Models | `data_dir/models/` | `ingest/embedder.py` | ONNX model and tokenizer files at a pinned revision |
-| Index study | `data_dir/ann/` | `benchmarks/ann/corpus.py`, `sample.py` | A copy of the vectors in the order of the index, chunk ids, filter masks and queries (Phase 3). Can be deleted; `prepare` makes it again |
+| Index study | `data_dir/ann/` | `benchmarks/ann/corpus.py`, `sample.py` | A copy of the vectors in the order of the index, chunk ids, filter masks and queries (Phase 3). Can be deleted; `prepare` makes it again. The results are `reports/ann/*.csv`; the page `/admin/study` reads them when the web app is built, so their columns are a contract (ADR-0021) |
 | Qdrant | Docker volume `qdrant_storage` | `retrieval/qdrant_store.py`, `ingest/index.py` | Vectors and payloads, no text (below) |
 | Redis | in memory, no persistence (the API checks that on every new connection), at most 256 MB | `cache/` | Caches (below) |
 
