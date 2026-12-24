@@ -436,7 +436,8 @@ def test_true_statements_about_old_cases_and_repeals(text):
     "There is no doubt that section 302 IPC is in force [2].", "The old Code is still in force [2].",
     "The BNS did not repeal section 302 IPC, which stays in force [1][2].", "Section 302 IPC has been in force since 1862 [2].", "Murder is now punished under section 302 IPC [2].",
     "As of 2026, murder is punished under section 302 IPC [2].", "Section 106(2) of the BNS now punishes hit-and-run with up to ten years [6].", "Murder remains punishable under section 302 IPC [2].",
-    "Section 302 IPC continues in force [2].", "Section 302 IPC still punishes murder [2].", "Section 103 of the BNS was omitted in 2024 [1].",
+    "Section 302 IPC continues in force [2].", "Section 302 IPC still punishes murder [2].", "Section 302 IPC is the law [2].", "Section 302 IPC (in force) punishes murder [2].",
+    "Section 302 IPC, in force since 1862, punishes murder with death [2].", "Section 103 of the BNS was omitted in 2024 [1].",
 ])
 def test_false_statements_about_the_status(text):
     assert "wrong_status" in kinds(text, result=WIDE)
@@ -524,3 +525,17 @@ def test_the_notes_have_the_ruling_and_the_later_repeal():
 @pytest.mark.parametrize("text", ["Section 106 is in force except for sub-section (2) [6].", "All of section 106 of the BNS except sub-section (2) is in force [6]."])
 def test_an_exception_that_the_answer_names_needs_no_note(text):
     assert kinds(text) == set()
+
+
+@pytest.mark.parametrize("text", ["Under the BNS, murder is punished by section 302 [1].", "In the Bharatiya Nyaya Sanhita murder is covered by sections 103 and 302 [1]."])
+def test_a_section_of_one_code_is_not_given_to_another(text):
+    """The commonest mistake about the new codes: the old number under the new name. Section 302 is in the sources, but as one of the IPC."""
+    assert "unsupported_reference" in kinds(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Under the BNS, murder is punished by section 103 [1].", "Under the BNS, murder is punished by section 103, which replaced the old section 302 [1][2].",
+    "Under the BNS, section 103 punishes murder, as section 302 IPC did [1][2].",
+])
+def test_the_old_number_beside_the_new_one(text):
+    assert "unsupported_reference" not in kinds(text)

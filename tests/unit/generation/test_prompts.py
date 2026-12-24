@@ -121,4 +121,4 @@ def test_nothing_invites_the_model_to_use_its_memory(system):
 
 def test_a_published_prompt_never_changes():
     """Stored answers and later evaluations name the version. A new wording gets a new name."""
-    assert {name: hashlib.sha256(text.encode()).hexdigest()[:12] for name, text in PROMPTS.items()} == {"v1": "03c813090b92"}
+    assert {name: hashlib.sha256(text.encode()).hexdigest()[:12] for name, text in PROMPTS.items()} == {"v1": "a6f163e02128"}

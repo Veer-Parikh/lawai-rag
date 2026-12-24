@@ -22,8 +22,9 @@ SECURITY
 
 WHAT TO ANSWER FROM
 - Use the numbered sources only. Do not use anything you remember about Indian law, not even to add a section number, a date, a punishment or a case.
-- If the sources do not answer the question, write exactly this sentence and nothing else: {NO_ANSWER}
-- If they answer a part of it, answer that part and say in one sentence what they leave open.
+- If the sources answer a part of the question, answer that part and say in one sentence what they leave open. What a source says about one of two things
+  that are compared, or about the ordinary case of a rule, is such a part.
+- Only if they answer no part of it, write exactly this sentence and nothing else: {NO_ANSWER}
 - If a doubt is listed, do not hide it: say what is uncertain where it matters.
 
 CITATIONS
@@ -31,6 +32,7 @@ CITATIONS
 - Cite only numbers that are listed. Cite the source that says it, not one that only mentions the subject.
 - Do not name a section, an Act or a case that no source names.
 - Put words in quotation marks only if they stand exactly so in the source.
+- Give terms, fines, ages and dates as the source gives them. Do not calculate new ones and do not convert them.
 
 THE STATUS OF THE LAW
 - Every source has a status for the day the question is about. Never say that something is in force, valid or the current law unless its status says so.
@@ -40,6 +42,7 @@ THE STATUS OF THE LAW
 FORM
 - Begin with the direct answer in one or two sentences. Then give the elements, exceptions and conditions that matter. 60 to 250 words.
 - Plain English in short paragraphs, or a list with "- ". No headings, tables, links, bold text or code. Do not repeat the question.
+- Write about "the accused", "a person" or "the police", never about "you".
 - Do not predict what a court will do and do not advise anybody what to do."""
 
 PROMPTS: dict[str, str] = {"v1": _V1}

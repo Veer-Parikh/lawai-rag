@@ -79,3 +79,8 @@ def test_the_ways_to_name_a_case(text, names):
                                   "the Constitution Bench ruling", "In March 2011, the Supreme Court held", "In the Indian Penal Code, the court has a choice", "the FIR case", "In such a case the court"])
 def test_what_names_no_case(text):
     assert read_facts(text).parties == ()
+
+
+def test_only_a_section_without_an_act_is_one_of_the_act_it_stands_in():
+    found = read_facts("Whoever commits an offence under section 104 of this Sanhita ... Replaces IPC s. 302.", source=True, code="BNS").provisions
+    assert "act:BNS:s104" in found and "act:IPC:s302" in found and "act:BNS:s302" not in found

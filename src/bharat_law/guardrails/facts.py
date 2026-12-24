@@ -182,10 +182,10 @@ def read_facts(text: str, *, source: bool = False, code: str | None = None) -> F
     read = read_citations(rest, adjacent_only=True)
     provisions, labels = set(read.anchors), set(section_labels(rest)) | {a.rpartition(":")[2][1:] for a in read.anchors}
     if source:
-        provisions |= set(extract_cited_sections(text))
+        provisions |= set(extract_cited_sections(read.rest))  # what the strict reader left: "IPC s. 302, now BNS s. 103" is no section 302 of the BNS
         labels |= {a.rpartition(":")[2][1:] for a in provisions}
-        if code:
-            provisions |= {f"act:{code}:{'a' if code == 'COI' else 's'}{label}" for label in labels}
+        if code:  # not "replaces IPC s. 302"
+            provisions |= {f"act:{code}:{'a' if code == 'COI' else 's'}{label}" for label in section_labels(read.rest)}
     acts = {c for start, end, c in act_names(rest) if c != "COI" or rest[start:end][:1].isupper()} | {p.split(":")[1] for p in provisions}
     others = tuple(names for m in _NAMED_ACT.finditer(read.rest) if (names := words(m[1]) - {"the", "and", "this", "that", "said", "section", "under"}))
     return Facts(frozenset(provisions), frozenset(labels), frozenset(acts), others, frozenset(cases), () if source else _parties(text), frozenset(amounts), frozenset(dates),

@@ -1,8 +1,9 @@
 """The measurement of written answers: what counts, and what is reported as a problem."""
 from __future__ import annotations
 
-from bharat_law.benchmarks.answers import measure, problems, summary
+from bharat_law.benchmarks.answers import measure, problems, summary, uncached
 from bharat_law.benchmarks.smoke import SmokeQuery
+from bharat_law.core.config import Settings
 from bharat_law.generation.llm import LLMUnavailable
 from bharat_law.query.types import QuestionError
 from tests.unit.generation.test_stream import RESULT, WRONG, Gate, Pieces, Search, make, replace, store  # noqa: F401
@@ -40,3 +41,11 @@ async def test_problems(make):  # noqa: F811
     assert problems(failed) == ["0: unavailable"] and "unsupported_reference" in problems(withheld)[0] and problems(refused) == ["0: QuestionError"]
     slow = [{"id": str(n), "state": "answered", "source": "llm", "flags": [], "search": 1, "model": 1, "first_token": 1600, "total": 7000} for n in range(3)]
     assert len(problems(slow)) == 2 and problems([{**r, "first_token": 1500, "total": 6000} for r in slow]) == []
+
+
+def test_no_cache_is_asked_and_the_rest_stays_as_it_is():
+    """A client for a Redis that was not there tried for 26 seconds, and the benchmark counted them as the time of the answer."""
+    settings = Settings(_env_file=None, flags={"query": {"multi_query": True}})
+    flags = uncached(settings).flags
+    assert not any((flags.cache.exact, flags.cache.embedding, flags.cache.retrieval, flags.cache.semantic))
+    assert flags.model_copy(update={"cache": settings.flags.cache}) == settings.flags and settings.flags.cache.exact

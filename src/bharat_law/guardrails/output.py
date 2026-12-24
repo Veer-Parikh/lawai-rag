@@ -77,6 +77,7 @@ _IN_FORCE = re.compile(
     rf"\b(?:is|are|remains?|stays?|continues?\s+to\s+be)\s+{_ADVERBS}(?:in\s+(?:force|effect)\b|(?:good|valid|binding)\s+law\b|valid(?=\s*(?:$|[.,;\[]|today|now))|{_LAW_NOW})"
     r"|\b(?:remains?|(?:is|are)\s+(?:still|currently|now))\s+(?:applicable\b|the\s+(?:law|provision|punishment)\b)|\b(?:has|have|was|were|is|are)\s+(?:not|never)\s+(?:yet\s+)?(?:been\s+)?repealed\b"
     r"|\bcontinues?\s+(?:to\s+(?:apply|govern)|in\s+(?:force|effect))\b|\b(?:has|have)\s+been\s+in\s+force\s+since\b"
+    r"|\(\s*(?:still\s+)?in\s+force\s*\)|,\s*in\s+force\s+since\b|\bis\s+the\s+law(?=\s*(?:[.;]|$))"
     r"|(?<!was )(?<!were )\bstill\s+(?:applies|apply|governs?|punish(?:es)?|operates?|exists?|provides?|prescribes?)\b", re.IGNORECASE)
 _THE_LAW_IS = re.compile(r"\bthe\s+(?:(?:current|present|applicable|governing)\s+(?:law|provision|rule|section)|(?:law|provision|section)\s+(?:(?:currently|now|presently)\s+)?in\s+force)"
                          r"(?:\s+(?:on|for|about|governing|against)\s+[\w\s]{1,40}?)?\s+is\b", re.IGNORECASE)
@@ -99,6 +100,7 @@ _OLD_CASES = re.compile(
 _SUCH = re.compile(r"\b(?:such|these|those|them)\b", re.IGNORECASE)
 _EXCEPT = re.compile(r"\b(?:except|excluding|other\s+than|apart\s+from|save\s+for)\b", re.IGNORECASE)
 _POINTS_ON = re.compile(r"^\s*(?:under|in|by|of|as)\b", re.IGNORECASE)  # "is now the law under section 103"
+_UNDER_THE_ACT = re.compile(r"^\W*(?:under|in)\s+(?:the\s+)?", re.IGNORECASE)
 _ANOTHER_DAY = re.compile(r"^\s*(?:before|until|till|on\s+\d)\b", re.IGNORECASE)
 _OLD_LAW = re.compile(r"\b(?:old(?:er)?|earlier|previous|former|erstwhile|colonial)\s+(?:\w+\s+)?(?:code|act|law|provision|section|statute|enactment)s?\b", re.IGNORECASE)
 _PART_OF = re.compile(r"\b(?:clauses?|provisos?|explanations?|exceptions?|words?|sub-?sections?|illustrations?|schedules?|amendments?)\b", re.IGNORECASE)
@@ -220,6 +222,7 @@ class OutputGuard:
             if not _LAWYER.search(bare) and (advises or personal and _ABOUT_YOU.search(_RIGHTS.sub(" ", bare))):
                 self._flag("personal_conclusion")
             self._repeats_question(bare)
+            self._under_the_act(bare)
             if numbers and _ACT_SAYS.search(bare) and not _SOMEBODY_SAYS.search(bare) and all(self._sources[n].status in ("judgment", "explanatory") for n in numbers):
                 self._flag("not_the_law")
         flags = sorted((Flag(kind, message, kind in _SEVERE) for kind, message in self._found.items()), key=lambda f: not f.severe)
@@ -293,6 +296,15 @@ class OutputGuard:
         if (any(names_section(s, asked.sections) and not names_section(s, known.sections) for s in said.sections) or (said.amounts & asked.amounts) - known.amounts
                 or (said.cases & asked.cases) - known.cases):
             self._flag("only_in_question")
+
+    def _under_the_act(self, sentence: str) -> None:
+        """ "Under the BNS, murder is punished by section 302": the number of the old code under the name of the new one."""
+        begins, acts = _UNDER_THE_ACT.match(sentence), act_names(sentence)
+        if not begins or len(acts) != 1 or acts[0][0] > begins.end() + 5 or _PAST.search(sentence):
+            return
+        its = [p.rpartition(":")[2][1:] for p in self._from_sources.provisions if p.split(":")[1] == acts[0][2]]
+        if its and any(not names_section(label, its) for label in section_labels(sentence)):
+            self._flag("unsupported_reference")
 
     def _has_clause(self, anchor: str) -> bool:
         """ "Section 103(3)" when the section, whose whole text is here, has two sub-sections."""

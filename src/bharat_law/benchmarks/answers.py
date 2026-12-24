@@ -20,8 +20,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from contextlib import aclosing
 from typing import Any
 
-import redis.asyncio as aioredis
-
 from bharat_law.benchmarks.smoke import SETS, SmokeQuery, load_queries, percentile
 from bharat_law.cache.search import CachedSearch, Caches
 from bharat_law.core.clients import close_clients, open_clients
@@ -94,11 +92,17 @@ def _show(row: dict[str, Any]) -> None:
         print(f"      {line}")
 
 
+def uncached(settings: Settings) -> Settings:
+    """Every question is a new one. A Redis that is not there would do the same, but looking for it takes time, and that time would be measured."""
+    off = settings.flags.cache.model_copy(update={"exact": False, "embedding": False, "retrieval": False, "semantic": False})
+    return settings.model_copy(update={"flags": settings.flags.model_copy(update={"cache": off})})
+
+
 async def run(settings: Settings, queries: Sequence[SmokeQuery]) -> list[dict[str, Any]]:
+    settings = uncached(settings)
     clients = await open_clients(settings)
     crosswalk = CrosswalkStore(settings.paths.state_dir / "crosswalk.sqlite3")
-    nowhere = aioredis.Redis(host="127.0.0.1", port=1)  # no cache: every question is a new one
-    caches = Caches(nowhere, settings)
+    caches = Caches(clients.redis, settings)
     llm = LazyLLM(lambda: make_llm(settings, purpose="api"))
     retriever = Retriever(clients.qdrant, settings, crosswalk=crosswalk.all, crosswalk_state=crosswalk.state, vectors=caches.vectors)
     planner = Planner(settings, embed=retriever.embed_queries, make_llm=lambda: llm)
@@ -113,7 +117,6 @@ async def run(settings: Settings, queries: Sequence[SmokeQuery]) -> list[dict[st
     finally:
         await retriever.close()
         await close_clients(clients)
-        await nowhere.aclose()
 
 
 def main(argv: list[str] | None = None) -> int:
