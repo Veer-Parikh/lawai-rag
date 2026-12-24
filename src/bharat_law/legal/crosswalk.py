@@ -212,7 +212,9 @@ class CrosswalkStore:
         if self._memory is not None:
             return str(self._memory.total_changes)
         stat = self.path.stat()
-        return f"{stat.st_mtime_ns}-{stat.st_size}"
+        with self.path.open("rb") as file:
+            changes = file.read(28)[24:]  # SQLite counts every change there; two changes within some milliseconds have the same time
+        return f"{stat.st_mtime_ns}-{stat.st_size}-{changes.hex()}"
 
     def get(self, identifier: str) -> CrosswalkRow:
         rows = self._rows("WHERE id = ?", (identifier,))
