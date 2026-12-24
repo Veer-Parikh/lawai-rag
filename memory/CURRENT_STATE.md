@@ -1,13 +1,13 @@
 # Current state
 
-_Last updated: 2026-12-24 23:13 IST by Claude Opus 5.6_
+_Last updated: 2026-12-25 01:08 IST by Claude Opus 5.6_
 
 ## Summary
 
 Bharat Law is being rebuilt as a library-based RAG learning project
 ([revamp spec](../docs/superpowers/specs/2026-12-21-rag-learning-revamp-design.md),
 [roadmap](../docs/superpowers/plans/2026-12-21-revamp-roadmap.md), ADRs 0002–0021). All revamp work happens on
-one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 were also pushed to main on 2026-12-24. Phases 7 and 8 are finished on their own branches and wait for the owner; what GitHub has of these two branches is older.
+one long-lived branch, **`revamp`**, merged into `main` at the end of each phase (owner's instruction). `main` was pushed to GitHub on 2026-12-24 with Phases 1, 2, 4, 5, 6 and 8 (owner's request). The data refresh and Phase 3 were also pushed to main on 2026-12-24. Phases 7 and 8 were merged into `main` and pushed on 2026-12-25 (owner's request), so `main` has Phases 0 to 8. The branch `revamp`, checked out in the main folder, still stands at `b5836a4` and has to be moved forward to `main` before work goes on there.
 
 - **Phase 0 (foundations)** is done and merged (`528fc3c`): package, settings, tracing/metrics/logging, pooled
   clients, Gemini interface, the ported legal layer and API.
@@ -74,7 +74,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - the reply says when a result was stored (`cache`), and `fresh: true` searches again. Written answers are stored since Phase 7 (`cache.exact`);
   - Audit: [`docs/audits/2026-12-23-phase-6.md`](../docs/audits/2026-12-23-phase-6.md); learn note `docs/learn/caching.md`.
 
-- **Phase 7 (written answers, streaming, guardrails)** is done on the branch `phase-7-input-guardrails`, **not merged yet** (2026-12-24):
+- **Phase 7 (written answers, streaming, guardrails)** is done and in `main` (branch `phase-7-input-guardrails`, merged 2026-12-25):
   - `POST /chat/stream` sends the sources, then a draft while Gemini writes it, and at the end one checked answer or one error. `POST /chat` gives the same as one JSON body;
   - nobody is answered from the model's memory: LOW never reaches it, a section, case or figure that no source has withholds the answer, and our records say what is in force (ADR-0018);
   - the input guardrail stands in front of `/search` and `/chat`: personal numbers are masked before anything copies the question, wordings of prompt injection are refused;
@@ -88,7 +88,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - **limits:** the check of the answer compares words, not meanings, and more expressions will not help (ADR-0018); every question to `/chat` goes to Google's free tier (personal numbers masked, names not);
   - Audit: [`docs/audits/2026-12-24-phase-7.md`](../docs/audits/2026-12-24-phase-7.md); learn notes `docs/learn/streaming.md`, `docs/learn/guardrails.md`.
 
-- **Phase 8 (web app)** is done on the branch `phase-8-frontend-upgrade`, **not merged yet** (2026-12-24). Its first part, the design and the pages of the codes, is in `main`:
+- **Phase 8 (web app)** is done and in `main` (branch `phase-8-frontend-upgrade`, merged 2026-12-25):
   - Next.js 16.5.3, a typed client for the served API, and a design of its own, "Chandigarh" (ADR-0015, owner's request);
   - `/ask` is a conversation on `POST /chat/stream`: the sources first, then a draft that says that it is one, then the checked text (ADR-0020). Filters, "How this was found", feedback,
     saving to a matter;
@@ -132,8 +132,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 
 ## Next
 
-1. **Merge Phase 7** (`phase-7-input-guardrails`; the owner decides). It contains `main`. What GitHub has of this branch (`f2c223e`) is older than its second review.
-   **Then merge Phase 8** (`phase-8-frontend-upgrade`), which contains both `main` and Phase 7 and needs its routes. Or merge Phase 8 alone: it brings Phase 7 with it.
+1. **Phase 9** (performance hardening) is next in the roadmap.
    Before the web app is used with `main`: set `BL_AUTH__ADMIN_PASSWORD` in `.env` if the administration is wanted.
 2. The choice of sections with the full corpus, once there is a larger set of questions (Phase 10). A limit of 2 to 4 chunks per judgment in the reranker's pool was tried: better on one set, worse on
    the other, not adopted. Never change code because of a held-out question.
