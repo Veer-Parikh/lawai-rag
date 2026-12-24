@@ -89,7 +89,8 @@ Expiry times alone are not enough: a day is a long time after a correction. Dele
 somebody has to think of every change. We put everything that an answer depends on **into the key**, as one hash, the *epoch*:
 
 - the program itself (a hash of our source files, taken when it starts: later the files may be newer than the program that runs) and the settings;
-- the collection behind the alias, and a counter that goes up whenever a document is chunked or indexed;
+- the collection behind the alias, its graph and its copy of the vectors (another graph finds other neighbours, although no document changed), and a counter that goes
+  up whenever a document is chunked or indexed;
 - the record files: sources and links, and the mapping of old to new sections;
 - the day. "In force" is true for a day.
 

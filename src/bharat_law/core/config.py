@@ -121,8 +121,8 @@ class IndexSettings(BaseModel):
     max_chunks: int = Field(default=3_000_000, ge=1)  # corpus cap (rule R8)
     upsert_batch: int = Field(default=256, ge=1)
     upsert_workers: int = Field(default=2, ge=1)
-    hnsw_m: int = Field(default=16, ge=4)
-    hnsw_ef_construct: int = Field(default=128, ge=4)
+    hnsw_m: int = Field(default=32, ge=4)
+    hnsw_ef_construct: int = Field(default=256, ge=4)
     timeout_s: int = Field(default=120, ge=1)  # bulk writes and index builds, not queries
 
 
@@ -135,7 +135,9 @@ class RetrievalSettings(BaseModel):
     rerank_top: int = Field(default=8, ge=1)
     rrf_k: int = Field(default=60, ge=1)
     dense_weight: float = Field(default=0.5, ge=0, le=1)  # weighted fusion only
-    hnsw_ef: int = Field(default=128, ge=1)
+    hnsw_ef: int = Field(default=256, ge=1)
+    rescore: bool = True  # with a quantized index: put the best results in the right order with the original vectors
+    oversampling: float = Field(default=2.0, ge=1)  # how many times ``per_search`` results are read again for that
     postfilter_factor: int = Field(default=5, ge=1)  # extra results fetched when filtering afterwards
     rerank_max_tokens: int = Field(default=256, ge=16, le=512)
     rerank_batch: int = Field(default=8, ge=1)

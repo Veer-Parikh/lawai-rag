@@ -1,5 +1,6 @@
 """Rule R5: a user's question never leaves the process in traces or logs (spec §5.14)."""
 import logging
+import re
 
 from fastapi.testclient import TestClient
 from opentelemetry.trace import StatusCode
@@ -73,8 +74,8 @@ def test_a_question_and_its_session_stay_out_of_logs_traces_and_files(settings, 
     values = list(_all_attribute_values(span_exporter.get_finished_spans()))
     assert any(v == "advice_seeking" for v in values), "the plan should have a span"
     stored = b"".join(f.read_bytes() for f in tmp_path.rglob("*") if f.is_file())
-    for secret in ("stabbed", "324", session):
-        assert secret not in caplog.text and not [v for v in values if secret in v] and secret.encode() not in stored
+    for secret in ("stabbed", "(?<![0-9a-f])324(?![0-9a-f])", session):  # the log names the hash of the settings, and that was 70324f667c6f once
+        assert not re.search(secret, caplog.text) and not [v for v in values if re.search(secret, v)] and not re.search(secret.encode(), stored)
 
 
 def test_a_phone_number_is_nowhere_not_even_in_the_conversation(settings, caplog, span_exporter):

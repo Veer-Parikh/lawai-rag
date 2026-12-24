@@ -8,7 +8,7 @@ from qdrant_client import AsyncQdrantClient, models
 
 from bharat_law.core.config import Settings
 from bharat_law.retrieval.filters import build_filter, matches
-from bharat_law.retrieval.qdrant_store import BM25, DENSE, bm25_document
+from bharat_law.retrieval.qdrant_store import BM25, DENSE, bm25_document, search_params
 from bharat_law.retrieval.types import Candidate, SearchFilters
 
 
@@ -24,7 +24,7 @@ class Searcher:
         self._collection = collection
         self._settings = settings.retrieval
         self._prefilter = settings.flags.retrieval.prefilter
-        self._params = models.SearchParams(hnsw_ef=self._settings.hnsw_ef)
+        self._params = search_params(settings)
 
     async def dense(self, vector: np.ndarray, filters: SearchFilters) -> list[Candidate]:
         return await self._search("dense", filters, query=vector.tolist(), using=DENSE, search_params=self._params)

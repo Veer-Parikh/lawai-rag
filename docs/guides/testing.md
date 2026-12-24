@@ -47,9 +47,10 @@ Markers: `infra` (needs the compose stack), `network` (needs the internet), `slo
 | Sources | `unit/sources/test_crosswalk_tables` |
 | Auth | `unit/test_auth`, `integration/test_auth_admin` |
 | API | `integration/test_app_boot` (boots without infra, metrics, traces), `test_legal_api`, `test_matters_api`, `test_rate_limit`, `test_privacy` (no query text in spans, access logs or error logs) |
+| Index study | `unit/ann` (exact neighbours, recall, export, builds against a fake Qdrant, filters, FAISS, choice, commands). The FAISS tests are skipped without `pip install -e ".[bench]"` |
 | Docs and infra config | `unit/test_readme` (README commands and links exist; no retired setup), `unit/test_compose` (ports bound to 127.0.0.1; default URLs use IPv4 loopback) |
 | Caching | `unit/cache/test_keys` (labelled pairs: what may share an answer), `test_store` (outages; with a small server behind a real socket: a silent Redis, one that writes to disk, one that takes the place of another), `test_embedding`, `test_results`, `test_semantic`, `test_search` (when a stored result is used) |
-| Infra (`-m infra`) | `integration/test_cache_infra` (the vector index, expiry, a lost index, more questions than connections), `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis) |
+| Infra (`-m infra`) | `integration/test_cache_infra` (the vector index, expiry, a lost index, more questions than connections), `integration/test_infra` (each service answers), `test_clients_infra` (health against live Qdrant and Redis), `test_ann_infra` (only against the second Qdrant, skipped while it is down) |
 
 ## Known state (2026-12-21, end of Phase 0, after the final-review fixes)
 

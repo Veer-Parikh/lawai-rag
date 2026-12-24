@@ -93,7 +93,8 @@ src/bharat_law/
                 clauses.py (sub-section, exception or explanation of some words; central text only), references.py (numbered citations), filters.py (as_of dates), types.py
   cache/        search.py (CachedSearch: plan, stored result or search), keys.py (what must be the same for a hit), results, semantic (Redis vector
                 index + guard), embedding (vectors of questions), store.py (the only code that talks to Redis; outages)
-  benchmarks/   cache.py (hit times, wrong hits on labelled pairs), smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out)
+  benchmarks/   cache.py (hit times, wrong hits on labelled pairs), smoke.py (86 questions against the live index; --set concept-dev: 24 in everyday words, 24 more held out),
+                ann/ (study of the vector index: recall against exact search; builds only in a second, throwaway Qdrant, results in reports/ann)
   workspace/    matters (saved answers per researcher) + memo (Markdown export)
   api/          app.py (create_app, lifespan: tracing + clients), deps.py (settings, clients, stores), auth.py (HMAC
                 tokens, researcher/admin), middleware.py (CORS, slowapi, 500 handler), jobs.py, routers/, schemas/
@@ -127,6 +128,7 @@ Windows / PowerShell from the repo root, with the venv at `.venv` (Python 3.12) 
 | Chunk / embed / index | `python -I -m bharat_law.ingest.chunk [--tier t0]` · `python -I -m bharat_law.ingest.embed [--tier t3] [--max-minutes M]` · `python -I -m bharat_law.ingest.index [--no-publish]` (needs the compose stack) |
 | Try the search | `python -I -m bharat_law.benchmarks.smoke [--set concept-dev] [--only ID ...]` (needs the compose stack) · `POST /search` |
 | Check the caches | `python -I -m bharat_law.benchmarks.cache` (needs the compose stack) |
+| Recall of the vector index | `python -I -m bharat_law.benchmarks.ann prepare`, then `… ann live --filters` (only searches; needs an idle laptop). Builds: [development guide](docs/guides/development.md#index-study-phase-3) |
 | Build legal catalog | `python -I -m bharat_law.legal.catalog_builder [CODES...]` |
 | Rebuild crosswalk seed | `python -m bharat_law.sources.crosswalk_tables --out src/bharat_law/legal/data/crosswalk.json` |
 | Web app | `cd frontend-next; npm run dev` → http://localhost:3000 |
