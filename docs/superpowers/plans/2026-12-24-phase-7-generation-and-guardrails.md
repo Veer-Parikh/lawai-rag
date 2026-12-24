@@ -154,7 +154,7 @@ typed events; the API turns them into Server-Sent Events (`POST /chat/stream`) o
 
 ### Task 10: Measure, review, document
 
-- [ ] `benchmarks/answers.py`: questions through the whole pipeline with real Gemini: time to first token, total, state, flags.
-- [ ] An independent reviewer attacks the branch; findings are reproduced, then fixed test-first.
-- [ ] `docs/learn/{guardrails,streaming}.md`, ADR-0018, audit, API reference, data contracts, overview, development guide, `AGENTS.md`, `CURRENT_STATE.md`, changelog.
-- [ ] Full `pytest`, `pytest -m infra`, `ruff`, `mypy`, smoke questions against the live index.
+- [x] `benchmarks/answers.py`: questions through the whole pipeline with real Gemini: time to first token, total, state, flags.
+- [x] An independent reviewer attacks the branch; findings are reproduced, then fixed test-first.
+- [x] `docs/learn/{guardrails,streaming}.md`, ADR-0018, audit, API reference, data contracts, overview, development guide, `AGENTS.md`, `CURRENT_STATE.md`, changelog.
+- [x] Full `pytest`, `pytest -m infra`, `ruff`, `mypy`, smoke questions against the live index.

@@ -43,7 +43,7 @@ Markers: `infra` (needs the compose stack), `network` (needs the internet), `slo
 | Package | `unit/test_package` |
 | Core | `unit/core/test_config`, `test_observability` (tracing, metrics, logging), `test_clients` |
 | Generation | `unit/generation/test_llm` (stub, rate limiter, prompt cache, Gemini retries, timeouts and streaming with a fake client that fails on first iteration like google-genai), `test_gemini_http` (the real library against a small local server: quotas, wrong keys, cut replies, does a request really end), `test_prompts` (escaping; the hash of each published prompt), `test_stream` (who may write, drafts, the second look, failures, what is stored) |
-| Guardrails | `unit/guardrails/test_input` (labelled questions in `fixtures/questions/guardrails.jsonl`), `test_facts` (what is read out of a text), `test_output` (**true sentences that must pass**, and false ones), `unit/query/test_scope` (foreign and State law) |
+| Guardrails | `unit/guardrails/test_input` (labelled questions in `fixtures/questions/guardrails.jsonl`), `test_facts` (what is read out of a text), `test_output` and `test_output_changes` (**true sentences that must pass**, and false ones; the second about what changed and since when), `unit/query/test_scope` (foreign and State law) |
 | Feedback | `unit/test_feedback`, `integration/test_review_api` |
 | Legal model | `unit/legal/test_legal_evidence`, `test_legal_documents`, `test_document_catalog`, `test_document_store`, `test_provisions`, `test_crosswalk_timeline`, `test_crosswalk_reseed`, `test_amendment_graph` |
 | Sources | `unit/sources/test_crosswalk_tables` |

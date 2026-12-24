@@ -1,6 +1,6 @@
 # Current state
 
-_Last updated: 2026-12-24 22:36 IST by Claude Opus 5.6_
+_Last updated: 2026-12-24 23:05 IST by Claude Opus 5.6_
 
 ## Summary
 
@@ -79,11 +79,13 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
   - nobody is answered from the model's memory: LOW never reaches it, a section, case or figure that no source has withholds the answer, and our records say what is in force (ADR-0018);
   - the input guardrail stands in front of `/search` and `/chat`: personal numbers are masked before anything copies the question, wordings of prompt injection are refused;
   - a model that declines is asked once more with time to think;
-  - **first word after 2.7 s at the median, 17 s at p95** (budget 1.5 s; 22 answers, Google's free tier was overloaded). The search is 1.3 s of it, the model about 1 s on a good request. The whole answer: 3.7 and 17.7 s;
+  - **first word after 3.5 s at the median, 6.8 s at p95** on a quiet laptop (budget 1.5 s; 20 answers, evening of 2026-12-24); 2.7 and 17 s in the afternoon. The search is 0.7 s of it, the rest is Google's free tier. Questions
+    about what changed mostly need the second look and 5 to 8 s;
   - multi-query stays off: 42 instead of 37 of 48 questions show an expected section, for 1.3 s more (p95 9.7 s) and twice the requests. Phase 11 can try it only after a weak first search;
   - feedback and the review queue (`POST /feedback`, `/admin/review`) are ported; confirmed reports become lines of `reviewed_cases.jsonl` for Phase 10;
   - `legacy/` is deleted. It is in the git history before 2026-12-24;
-  - **limits:** the check of the answer compares words, not meanings; every question to `/chat` goes to Google's free tier (personal numbers masked, names not);
+  - three rounds of independent reviews. The last one found that the fixes of the second withheld right answers; those are fixed (597 sentences: 140 withheld, now 22), but only the author has looked at these last fixes;
+  - **limits:** the check of the answer compares words, not meanings, and more expressions will not help (ADR-0018); every question to `/chat` goes to Google's free tier (personal numbers masked, names not);
   - Audit: [`docs/audits/2026-12-24-phase-7.md`](../docs/audits/2026-12-24-phase-7.md); learn notes `docs/learn/streaming.md`, `docs/learn/guardrails.md`.
 
 - **Phase 8 (web app)** is done on the branch `phase-8-frontend-upgrade`, **not merged yet** (2026-12-24). Its first part, the design and the pages of the codes, is in `main`:
@@ -117,6 +119,7 @@ one long-lived branch, **`revamp`**, merged into `main` at the end of each phase
 - `phase-6` (2026-12-23): 1,801 unit, 44 integration, 37 infra and 4 network tests pass; `ruff` and `mypy` clean. Nobody but the author has reviewed its last changes: the final rule for equal questions
   (stricter than the one that was attacked) and the joint lookup of vectors.
 - `phase-3-ann-study` (2026-12-24): 2,215 unit and integration tests pass, and 56 infra tests. Two of the cache tests among those fail now and then while the laptop is busy (Redis gets 0.5 s to answer; seen three times, passed when repeated); `ruff` and `mypy` clean. Three independent reviews; the live index measured after the switch.
+- `phase-7-input-guardrails` (2026-12-24, with `main` at b5836a4): 3,950 unit and integration tests pass, and 44 infra tests (12 skipped: the Qdrant of the index study was not running); `ruff` and `mypy` clean. The network tests were not run. Smoke sets on the live index: 85 of 86 and 19 of 24, as before. Three rounds of reviews; the fixes of the last one were checked with the reviewers' scripts, not by another agent.
 - `data-refresh` (2026-12-24): 2,010 unit and integration, 42 infra and 4 network tests pass; `ruff` and `mypy` clean. The live index was checked by `index` itself, by questions through the API and with the 134 trial questions.
 
 - `phase-8-frontend-upgrade` (2026-12-24, with `main` and Phase 7 in it): 3,719 unit, 121 integration and 44 infra tests pass (12 of the index study skipped, they need a second Qdrant); `ruff` and `mypy` clean; 198 tests of the web app,

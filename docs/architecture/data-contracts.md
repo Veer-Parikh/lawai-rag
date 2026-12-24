@@ -262,9 +262,9 @@ summary has the words (Supreme Court only). The Statement of Objects and Reasons
 | `no_citation` | yes | No valid `[n]` in the whole text |
 | `unsupported_reference` | yes | A section, clause, reported case or party that is in no source and not in the question; the number of the old code under the name of the new one |
 | `unsupported_figure` | yes | A term, amount, share, count or date that neither a source nor the question has |
-| `wrong_status` | yes | Something repealed, struck down or never commenced is called the law, or something in force is called repealed |
+| `wrong_status` | yes | Something repealed, struck down or never commenced is called the law, or something in force is called repealed; a wrong day of commencement or repeal; a rule that never commenced is given without saying so |
 | `personal_conclusion` | yes | Advice, or what will happen to the person who asks |
-| `leak` | yes | Eight words in a row from our instructions |
+| `leak` | yes | Eight words in a row from our instructions, except those that they ask the answer to say |
 | `only_in_question` | no | It repeats a section, a case or a figure of the question that no source has |
 | `wrong_source` | no | The source cited beside it does not have the section or figure, another one does |
 | `unsupported_act`, `uncited`, `misquote`, `not_the_law`, `unknown_currency`, `unknown_citation`, `markup` | no | An Act that no source names; a paragraph without a source; quotation marks around other words (removed); "the Act provides" with a judgment as the source; "in force" for a text without dates; `[9]` of 5 sources (removed); links and HTML (removed) |
@@ -275,5 +275,5 @@ One table `feedback`: the report as JSON (`kind`, `query_hash`, `sources`, `tier
 (null for praise), the decision (`reviewer_note`, expected anchors, `must_abstain`, who, when) and `case_id`, `case_json` once it is a case.
 
 A line of `reviewed_cases.jsonl` is one JSON object: `id` (`review-<12 hex>`), `category` (`source-priority`, `temporal`, `citation`, `explanation`), `question`, `expected_anchors`, `must_abstain`
-(never both), `provenance` (how and when it was reported, who reviewed it, the note). The database decides which cases there are; a line that is missing in the file is added with the next one, and
-a file that cannot be read stops everything. Append-only (R12). Phase 10 reads them into a versioned dataset.
+(never both), `provenance` (how and when it was reported, who reviewed it, the note). The database decides which cases there are; a line that is missing in the file is added with the next one, a last
+line that was cut off is written again, and a file that cannot be read, or in which a case was changed, stops every promotion (500). Append-only (R12). Phase 10 reads them into a versioned dataset.
