@@ -68,6 +68,9 @@ paid once. This changes when the vectors are compressed and the points have payl
 
 **Size matters.** With the same settings recall falls when the corpus grows: 0.964 with 300,000 vectors, 0.955 with all 1,727,743. Never choose a configuration from a small sample alone.
 
+**So does the number of graphs.** The live collection has two large ones, because Qdrant fills several segments side by side. Each is searched with 256 candidates, so it finds more (0.972) and takes longer. Compare only builds
+with the same number.
+
 ## Filters
 
 "Only the IPC" or "only judgments since 2015" can be applied at three moments:
@@ -115,4 +118,4 @@ $env:BL_RETRIEVAL__HNSW_EF = 32; python -I -m bharat_law.benchmarks.smoke --set 
 $env:BL_RETRIEVAL__HNSW_EF = 512; python -I -m bharat_law.benchmarks.smoke --set concept-dev
 ```
 
-Results are often the same. BM25, the reranker and the look-up of named sections catch much of what the dense search misses. That is why low recall went unnoticed.
+On 2026-12-24 the two runs differed in 1 of 24 questions, although the first one searches far less carefully. BM25, the reranker and the look-up of named sections catch much of what the dense search misses. That is why low recall went unnoticed.

@@ -68,7 +68,7 @@ def _parser() -> argparse.ArgumentParser:
     builds.add_argument("--m", type=int, nargs="+", default=[16])
     builds.add_argument("--ef-construct", type=int, nargs="+", default=[128])
     builds.add_argument("--quantization", choices=KINDS, nargs="+", default=["none"])
-    builds.add_argument("--segments", type=int, default=1, help="graphs per collection; nearly all points of the live one are in a single graph")
+    builds.add_argument("--segments", type=int, default=1, help="graphs per collection; one is the hardest case, the live collection has two large ones")
     builds.add_argument("--payload", action="store_true", help="with payload and payload indexes, as in the live collection")
     commands.add_parser("faiss", parents=[table, limits, part]).add_argument("--families", choices=[f.name for f in GRID], nargs="+", default=None)
     commands.add_parser("best", parents=[table])
