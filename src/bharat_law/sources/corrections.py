@@ -3,6 +3,7 @@ its citation, a second copy of the same judgment. A case must never be cited und
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -11,11 +12,12 @@ from typing import Any
 from bharat_law.sources.manifests import MANIFEST_DIR
 
 CORRECTIONS_FILE = MANIFEST_DIR / "sc_corrections.yaml"
-_KEYS = {"doc_id", "reason", "pages", "citation", "duplicate_of"}
+_KEYS = {"doc_id", "sha256", "reason", "pages", "citation", "duplicate_of"}
 
 
 @dataclass(frozen=True)
 class Correction:
+    sha256: str  # the first 12 digits for the file that was looked at; another file needs another look
     reason: str
     pages: tuple[int, int] | None = None  # first and last page of the PDF, counted from 1, that belong to the case
     citation: str | None = None  # as printed on the judgment
@@ -23,15 +25,17 @@ class Correction:
 
 
 def _read(entry: dict[str, Any]) -> tuple[str, Correction]:
-    doc_id, reason = entry.get("doc_id"), entry.get("reason")
-    if set(entry) - _KEYS or not doc_id or not reason or len(entry) < 3:
-        raise ValueError(f"a correction needs doc_id, reason and one of pages, citation, duplicate_of: {entry}")
+    doc_id, sha256, reason = entry.get("doc_id"), entry.get("sha256"), entry.get("reason")
+    if set(entry) - _KEYS or not doc_id or not reason or len(entry) < 4:
+        raise ValueError(f"a correction needs doc_id, sha256, reason and one of pages, citation, duplicate_of: {entry}")
+    if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{12}", sha256):
+        raise ValueError(f"{doc_id}: sha256 must be the first 12 digits, in quotation marks: {sha256}")
     pages = entry.get("pages")
     if pages is not None and not (len(pages) == 2 and 1 <= pages[0] <= pages[1]):
         raise ValueError(f"{doc_id}: pages must be the first and the last page, counted from 1: {pages}")
     if entry.get("duplicate_of") == doc_id:
         raise ValueError(f"{doc_id} cannot be a copy of itself")
-    return doc_id, Correction(reason, (pages[0], pages[1]) if pages else None, entry.get("citation"), entry.get("duplicate_of"))
+    return doc_id, Correction(sha256, reason, (pages[0], pages[1]) if pages else None, entry.get("citation"), entry.get("duplicate_of"))
 
 
 def load_corrections(path: Path) -> dict[str, Correction]:

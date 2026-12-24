@@ -9,7 +9,7 @@ the flag allows it, and otherwise the document is ``partial`` or ``needs_ocr``. 
 archives are read member by member in memory; nothing is extracted to disk.
 
 Pages of another case in the PDF of a judgment, and wrong citations, are corrected here (``sources/corrections.py``); a new
-correction reads its document again.
+correction reads its document again. A correction made for another file fails its document: somebody has to look at the new one.
 """
 from __future__ import annotations
 
@@ -261,6 +261,8 @@ def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[Do
     if actual != record.sha256:
         return record.model_copy(update=_FAILED), f"sha256 mismatch: registered {record.sha256[:12]}, read {actual[:12]}"
     correction = correction_for(record.doc_id)
+    if correction and not actual.startswith(correction.sha256):
+        return record.model_copy(update=_FAILED), f"its correction was made for another file ({correction.sha256}); look at this one"
     try:
         text = _extract(record, data, settings)
         if correction and correction.pages:
@@ -274,9 +276,15 @@ def _finish(record: DocumentRecord, data: bytes, settings: Settings) -> tuple[Do
     cited = cited_sections_for(record, text)
     updated = record.model_copy(
         update={"extraction_status": text.status, "text_path": text_path, "page_count": len(text.pages),
-                "cited_sections": cited, "citation": (correction and correction.citation) or record.citation}
+                "cited_sections": cited}
     )
     return updated, text.status
+
+
+def _printed_citation(doc_id: str) -> str | None:
+    """The citation printed on the judgment, if the published one is wrong."""
+    correction = correction_for(doc_id)
+    return correction.citation if correction else None
 
 
 def _mark(record: DocumentRecord) -> str:
@@ -313,7 +321,7 @@ def refresh_citations(registry: DocumentRegistry, settings: Settings, *, tier: T
                 counts["unchanged"] += 1
                 continue
             registry.set_normalized(record.doc_id, text_path=record.text_path, status=record.extraction_status,
-                                    page_count=record.page_count, cited_sections=cited)
+                                    page_count=record.page_count, cited_sections=cited, citation=_printed_citation(record.doc_id))
             counts["changed"] += 1
 
     with stage("ingest.refresh_citations", documents=len(records), workers=workers):
@@ -435,7 +443,8 @@ def _store(
     for record, detail in batch:
         status = record.extraction_status
         registry.set_normalized(record.doc_id, text_path=record.text_path, status=status,
-                                page_count=record.page_count, cited_sections=record.cited_sections, citation=record.citation)
+                                page_count=record.page_count, cited_sections=record.cited_sections,
+                                citation=_printed_citation(record.doc_id))
         ledger.mark(record.doc_id, "normalize", _LEDGER_STATUS[status],  # type: ignore[arg-type]
                     sha256=_mark(record), detail=detail)
         counts[status] += 1

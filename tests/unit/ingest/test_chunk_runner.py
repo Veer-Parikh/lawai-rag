@@ -170,8 +170,16 @@ def test_the_second_copy_of_a_judgment_leaves_the_store(add, run, store, ledger,
     add("sc:1")
     add("sc:2")
     assert run()["ok"] == 2
-    copies = {"sc:2": Correction(reason="the same PDF under a wrong page", duplicate_of="sc:1")}
+    copies = {"sc:2": Correction("0a1b2c3d4e5f", "the same PDF under a wrong page", duplicate_of="sc:1")}
     monkeypatch.setattr(chunk_module, "correction_for", copies.get)
     assert run() == {"skipped_duplicate": 1, "unchanged": 1, "withdrawn": 1}
     assert store.chunks_for("sc:2") == [] and store.chunks_for("sc:1")
     assert not ledger.done("sc:2@v1", "chunk")
+
+
+def test_a_copy_whose_original_is_missing_is_reported(add, run, monkeypatch, caplog):
+    add("sc:2")
+    copies = {"sc:2": Correction("0a1b2c3d4e5f", "the same PDF under a wrong page", duplicate_of="sc:1")}
+    monkeypatch.setattr(chunk_module, "correction_for", copies.get)
+    assert run() == {"skipped_duplicate_without_original": 1}
+    assert "sc:1" in caplog.text

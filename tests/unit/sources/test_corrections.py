@@ -14,26 +14,29 @@ def _write(tmp_path, text):
 def test_reads_the_three_kinds_of_correction(tmp_path):
     path = _write(tmp_path, """
 corrections:
-  - {doc_id: "sc:1", pages: [1, 7], reason: "page 8 begins another case"}
-  - {doc_id: "sc:2", citation: "[1972] 3 S.C.R. 948", reason: "the page printed on the judgment"}
-  - {doc_id: "sc:3", duplicate_of: "sc:2", reason: "the same PDF"}
+  - {doc_id: "sc:1", sha256: 0a1b2c3d4e5f, pages: [1, 7], reason: "page 8 begins another case"}
+  - {doc_id: "sc:2", sha256: 0a1b2c3d4e5f, citation: "[1972] 3 S.C.R. 948", reason: "the page printed on the judgment"}
+  - {doc_id: "sc:3", sha256: 0a1b2c3d4e5f, duplicate_of: "sc:2", reason: "the same PDF"}
 """)
     assert load_corrections(path) == {
-        "sc:1": Correction(reason="page 8 begins another case", pages=(1, 7)),
-        "sc:2": Correction(reason="the page printed on the judgment", citation="[1972] 3 S.C.R. 948"),
-        "sc:3": Correction(reason="the same PDF", duplicate_of="sc:2"),
+        "sc:1": Correction(sha256="0a1b2c3d4e5f", reason="page 8 begins another case", pages=(1, 7)),
+        "sc:2": Correction(sha256="0a1b2c3d4e5f", reason="the page printed on the judgment", citation="[1972] 3 S.C.R. 948"),
+        "sc:3": Correction(sha256="0a1b2c3d4e5f", reason="the same PDF", duplicate_of="sc:2"),
     }
 
 
 @pytest.mark.parametrize("entry", [
-    '{doc_id: "sc:1", pages: [7, 1], reason: "r"}',
-    '{doc_id: "sc:1", pages: [0, 1], reason: "r"}',
-    '{doc_id: "sc:1", pages: [1], reason: "r"}',
-    '{doc_id: "sc:1", pages: [1, 2]}',
-    '{doc_id: "sc:1", reason: "nothing to correct"}',
-    '{doc_id: "sc:1", page: [1, 2], reason: "r"}',
-    '{doc_id: "sc:1", duplicate_of: "sc:1", reason: "r"}',
-    '{doc_id: "sc:1", pages: [1, 2], reason: "r"}\n  - {doc_id: "sc:1", citation: "c", reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, pages: [7, 1], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, pages: [0, 1], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, pages: [1], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, pages: [1, 2]}',
+    '{doc_id: "sc:1", pages: [1, 2], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b, pages: [1, 2], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 123456789012, pages: [1, 2], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, reason: "nothing to correct"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, page: [1, 2], reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, duplicate_of: "sc:1", reason: "r"}',
+    '{doc_id: "sc:1", sha256: 0a1b2c3d4e5f, pages: [1, 2], reason: "r"}\n  - {doc_id: "sc:1", sha256: 0a1b2c3d4e5f, citation: "c", reason: "r"}',
 ])
 def test_a_wrong_entry_is_refused(tmp_path, entry):
     with pytest.raises(ValueError):

@@ -104,13 +104,17 @@ def _results(
         yield from zip(records, pool.map(_chunk_one, records, [settings] * len(records), chunksize=16), strict=True)
 
 
-def _left_out(record: DocumentRecord, settings: Settings) -> str | None:
+def _left_out(record: DocumentRecord, registry: DocumentRegistry, settings: Settings) -> str | None:
     """Why a document gets no chunks, or None."""
     if record.extraction_status not in CHUNKABLE:
         return f"skipped_{record.extraction_status}"
     correction = correction_for(record.doc_id)
     if correction and correction.duplicate_of:
-        return "skipped_duplicate"
+        original = registry.get(correction.duplicate_of)
+        if original and original.extraction_status in CHUNKABLE:
+            return "skipped_duplicate"
+        logger.warning("%s is left out as a copy of %s, which has no text", record.doc_id, correction.duplicate_of)
+        return "skipped_duplicate_without_original"
     if record.tier == "t4" and settings.sources.t4_criminal_only:
         if not cites_criminal_act(record.cited_sections):
             return "skipped_not_criminal"
@@ -122,12 +126,12 @@ def _left_out(record: DocumentRecord, settings: Settings) -> str | None:
 
 
 def _pending(
-    records: Iterable[DocumentRecord], ledger: StageLedger, store: ParentStore, settings: Settings, counts: Counter[str]
+    records: Iterable[DocumentRecord], registry: DocumentRegistry, ledger: StageLedger, store: ParentStore, settings: Settings, counts: Counter[str]
 ) -> Iterator[tuple[DocumentRecord, str]]:
     done = ledger.done_keys("chunk")
     for record in records:
         key = versioned_key(record.doc_id, settings.index.corpus_version)
-        reason = _left_out(record, settings)
+        reason = _left_out(record, registry, settings)
         if reason is not None:
             counts[reason] += 1
             if key in done:  # a new version we cannot read, or no longer want, replaced the old one: its text must not stay searchable (R2)
@@ -148,7 +152,7 @@ def chunk_all(
 ) -> dict[str, int]:
     """Chunk every document that is not done; returns counts of documents by outcome, plus ``chunks`` written."""
     counts: Counter[str] = Counter()
-    pending = list(islice(_pending(registry.iter(tier=tier), ledger, store, settings, counts), limit))
+    pending = list(islice(_pending(registry.iter(tier=tier), registry, ledger, store, settings, counts), limit))
     marks = {record.doc_id: mark for record, mark in pending}
     total = store.counts()["chunks"]
     with stage("ingest.chunk", documents=len(pending)):

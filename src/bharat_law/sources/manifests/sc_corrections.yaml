@@ -1,5 +1,7 @@
 # Corrections to the published copies of Supreme Court judgments (AWS Open Data), found and checked by hand on 2026-12-24.
 #
+# sha256: the first 12 digits for the file that was looked at. If the source publishes another file, normalize fails the document until
+#   somebody has looked at the new one.
 # pages: the first and last page of the PDF (counted from 1) that belong to the case; the other pages are another judgment.
 # citation: what is printed on the judgment, where the metadata names another page or volume.
 # duplicate_of: the same judgment is there again under the right citation; this record gets no chunks.
@@ -10,326 +12,433 @@
 corrections:
   # -- PDFs with a second case ---------------------------------------------------------------------------
   - doc_id: sc:1964_7_569_586
+    sha256: "191c106a2135"
     pages: [1, 10]
     reason: "then comes sc:1964_7_579_586"
   - doc_id: sc:1977_2_991_1006
+    sha256: "07170ca9c8c9"
     pages: [1, 5]
     reason: "then comes pages 976 and 977 of the volume (Jasraj Inder Singh v. Hem Raj), then sc:1977_2_997_1006; the end of the case is missing"
   - doc_id: sc:1981_2_349_363
+    sha256: "de901405adba"
     pages: [1, 3]
     reason: "then comes sc:1981_2_352_363"
   - doc_id: sc:1995_1_1010_1191
+    sha256: "ab4329d51eb6"
     pages: [1, 26]
     reason: "then comes sc:1995_1_1036_1191"
   - doc_id: sc:2001_3_409_423
+    sha256: "9041388b66dc"
     pages: [1, 6]
     reason: "then comes sc:2001_3_415_423"
   - doc_id: sc:2002_1_109_123
+    sha256: "26ead704f138"
     pages: [1, 9]
     reason: "then comes sc:2002_1_118_123"
   - doc_id: sc:2002_2_526_544
+    sha256: "304db28bc769"
     pages: [1, 7]
     reason: "then comes sc:2002_2_533_544"
   - doc_id: sc:2009_11_275_297
+    sha256: "e9c95741044b"
     pages: [1, 5]
     reason: "then comes sc:2009_11_280_286 and sc:2009_11_287_297"
   - doc_id: sc:2010_13_894_900
+    sha256: "38e616686fa0"
     pages: [1, 3]
     reason: "then comes sc:2010_13_897_900"
   - doc_id: sc:2010_4_895_926
+    sha256: "cdc6aef3c22a"
     pages: [1, 9]
     reason: "then comes sc:2010_4_904_926"
   - doc_id: sc:2010_4_981_1041
+    sha256: "ab79ee6c476a"
     pages: [1, 33]
     reason: "then comes sc:2010_4_1014_1041"
   - doc_id: sc:2011_12_1033_1044
+    sha256: "d903db35946b"
     pages: [1, 3]
     reason: "then comes sc:2011_12_1036_1044"
   - doc_id: sc:2013_12_629_673
+    sha256: "1b7e2f26758a"
     pages: [1, 37]
     reason: "then comes sc:2013_11_666_673"
   - doc_id: sc:2013_16_1107_1180
+    sha256: "b18a3b745100"
     pages: [1, 12]
     reason: "then comes sc:2013_16_1119_1180"
   - doc_id: sc:2013_16_368_541
+    sha256: "cacc78f26d56"
     pages: [1, 127]
     reason: "then comes sc:2013_16_495_541"
   - doc_id: sc:2013_17_667_758
+    sha256: "83c5b16755fb"
     pages: [1, 11]
     reason: "then comes sc:2013_17_678_758"
   - doc_id: sc:2013_1_72_102
+    sha256: "104621c5c91c"
     pages: [1, 8]
     reason: "then comes sc:2013_1_80_102"
   - doc_id: sc:2013_2_411_437
+    sha256: "76b4fb2ae143"
     pages: [1, 15]
     reason: "then comes sc:2013_2_426_431 and sc:2013_2_432_437"
   - doc_id: sc:2015_3_450_525
+    sha256: "96e10d2fc4e6"
     pages: [1, 17]
     reason: "then comes sc:2015_3_467_525"
   - doc_id: sc:2018_4_503_520
+    sha256: "797e83e7b265"
     pages: [1, 6]
     reason: "then comes sc:2018_4_509_520"
   - doc_id: sc:2018_4_585_611
+    sha256: "59bc9507b0ff"
     pages: [1, 14]
     reason: "then comes sc:2018_4_599_611"
   - doc_id: sc:2018_6_825_852
+    sha256: "d08376712f3d"
     pages: [1, 13]
     reason: "then comes sc:2018_6_838_852"
   - doc_id: sc:2019_1_208_222
+    sha256: "93221f88b5e6"
     pages: [1, 7]
     reason: "then comes sc:2019_1_215_222"
   - doc_id: sc:S_1994_2_759_765
+    sha256: "eedb4359cecf"
     pages: [1, 3]
     reason: "then comes sc:S_1994_2_762_765"
   - doc_id: sc:S_1994_3_710_715
+    sha256: "2a2f40fef150"
     pages: [1, 2]
     reason: "then comes sc:S_1994_3_712_715"
   - doc_id: sc:S_1995_3_532_533
+    sha256: "8ed15dda90bc"
     pages: [1, 1]
     reason: "then comes sc:S_1995_3_533_539"
   - doc_id: sc:S_1996_2_501_509
+    sha256: "767003c47079"
     pages: [1, 8]
     reason: "then comes sc:S_1996_2_509_514"
   - doc_id: sc:S_2003_3_528_537
+    sha256: "03751830cb3a"
     pages: [1, 10]
     reason: "then comes sc:S_2003_3_538_560"
   - doc_id: sc:S_2003_3_918_924
+    sha256: "430dbcf43b44"
     pages: [1, 7]
     reason: "then comes sc:S_2003_3_925_936"
   - doc_id: sc:S_2003_5_746_783
+    sha256: "0a0d4b8ecd27"
     pages: [1, 5]
     reason: "then comes sc:S_2003_5_751_783"
   - doc_id: sc:S_2003_6_344_394
+    sha256: "5b3243818972"
     pages: [1, 30]
     reason: "then comes sc:S_2003_6_374_394"
   - doc_id: sc:1970_3_1_12
+    sha256: "aba2798aeb84"
     pages: [1, 7]
     reason: "then comes a case without a record: Tatanagar Foundry Co. Ltd. v. Their Workmen, page 8 (27 October 1969)"
   - doc_id: sc:1970_3_778_787
+    sha256: "01afdab2ecd0"
     pages: [1, 2]
     reason: "then comes a case without a record: T. N. Raghunatha Reddy v. Mysore State Transport Authority, page 780 (24 February 1970)"
   - doc_id: sc:1990_1_152_163
+    sha256: "98be08ca5d3e"
     pages: [1, 5]
     reason: "then comes a case without a record: Indian Piston Limited v. Collector of Central Excise, Madras, page 157 (30 January 1990)"
   - doc_id: sc:1992_2_528_573
+    sha256: "d38ce4b21b44"
     pages: [1, 7]
     reason: "then comes a case without a record: Municipal Corporation of Delhi v. Children Book Trust, page 535 (21 April 1992)"
   - doc_id: sc:1995_1_555_583
+    sha256: "fb2226eb9906"
     pages: [1, 13]
     reason: "then comes a case without a record: V.N. Sunanda Reddy v. State of Andhra Pradesh, page 568 (January 1995)"
   - doc_id: sc:1995_2_1135_1144
+    sha256: "6e6d25c9a4ab"
     pages: [1, 8]
     reason: "then comes a case without a record: R.P. Singh (deceased) through L.Rs. v. State of Punjab, page 1143 (27 March 1995)"
   - doc_id: sc:1995_2_785_811
+    sha256: "afb452ffc409"
     pages: [1, 12]
     reason: "then comes a case without a record: Collector of Central Excise, Shillong v. Wood Craft Products Ltd., page 797 (20 March 1995)"
   - doc_id: sc:2001_3_600_626
+    sha256: "e2df6a6fa22e"
     pages: [1, 21]
     reason: "then comes a case without a record: Karu Marik v. State of Bihar, page 621 (9 May 2001)"
   - doc_id: sc:2007_9_9_31
+    sha256: "5e8e1b7dd50b"
     pages: [1, 18]
     reason: "then comes a case without a record: State of Maharashtra v. Vashishtha Rambhau Andhale, page 27 (17 August 2007)"
   - doc_id: sc:2015_10_70_84
+    sha256: "57d05b7819dd"
     pages: [1, 9]
     reason: "then comes a case without a record: Sunil Khergade v. State of Maharashtra, page 79 (13 August 2015)"
   - doc_id: sc:2015_3_416_449
+    sha256: "2163cd0cc004"
     pages: [1, 19]
     reason: "then comes a case without a record: Deepak v. State of Haryana, page 435 (10 March 2015)"
   - doc_id: sc:2015_3_526_541
+    sha256: "885f55ea6dc7"
     pages: [1, 9]
     reason: "then comes a case without a record: Sujitendranath Singh Roy v. State of West Bengal, page 535 (13 March 2015)"
   - doc_id: sc:2017_4_218_250
+    sha256: "393c7e74cc50"
     pages: [1, 14]
     reason: "then comes a case without a record: Govt. of NCT of Delhi v. Manav Dharam Trust, page 232 (4 May 2017)"
   - doc_id: sc:2018_12_263_281
+    sha256: "32620cfc216a"
     pages: [1, 8]
     reason: "then comes a case without a record: Wockhardt Limited v. Torrent Pharmaceuticals Ltd., page 271 (12 September 2018)"
   - doc_id: sc:2018_3_287_323
+    sha256: "22775515b6db"
     pages: [1, 14]
     reason: "then comes a case without a record: Suresh Kumar Kohli v. Rakesh Jain, page 301 (19 April 2018)"
   - doc_id: sc:2018_3_68_82
+    sha256: "107edb4b2725"
     pages: [1, 10]
     reason: "then comes a case without a record: Mohan Lal v. Nand Lal, page 78 (21 March 2018)"
   - doc_id: sc:2018_3_750_769
+    sha256: "909f78f6d301"
     pages: [1, 6]
     reason: "then comes a case without a record: State of Himachal Pradesh v. Ravinder Kumar Sankhayan (dead), page 756 (28 March 2018)"
   - doc_id: sc:2018_4_560_584
+    sha256: "0f65307432d1"
     pages: [1, 15]
     reason: "then comes a case without a record: Adarsh Cooperative Housing Society Ltd. v. Union of India, page 575 (16 February 2018)"
   - doc_id: sc:2020_10_238_272
+    sha256: "4d8d9ff82a1f"
     pages: [1, 22]
     reason: "then comes a case without a record: Umesh Kumar Sharma v. State of Uttarakhand, page 260 (16 October 2020)"
   - doc_id: sc:2020_1_453_483
+    sha256: "2b60d05856c3"
     pages: [1, 3]
     reason: "then comes a case without a record: The Home Secretary (Prison) v. H. Nilofer Nisha, page 456 (23 January 2020)"
   - doc_id: sc:2020_3_1048_1070
+    sha256: "d7b43ca69569"
     pages: [1, 13]
     reason: "then comes a case without a record: Haryana Power Purchase Centre v. Magnum Power Generation Limited, page 1061 (21 January 2020)"
   - doc_id: sc:2020_3_374_417
+    sha256: "b2161a95e16b"
     pages: [1, 15]
     reason: "then comes a case without a record: The Branch Manager, Indigo Airlines, Kolkata v. Kalpana Rani Debbarma, page 389 (28 January 2020)"
   - doc_id: sc:2020_3_891_912
+    sha256: "b0e8fa2f71f8"
     pages: [1, 12]
     reason: "then comes a case without a record: Osians Connoisseurs of Art Pvt. Ltd. v. Securities and Exchange Board of India, page 903 (12 February 2020)"
   - doc_id: sc:2020_7_324_391
+    sha256: "45ac8a1c24c4"
     pages: [1, 45]
     reason: "then comes a case without a record: Rhea Chakraborty v. State of Bihar, page 369 (19 August 2020)"
   - doc_id: sc:2020_8_875_916
+    sha256: "680585c859e7"
     pages: [1, 37]
     reason: "then comes a case without a record: The State of Madhya Pradesh v. Bherulal, page 912 (15 October 2020)"
   - doc_id: sc:2020_9_303_324
+    sha256: "6496b02e22f4"
     pages: [1, 8]
     reason: "then comes a case without a record: Kaushik Chatterjee v. State of Haryana, page 311 (30 September 2020)"
   - doc_id: sc:2020_9_942_965
+    sha256: "bb8ddab57eeb"
     pages: [1, 11]
     reason: "then comes a case without a record: Jatinderveer Arora v. State of Punjab, page 953 (25 November 2020)"
   - doc_id: sc:S_1995_5_300_360
+    sha256: "c47d97b35306"
     pages: [1, 46]
     reason: "then comes a case without a record: Commissioner of Income Tax, Ludhiana v. Om Prakash, page 346 (16 November 1995)"
   - doc_id: sc:S_2001_4_593_607
+    sha256: "854f5b3215ed"
     pages: [1, 5]
     reason: "then comes a case without a record: Smt. Kalpana Kothari v. Smt. Sudha Yadav, page 598 (31 October 2001)"
   - doc_id: sc:1952_1_1_11
+    sha256: "289021eea8b1"
     pages: [1, 11]
     reason: "then come sc:1952_1_11_18 and the next case of the volume"
   - doc_id: sc:1970_3_662_679
+    sha256: "d89511a00e61"
     pages: [2, 19]
     reason: "page 1 is the end of Rustom Cavasjee Cooper v. Union of India"
   - doc_id: sc:1991_1_388_395
+    sha256: "db7a063e0a76"
     pages: [2, 8]
     citation: "[1991] 1 S.C.R. 389"
     reason: "page 1 is the end of the case before; 389 is printed on the first page of this one"
   - doc_id: sc:S_1996_6_106_109
+    sha256: "ba8c085b744f"
     pages: [106, 109]
     reason: "the PDF is the whole volume, 864 pages"
   # -- wrong page or volume in the citation --------------------------------------------------------------
   - doc_id: sc:1951_1_128_137
+    sha256: "91604aad9021"
     citation: "[1951] 1 S.C.R. 127"
     reason: "the page printed on the judgment"
   - doc_id: sc:1954_1_768_778
+    sha256: "7c309144b8f2"
     citation: "[1954] 1 S.C.R. 767"
     reason: "the page printed on the judgment"
   - doc_id: sc:1972_3_848_954
+    sha256: "f13936846e30"
     citation: "[1972] 3 S.C.R. 948"
     reason: "the page printed on the judgment"
   - doc_id: sc:1990_2_272_282
+    sha256: "ebec3aeac952"
     citation: "[1990] 2 S.C.R. 273"
     reason: "the page printed on the judgment"
   - doc_id: sc:1998_3_1072_1078
+    sha256: "384ee29cc848"
     citation: "[1998] 3 S.C.R. 1074"
     reason: "the page printed on the judgment"
   - doc_id: sc:1999_2_859_879
+    sha256: "ce45e5f345f8"
     citation: "[1999] 2 S.C.R. 857"
     reason: "the page printed on the judgment"
   - doc_id: sc:2001_3_547_550
+    sha256: "73e897282fa2"
     citation: "[2001] 3 S.C.R. 546"
     reason: "the page printed on the judgment"
   - doc_id: sc:2004_2_331_351
+    sha256: "0ab9385ef000"
     citation: "[2004] 2 S.C.R. 330"
     reason: "the page printed on the judgment"
   - doc_id: sc:2007_9_276_284
+    sha256: "e2c05139bd31"
     citation: "[2007] 9 S.C.R. 275"
     reason: "the page printed on the judgment"
   - doc_id: sc:2010_4_323_324
+    sha256: "d1ac13487b2f"
     citation: "[2010] 4 S.C.R. 322"
     reason: "the page printed on the judgment"
   - doc_id: sc:2010_6_133_168
+    sha256: "37e3f609d2dc"
     citation: "[2010] 6 S.C.R. 161"
     reason: "the page printed on the judgment"
   - doc_id: sc:2011_9_1061_1066
+    sha256: "152cb273cad9"
     citation: "[2011] 9 S.C.R. 1062"
     reason: "the page printed on the judgment"
   - doc_id: sc:2015_11_512_532
+    sha256: "9485d39dd475"
     citation: "[2015] 11 S.C.R. 513"
     reason: "the page printed on the judgment"
   - doc_id: sc:2020_3_944_960
+    sha256: "4a85ad9da847"
     citation: "[2020] 3 S.C.R. 943"
     reason: "the page printed on the judgment"
   - doc_id: sc:2020_4_888_902
+    sha256: "549c53c66c45"
     citation: "[2020] 4 S.C.R. 887"
     reason: "the page printed on the judgment"
   - doc_id: sc:2020_6_1003_1014
+    sha256: "e3f6c9005518"
     citation: "[2020] 6 S.C.R. 1002"
     reason: "the page printed on the judgment"
   - doc_id: sc:2020_8_742_750
+    sha256: "f9b66b0fbf17"
     citation: "[2020] 8 S.C.R. 741"
     reason: "the page printed on the judgment"
   - doc_id: sc:2022_16_609_614
+    sha256: "8925e8a72c5d"
     citation: "[2022] 16 S.C.R. 610"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_1994_4_697_701
+    sha256: "f9a11cdd6140"
     citation: "[1994] SUPP. 4 S.C.R. 696"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_1994_4_703_706
+    sha256: "c4ec89065a6d"
     citation: "[1994] SUPP. 4 S.C.R. 702"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_1996_1_189_224
+    sha256: "531e2245c57a"
     citation: "[1996] SUPP. 1 S.C.R. 225"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_1996_1_225_233
+    sha256: "e8f10897481c"
     citation: "[1996] SUPP. 1 S.C.R. 189"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_1997_1_344_377
+    sha256: "ccc087feb857"
     citation: "[1997] SUPP. 1 S.C.R. 374"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_1998_2_685_694
+    sha256: "c27528c17f5e"
     citation: "[1998] SUPP. 2 S.C.R. 684"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_2003_3_644_653
+    sha256: "ba4e3bb538d0"
     citation: "[2003] SUPP. 3 S.C.R. 645"
     reason: "the page printed on the judgment"
   - doc_id: sc:S_2003_5_386_389
+    sha256: "f8b657594e28"
     citation: "[2003] SUPP. 5 S.C.R. 387"
     reason: "the page printed on the judgment"
   - doc_id: sc:2013_11_666_673
+    sha256: "f6e85efe0911"
     citation: "[2013] 12 S.C.R. 666"
     reason: "the volume printed on the judgment"
   # -- a second copy of a judgment ------------------------------------------------------------------------
   - doc_id: sc:1959_1_256_278
+    sha256: "9a75bd37c1a1"
     duplicate_of: sc:1959_1_265_278
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:1980_2_292_297
+    sha256: "fddeb6b48754"
     duplicate_of: sc:1980_2_293_297
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:1988_2_731_734
+    sha256: "3953d1dcd39e"
     duplicate_of: sc:1986_2_731_734
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:1997_1_252_261
+    sha256: "a4de785a4f72"
     duplicate_of: sc:1997_1_249_261
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:1997_3_499_503
+    sha256: "35feed28b9c0"
     duplicate_of: sc:1997_3_492_498
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:1999_2_532_540
+    sha256: "be5d33e43104"
     duplicate_of: sc:1999_2_539_540
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2007_3_685_697
+    sha256: "273923ab3487"
     duplicate_of: sc:2007_3_686_697
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2008_3_136_148
+    sha256: "362c2d5e72f2"
     duplicate_of: sc:2008_3_62_74
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2013_2_179_188
+    sha256: "9447d6261feb"
     duplicate_of: sc:2013_2_116_125
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2013_2_497_502
+    sha256: "500ddb739231"
     duplicate_of: sc:2013_2_432_437
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2014_14_244_290
+    sha256: "70c6d2027abc"
     duplicate_of: sc:2014_13_244_290
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2018_10_12_25
+    sha256: "860d0668a916"
     duplicate_of: sc:2018_10_22_25
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:2018_11_154_165
+    sha256: "3ced396f0452"
     duplicate_of: sc:2018_11_155_165
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:S_1998_1_130_155
+    sha256: "4a4f381ccdb6"
     duplicate_of: sc:S_1998_1_149_155
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:S_2003_3_1067_1073
+    sha256: "dd3525fc19da"
     duplicate_of: sc:S_2003_3_1063_1073
     reason: "the same judgment; the page or volume of this record is wrong"
   - doc_id: sc:1987_2_691_699
+    sha256: "160fec0a4e2c"
     duplicate_of: sc:1987_2_685_690
     reason: "Kewal Ram v. Ram Lubhai again; page 691 is Sher Singh v. Financial Commissioner of Planning, Punjab, which has no record"
