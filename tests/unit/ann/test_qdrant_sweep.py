@@ -241,7 +241,7 @@ def test_the_filters_are_measured_on_the_same_build(run, tmp_path) -> None:
     run(server, Build(142, payload=True), filters=True, limits=(10, 20))
     rows = read(tmp_path / "reports" / "filters.csv")
     assert {row["filter"] for row in rows} == set(FILTERS)
-    assert {(row["collection"], row["hnsw_ef"], row["limit"]) for row in rows} == {(Build(142, payload=True).collection, "128", "20")}
+    assert {(row["collection"], row["hnsw_ef"], row["limit"]) for row in rows} == {(Build(142, payload=True).collection, "256", "20")}
     assert server.names().count("create_collection") == 1
 
 

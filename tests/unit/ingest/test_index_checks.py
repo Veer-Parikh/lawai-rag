@@ -4,12 +4,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from qdrant_client import models
 
 from bharat_law.core.config import Settings
 from bharat_law.ingest import index
 from bharat_law.ingest.documents import document_registry
 from bharat_law.ingest.index import Indexer, is_part_of
 from bharat_law.ingest.ledger import stage_ledger
+from bharat_law.retrieval.qdrant_store import payload_schema
 from tests.unit.ingest.conftest import make_record
 
 
@@ -96,11 +98,41 @@ def test_every_run_brings_the_index_into_line_with_the_settings(indexer, monkeyp
     assert order == ["upsert", ("chunks_v1", True), "wait"]
 
 
-def test_a_collection_without_a_graph_is_not_published(indexer, monkeypatch):
+def test_the_index_is_left_alone_if_the_ledger_does_not_know_it(indexer, writing, monkeypatch):
+    """A checkout without `.env` has an empty ledger, but finds the live collection. Before, it rebuilt that for half an hour and only then said that something is wrong."""
+    changed = []
+    monkeypatch.setattr(index, "apply_index_config", lambda *_: changed.append("index"))
+    for doc_id in ("same", "text", "gone"):
+        indexer.ledger.forget("upsert", f"{doc_id}@{indexer.collection}")
+        indexer.ledger.forget("chunk", f"{doc_id}@{indexer.settings.index.corpus_version}")
+    with pytest.raises(ValueError, match="ledger"):
+        indexer.build()
+    assert changed == [] and "on" not in writing
+
+
+def test_a_rebuild_that_a_restart_stopped_goes_on(indexer, monkeypatch):
+    """After a restart Qdrant is `grey`: it waits for any change before it goes on, so that a crash does not repeat itself."""
+    states = [models.CollectionStatus.YELLOW, models.CollectionStatus.GREY]
+    monkeypatch.setattr(index, "enable_indexing", lambda *_: states.extend([models.CollectionStatus.YELLOW, *[models.CollectionStatus.GREEN] * 3]))
+    indexer.client = SimpleNamespace(get_collection=lambda _: SimpleNamespace(status=states.pop(0)))
+    indexer.poll_s = 0
+    indexer._wait_until_indexed()
+    assert states == []
+
+
+@pytest.mark.parametrize(("graph", "problems"), [(True, []), (False, ["vectors without a graph: only 7 are indexed, BM25 included, of 30 points"])])
+def test_a_collection_without_a_graph_is_not_published(indexer, monkeypatch, graph, problems):
     """Qdrant says `green` when there is nothing left to do, also when it was told to build no graph."""
-    monkeypatch.setattr(index, "has_graph", lambda info, points: points < 100)
-    assert indexer._check_graph(object(), 99) == []
-    assert "graph" in indexer._check_graph(SimpleNamespace(indexed_vectors_count=7), 100)[0]
+    for doc_id, mark in (("same", "same"), ("text", "new text")):
+        indexer.ledger.mark(f"{doc_id}@{indexer.collection}", "upsert", "ok", sha256=indexer._mark(mark))
+    indexer.registry.set_normalized("gone", text_path=None, status="failed", page_count=0)
+    info = SimpleNamespace(payload_schema=payload_schema(), indexed_vectors_count=7)
+    indexer.client = SimpleNamespace(count=lambda *_, **__: SimpleNamespace(count=30), get_collection=lambda _: info,
+                                     get_aliases=lambda: SimpleNamespace(aliases=[]))
+    monkeypatch.setattr(indexer, "_check_dense", lambda _: [])
+    monkeypatch.setattr(indexer, "_check_reference", lambda *_: [])
+    monkeypatch.setattr(index, "has_graph", lambda seen, points: graph and (seen, points) == (info, 30))
+    assert indexer.verify() == problems
 
 
 def test_a_vector_is_looked_for_as_the_product_searches(indexer):

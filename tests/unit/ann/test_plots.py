@@ -66,10 +66,19 @@ def test_without_originals_on_the_same_graph_the_index_in_use_is_shown(plt) -> N
 
 def test_only_pictures_with_rows_are_made(plt, tmp_path) -> None:
     table(tmp_path, qdrant_sweep, *({"m": m, "ef_construct": 128, "quantization": "none", "hnsw_ef": 128, "payload": False, "build_s": 60 + m, "ram_mb": 480 + m} for m in (8, 16)))
-    table(tmp_path, filters, *({"collection": "chunks_v1", "way": way, "share": share} for way in filters.WAYS for share in (0.001, 0.1, 1)))
-    assert [path.name for path in plots.draw(tmp_path, "now")] == ["graph.png", "filters_chunks_v1.png"]
+    index = {"collection": "chunks_v1", "m": 16, "quantization": "none", "hnsw_ef": 128}
+    table(tmp_path, filters, *({**index, "way": way, "share": share} for way in filters.WAYS for share in (0.001, 0.1, 1)))
+    assert [path.name for path in plots.draw(tmp_path, "now")] == ["graph.png", "filters_live_m16_none_128.png"]
     assert all(path.read_bytes().startswith(b"\x89PNG") for path in tmp_path.glob("*.png"))
     assert plots.draw(tmp_path, "another corpus") == []
+
+
+def test_the_collection_in_use_has_a_picture_for_each_configuration(plt, tmp_path) -> None:
+    """Its name stays the same when its graph is changed. One line through both would show nothing."""
+    before, after = {"m": 16, "quantization": "none", "hnsw_ef": 128}, {"m": 32, "quantization": "turbo4", "hnsw_ef": 256}
+    table(tmp_path, filters, *({"collection": "chunks_v1", **index, "way": "before", "share": share} for index in (before, after) for share in (0.1, 1)))
+    table(tmp_path, filters, *({"collection": "ann_9_m32_turbo4", **after, "way": "before", "share": share} for share in (0.1, 1)))
+    assert [path.name for path in plots.draw(tmp_path, "now")] == ["filters_build_m32_turbo4_256.png", "filters_live_m16_none_128.png", "filters_live_m32_turbo4_256.png"]
 
 
 def test_without_matplotlib_it_says_what_to_install(monkeypatch) -> None:

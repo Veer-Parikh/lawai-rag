@@ -162,10 +162,29 @@ def test_points_of_an_interrupted_upload_are_replaced(built):
 
 def test_a_bulk_write_leaves_building_switched_on(built, monkeypatch):
     """Above `_BULK_POINTS` the graph waits for the end of the upload."""
+    def threshold() -> int:
+        return built.client.get_collection(built.indexer.collection).config.optimizer_config.indexing_threshold
+
     monkeypatch.setattr(index, "_BULK_POINTS", 0)
+    upsert, during = built.indexer._upsert_group, []
+    monkeypatch.setattr(built.indexer, "_upsert_group", lambda *args, **options: (during.append(threshold()), upsert(*args, **options)))
     built.add("indiacode:IPC", IPC.replace("302. Punishment for murder", "302. Penalty for murder"), sha="b")
     assert built.indexer.build().documents == 1 and built.indexer.verify() == []
-    assert built.client.get_collection(built.indexer.collection).config.optimizer_config.indexing_threshold == 10_000
+    assert during == [0] and threshold() == 10_000
+
+
+def test_new_settings_reach_the_collection_with_the_next_run(built):
+    """Nothing has to be written for it. The alias stays where it is, and every check passes with the new index."""
+    assert built.indexer.swap_alias() == []
+    before = built.client.get_collection(built.indexer.collection).config
+    assert (before.hnsw_config.m, before.quantization_config.turbo.bits) == (32, models.TurboQuantBitSize.BITS4)
+    built.indexer.settings = built.settings.model_copy(update={"index": built.settings.index.model_copy(update={"hnsw_m": 8}),
+                                                               "flags": built.settings.flags.model_validate({"index": {"quantization": "int8"}})})
+    report = built.indexer.build()
+    assert (report.points, report.withdrawn, built.indexer.swap_alias()) == (0, 0, [])
+    after = built.client.get_collection(built.indexer.collection).config
+    assert (after.hnsw_config.m, after.quantization_config.scalar.type) == (8, models.ScalarType.INT8)
+    assert built.bm25("section 302 ipc")[0] == "act:IPC:s302"
 
 
 def test_alias_is_not_swapped_when_verification_fails(built):

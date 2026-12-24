@@ -140,8 +140,8 @@ def test_no_result_ever_falls_outside_the_filter(run, tmp_path) -> None:
 
 @pytest.fixture
 def in_use(client, settings, corpus, store):
-    """A collection made by the code that makes the live one: chunk ids, an alias, a second vector, no copy."""
-    used = settings.model_copy(update={"index": settings.index.model_copy(update={"alias": "ann_in_use"}),
+    """A collection made by the code that makes the live one: chunk ids, an alias, a second vector, no copy. Its graph is not the default one, so that a test can ask for another."""
+    used = settings.model_copy(update={"index": settings.index.model_copy(update={"alias": "ann_in_use", "hnsw_m": 16, "hnsw_ef_construct": 128}),
                                        "flags": settings.flags.model_validate({"index": {"quantization": "none"}})})
     try:
         create_collection(client, IN_USE, used)

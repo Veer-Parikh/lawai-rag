@@ -145,12 +145,18 @@ def quantization(plt: Any, rows: list[Row], points: str) -> Any | None:
     return figure
 
 
-def selectivity(plt: Any, rows: list[Row], collection: str) -> Any | None:
+def _index(row: Row) -> tuple[str, ...]:
+    """The name of the collection in use does not say which graph it had."""
+    return "build" if row["collection"].startswith("ann_") else "live", f"m{row['m']}", row["quantization"], row["hnsw_ef"]
+
+
+def selectivity(plt: Any, rows: list[Row], index: tuple[str, ...]) -> Any | None:
     """What a filter does to recall and time, from rare to common."""
-    rows = [row for row in rows if row["collection"] == collection]
+    rows = [row for row in rows if _index(row) == index]
     if not rows:
         return None
-    figure, axes = _panels(plt, ["recall@10", "p95, ms"], f"Searching inside a filter, {collection}", xlabel="share of the points that the filter keeps (log)", share_y=False)
+    where, graph, copy, effort = index
+    figure, axes = _panels(plt, ["recall@10", "p95, ms"], f"Searching inside a filter, {'index in use' if where == 'live' else 'build of the study'}: {graph}, copy {copy}, hnsw_ef {effort}", xlabel="share of the points that the filter keeps (log)", share_y=False)
     for axis, column in zip(axes, ("recall10", "p95_ms"), strict=True):
         _log(axis, percent=True)
         for colour, (way, label) in zip(_COLOURS, _WAYS.items(), strict=False):
@@ -169,7 +175,7 @@ def draw(folder: Path, stamp: str) -> list[Path]:
         ("families", lambda: families(plt, read(folder / faiss_families.TABLE, stamp))),
         ("graph", lambda: graphs(plt, builds)),
         *((f"quantization_{points}", lambda points=points: quantization(plt, builds, points)) for points in sorted({row["points"] for row in builds}, key=int)),
-        *((f"filters_{name}", lambda name=name: selectivity(plt, inside, name)) for name in sorted({row["collection"] for row in inside})),
+        *((f"filters_{'_'.join(index)}", lambda index=index: selectivity(plt, inside, index)) for index in sorted({_index(row) for row in inside})),
     ]
     made = []
     for name, picture in wanted:

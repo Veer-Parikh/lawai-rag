@@ -4,9 +4,12 @@
 
 The first run creates ``chunks_<corpus version>`` with HNSW construction deferred, uploads, and builds the graph once at
 the end. Later runs upsert only what is new or changed into the live collection; if that is much, the graph waits for the
-end there too. Every run also brings graph, quantization
-and placement of the collection into line with the settings, whatever ``--tier`` or ``--no-publish`` say: after a change
-of those settings Qdrant rebuilds the whole index.
+end there too.
+
+Every run also brings graph, quantization and placement of the collection into line with the settings, whatever ``--tier``
+or ``--no-publish`` say. After a change of those settings Qdrant rebuilds the whole index and answers from the old one
+meanwhile. For a collection that is live already the checks at the end are a report: it serves whatever they say.
+If the run or Qdrant is stopped, start the run again.
 """
 from __future__ import annotations
 
@@ -62,6 +65,7 @@ logger = get_logger(__name__)
 _GROUP_POINTS = 2048
 _DELETE_DOCUMENTS = 200
 _BULK_POINTS = 50_000  # from here on, the graph is built once at the end; below, a search stays as fast as it was
+_REPORT_S = 60  # how often a long wait says that it is still waiting
 _SAMPLE = 5  # documents whose own vector must find them again
 # Exact references that must come back first when their section is in the index: (query, expected anchor).
 ACCEPTANCE = (
@@ -222,11 +226,17 @@ class Indexer:
 
     def _wait_until_indexed(self) -> None:
         """Wait for the optimizer: green on several polls in a row, because it starts a moment after the config change."""
-        green = 0
+        green, started, reported = 0, time.monotonic(), time.monotonic()
         while green < 3:
             info = self.client.get_collection(self.collection)
             if info.status == models.CollectionStatus.RED:
                 raise VerificationFailed(f"{self.collection} is red: {info.optimizer_status}")
+            if info.status == models.CollectionStatus.GREY:  # it was restarted and waits, so that a crash does not repeat itself
+                logger.warning("%s: Qdrant was restarted; building the graph goes on", self.collection)
+                enable_indexing(self.client, self.collection)
+            if time.monotonic() - reported >= _REPORT_S:
+                reported = time.monotonic()
+                logger.info("%s: Qdrant has been building the index for %d minutes", self.collection, (reported - started) // 60)
             green = green + 1 if info.status == models.CollectionStatus.GREEN else 0
             time.sleep(self.poll_s)
 
@@ -250,6 +260,8 @@ class Indexer:
             raise
         if report.seconds["upsert"]:
             report.points_per_s = round(report.points / report.seconds["upsert"], 1)
+        if not new and not self._upserted():
+            raise ValueError(f"the ledger in {self.settings.paths.state_dir} knows no document of {self.collection}, so these are not its files. Its index was left alone")
         with _timed(report, "hnsw"):
             apply_index_config(self.client, self.collection, self.settings)
             enable_indexing(self.client, self.collection)  # also after a run that was killed before this line

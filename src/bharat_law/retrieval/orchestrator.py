@@ -44,7 +44,7 @@ from bharat_law.retrieval.evidence import Collected, CrosswalkIndex, build_evide
 from bharat_law.retrieval.fusion import drop_copies, rrf, weighted
 from bharat_law.retrieval.gate import assess, doubt, mapping_doubts
 from bharat_law.retrieval.law_places import CitedLaw, LawSignals, cited_law, fused_sections, sections_of
-from bharat_law.retrieval.qdrant_store import embedder_id
+from bharat_law.retrieval.qdrant_store import embedder_id, index_state
 from bharat_law.retrieval.references import Cited, Citer
 from bharat_law.retrieval.rerank import can_skip, make_reranker, place_of, reranker_spec
 from bharat_law.retrieval.search import Searcher
@@ -75,6 +75,7 @@ class PairScorer(Protocol):
 @dataclass(frozen=True)
 class _Index:
     collection: str
+    state: str  # which graph and copy answer, see `index_state`
     corpus_version: str
     store: ParentStore
     checked_at: float
@@ -155,11 +156,11 @@ class Retriever:
             self._index.store.close()
 
     async def epoch(self) -> str:
-        """Names all that a result depends on, except the question: the code, the settings, the corpus, the crosswalk and the day. Ask for it before the
+        """Names all that a result depends on, except the question: the code, the settings, the index, the corpus, the crosswalk and the day. Ask for it before the
         search. What is searched may then be newer than the epoch, but never older, and no old result is found under a new epoch."""
         index = await self._live_index()
         records = await asyncio.to_thread(self._records)  # not in the pool of the models: a stored answer must not wait for a search
-        return digest(self._code, self._config_hash, index.collection, *records, self._today())
+        return digest(self._code, self._config_hash, index.collection, index.state, *records, self._today())
 
     def _records(self) -> tuple[object, ...]:
         registry = self._settings.paths.state_dir / "documents.sqlite3"  # publishers, links and dates in the citations
@@ -279,10 +280,11 @@ class Retriever:
             collection = next((a.collection_name for a in aliases if a.alias_name == alias), None)
             if collection is None:
                 raise RetrievalUnavailable("There is no published index yet (run bharat_law.ingest.index).")
+            info = await self._ask(self._client.get_collection(collection))
             if current is not None and current.collection == collection:
-                self._index = replace(current, checked_at=time.monotonic())
+                self._index = replace(current, state=index_state(info), checked_at=time.monotonic())
                 return self._index
-            metadata = (await self._ask(self._client.get_collection(collection))).config.metadata or {}
+            metadata = info.config.metadata or {}
             if f"{metadata.get('embedder')}@{metadata.get('embedder_revision')}" != embedder_id(self._settings):
                 raise RetrievalUnavailable(f"{collection} was built with another embedding model than the configured one.")
             version = collection.removeprefix(f"{alias}_")
@@ -291,7 +293,7 @@ class Retriever:
             except FileNotFoundError as exc:
                 raise RetrievalUnavailable(f"The chunk store {version} for {collection} is missing.") from exc
             # an older store stays open: searches that started before the switch still read from it
-            self._index = _Index(collection, version, store, time.monotonic())
+            self._index = _Index(collection, index_state(info), version, store, time.monotonic())
             return self._index
 
     async def _load(self, name: str, make: Callable[[], Any]) -> Any:

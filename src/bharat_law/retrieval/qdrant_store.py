@@ -142,6 +142,12 @@ def apply_index_config(client: QdrantClient, name: str, settings: Settings) -> b
     return True
 
 
+def index_state(info: models.CollectionInfo) -> str:
+    """Names the index that answers now. Another graph or copy finds other neighbours, and while Qdrant builds it (``yellow``) the old one still answers."""
+    config = info.config
+    return json.dumps([info.status.value, config.hnsw_config.m, config.hnsw_config.ef_construct, _plain(config.quantization_config)])
+
+
 def dense_in_graph(info: models.CollectionInfo, points: int) -> int:
     """How many dense vectors are in a graph. Qdrant also counts the sparse ones (BM25), and those always have their index."""
     return (info.indexed_vectors_count or 0) - points * len(info.config.params.sparse_vectors or ())
@@ -168,6 +174,7 @@ def defer_indexing(client: QdrantClient, name: str) -> None:
 
 
 def enable_indexing(client: QdrantClient, name: str) -> None:
+    """Any change, also one that changes nothing, wakes a Qdrant that waits after a restart."""
     client.update_collection(name, optimizers_config=_BUILD_GRAPHS)
 
 

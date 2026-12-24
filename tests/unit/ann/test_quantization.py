@@ -67,6 +67,6 @@ def test_acorn_is_only_on_when_asked_for() -> None:
 
 
 def test_the_usual_setting_is_the_one_of_the_search() -> None:
-    assert usual("none", RetrievalSettings()) == Knobs(128)
+    assert usual("none", RetrievalSettings()) == Knobs(256)
     assert usual("int8", RetrievalSettings(hnsw_ef=64, oversampling=4.0)) == Knobs(64, True, 4.0)
-    assert usual("binary", RetrievalSettings(rescore=False)) == Knobs(128, False, None)
+    assert usual("binary", RetrievalSettings(rescore=False)) == Knobs(256, False, None)
