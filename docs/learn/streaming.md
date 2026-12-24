@@ -113,6 +113,11 @@ The second and third line are a warning. We had already written code that turns 
 
 So: think only when it matters. If the model declines, it is asked **once more, with time to think**. Nothing has been shown yet, so nobody sees the change. Questions that are answered at once pay nothing.
 
+"Nothing has been shown yet" has to be true. At first we held back only the exact sentence that means "not in the sources". But a model also says "The sources provided do not contain …". Those words were shown, then came the second answer
+behind them, and the draft was two drafts in one. Now the first words are held back as long as they could still become a refusal. And if something was shown, there is no second look.
+
+Two calls also need two times a limit, or one limit for both. The user waits for one answer, so both calls share its time.
+
 Two traps here. Thoughts count as output, so the limit for the answer has to grow. And the budget is a wish: for 512 the model used between 842 and 1,218 tokens.
 
 ## Measure what you think you measure

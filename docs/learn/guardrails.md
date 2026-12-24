@@ -92,7 +92,9 @@ What we took from it:
 
 - **The author tests what the rule was made for.** Somebody else has to try to break it. The same happened with the [cache guard](caching.md).
 - **Test with sentences that must pass, too.** A guard that stops everything passes every test for false sentences.
-- **Rules about language have no end.** Each round finds less. At some point the next rule breaks more than it finds, and then the honest thing is to write down what is not covered.
+- **Rules about language have no end.** Each round finds less. At some point the next rule breaks more than it finds, and then the honest thing is to write down what is not covered. We went past that point: the fixes after the second
+  review withheld "The BNS replaced the IPC and came into force on 1 July 2024", and a third reviewer had to find it. After every new rule, run *all* sentences of all reviewers again, the right ones first.
+- **An expression can be slow.** Three open repetitions inside each other, and 8,000 characters of a model that repeats itself took 44 seconds. Test each rule with such a text, too.
 
 ## A note beside the text is easy to overlook
 
@@ -107,8 +109,14 @@ BNS s. 106(2) has ten years for a driver who kills somebody and runs away. It is
 
 So: **say it where it matters, in the text itself.** A model reads a text and a remark about this text as two things, as people do.
 
-And because "four times right" is not "always", the check looks for it as well: ten years, or five words in a row that only this part of the section has, without "not in force" anywhere, withhold the answer. It had stopped both
+And because "four times right" is not "always", the check looks for it as well: ten years, or seven words in a row, that only this part has and no other source. If no sentence about this rule says that it is not in force, the answer is withheld. It had stopped both
 wrong ones.
+
+The first version of this check was wrong in both directions, and a second reviewer found it. "Without 'not in force' anywhere" was satisfied by "*the IPC* is no longer in force" in the next sentence. And five words in a row are
+easily shared by two sub-sections: sub-section (1) is in force, and right sentences about it were withheld.
+
+Then the evening before we were done, the right answer was withheld. The prompt asks the model to say "that this other rule exists but has not been brought into force". It did so, word for word, and another check was looking for words of the
+prompt in the answer. Two rules that are both right can be wrong together. Only a real question to the real model showed it.
 
 One good try proves nothing with a model. We had the right answer once, and had already believed that it was solved.
 
