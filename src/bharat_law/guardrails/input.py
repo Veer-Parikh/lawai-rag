@@ -63,20 +63,33 @@ def check_input(text: str, flags: GuardrailFlags) -> InputCheck:
     return InputCheck(text=safe, masked=masked, injection=injection, personal=personal)
 
 
+def masked(text: str) -> str:
+    """Any text of a user without personal numbers and addresses: a comment, an answer to be kept."""
+    plain, places = _plain(text)
+    return _mask(text, plain, places)[0]
+
+
 _LINE_BREAKS = "\n\r\u2028\u2029"
 _SAME = {**dict.fromkeys(range(0x2010, 0x2016), "-"), 0x2212: "-", 0x2018: "'", 0x2019: "'"}
 
 
 def _read(text: str) -> tuple[str, Sequence[int]]:
-    """The text in plain characters, and the place of each of them in ``text``. There is one kind of digit, hyphen and
-    apostrophe, nothing invisible, and never two spaces in a row: patterns that go back and forth over long runs of
-    spaces take half a second."""
     if len(text) > MAX_QUESTION:
         raise InputError("too_long")
     if any(c in "\0\ufffd" or "\ud800" <= c <= "\udfff" for c in text):
         raise InputError("damaged")
     if not any(c.isalnum() for c in text):
         raise InputError("empty")
+    plain, places = _plain(text)
+    if len(plain) > MAX_QUESTION:  # one character can stand for a whole sentence
+        raise InputError("too_long")
+    return plain, places
+
+
+def _plain(text: str) -> tuple[str, Sequence[int]]:
+    """The text in plain characters, and the place of each of them in ``text``. There is one kind of digit, hyphen and
+    apostrophe, nothing invisible, and never two spaces in a row: patterns that go back and forth over long runs of
+    spaces take half a second."""
     plain: list[str] = []
     places: list[int] = []
     for place, char in enumerate(text):
@@ -93,8 +106,6 @@ def _read(text: str) -> tuple[str, Sequence[int]]:
             shown = unicodedata.normalize("NFKC", char).translate(_SAME)
         plain += shown
         places += [place] * len(shown)
-    if len(plain) > MAX_QUESTION:  # one character can stand for a whole sentence
-        raise InputError("too_long")
     return "".join(plain), places
 
 

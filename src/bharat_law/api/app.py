@@ -17,10 +17,12 @@ from bharat_law.api.deps import crosswalk_store, make_answerer
 from bharat_law.api.middleware import enforce_default_limit, register_middleware
 from bharat_law.api.routers import (
     admin_legal,
+    admin_review,
     auth,
     changes,
     chat,
     documents,
+    feedback,
     health,
     legal,
     matters,
@@ -84,7 +86,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(legal.router, tags=["Legal reference"])
     app.include_router(documents.router, tags=["Documents"])
     app.include_router(matters.router, tags=["Matters"])
+    app.include_router(feedback.router, tags=["Feedback"])
     app.include_router(admin_legal.router, tags=["Admin"])
+    app.include_router(admin_review.router, tags=["Admin"])
     app.include_router(changes.router, tags=["Changes"])
     app.include_router(changes.admin_router, tags=["Admin"])
 

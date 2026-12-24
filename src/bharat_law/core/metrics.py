@@ -57,6 +57,7 @@ ANSWER_SECONDS = Histogram(
     buckets=(0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 45),
     registry=REGISTRY,
 )
+FEEDBACK = Counter("bl_feedback_total", "What researchers say about answers", ["kind"], registry=REGISTRY)
 LLM_TOKENS = Counter("bl_llm_tokens_total", "Tokens sent to the language model and received from it", ["kind"], registry=REGISTRY)  # input, output, thinking
 
 

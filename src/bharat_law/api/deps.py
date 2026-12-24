@@ -12,6 +12,7 @@ from bharat_law.core.config import Settings
 from bharat_law.generation.stream import Answerer
 from bharat_law.legal.crosswalk import CrosswalkStore
 from bharat_law.legal.store import DocumentStore
+from bharat_law.workspace.feedback import FeedbackStore
 from bharat_law.workspace.matters import MatterStore
 
 _lock = threading.Lock()
@@ -62,6 +63,11 @@ def crosswalk_store(settings: Settings) -> CrosswalkStore:
         if store is None:
             store = _crosswalks[str(path)] = CrosswalkStore(path)
         return store
+
+
+def feedback_store(settings: Settings) -> FeedbackStore:
+    state = settings.paths.state_dir
+    return FeedbackStore(state / "feedback.sqlite3", cases=state / "reviewed_cases.jsonl")
 
 
 def matter_store(settings: Settings) -> MatterStore:

@@ -114,6 +114,15 @@ def act_names(text: str) -> list[tuple[int, int, str]]:
     return [(m.start(), m.end(), _code_of(m[0])) for m in _ACT_RE.finditer(text)]
 
 
+def is_anchor(text: str) -> bool:
+    """ "act:BNS:s103(2)" of an Act in our list, or a document: "sc:1983_2_690_713"."""
+    kind, _, rest = text.partition(":")
+    if kind != "act":
+        return re.fullmatch(r"[a-z]+:\S+", text) is not None
+    code, _, place = rest.partition(":")
+    return code in _ACTS and re.fullmatch(r"[as]\d\S*", place) is not None
+
+
 def _code_of(name: str) -> str:
     return next(code for pattern, code in _CODES if pattern.fullmatch(name))
 
